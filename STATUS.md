@@ -55,6 +55,17 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   25.19 / 25.27 ms vs v0.1.2 release 27.40 / 27.17 / 27.33 ms (~8 %). Training is one level (Bar);
   other levels are expected to gain less. Needed fix: CAI_Stalker::agent_manager out of line (ODR).
   tools/headless.sh = the headless gamescope wrapper for XR_BIN (no window on the desktop).
+- Anomaly MT (2026-11-28, monolith branch stage-3-mt, worktree build/mt-wt, build dir build/monolith-mt):
+  themrdemonized's all-in-one-vs2022-wpo-mt (b58698d0a) merged onto the port (port root grafted onto its
+  upstream base 4fa167a3a with `git replace --graft`, local only). Linux fixes: xr_vector dependent names,
+  noexcept xr_task_group (oneTBB ~task_group is noexcept(false)), FastDelegate '= 0', xr_string regex,
+  RenderDoc hook Windows-only, port code moved to the MT xrLogger, SetPrivateData in xrRenderVK, and
+  std headers before vector.h's #pragma pack(1) (libstdc++ under pack(1) broke std::function across TUs:
+  double free at the first luabind registration; found with an ASan relink of the LTO objects).
+  Bench level, headless, same session: MT 20.66 ms/frame vs stage-2-vk 24.62 ms (~16 %), while MT
+  draws ~6800 vs ~4440 calls per frame (to check: different default distances). Frames match side by
+  side (scratchpad mt_vs_st.jpg). Next: per-option tests (mt_* console vars), longer play test, exit
+  path with the new logger, then CnRJay/xray-monolith-gc64 (decoupled render thread, parallel cull) on top.
 - Main-thread CPU (2026-11-28, perf on the bench level; CPU profiling now via the Fedora perf binary
   from the xray-perf image run on the host, `perf record -e cycles:u -g --user-callchains` with the
   game started under it inside tools/headless.sh; build/monolith-fp = frame-pointer build for call
