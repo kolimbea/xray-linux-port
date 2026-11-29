@@ -2,7 +2,8 @@
 # Runs the native build on the GAMMA fixture, loads the autotest save, waits until N frame-stat windows
 # (600 frames each) were logged in the level, stops the game and prints the stats.
 #   tools/run_level.sh [windows=6] [timeout_s=400] [extra engine args...]
-# Env: XR_BIN (default build/monolith/xray_vk), LTX (default user_bench.ltx; "" = player's user.ltx).
+# Env: XR_BIN (default build/monolith/xray_vk), LTX (default user_bench.ltx; "" = player's user.ltx),
+#      XR_FIXTURE (default build/fixture-gamma).
 # The GAMMA install is mounted read-only. Output: one line per in-level stats window, then the median.
 set -u
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
@@ -11,7 +12,7 @@ TIMEOUT=${2:-400}
 shift $(( $# >= 2 ? 2 : $# ))
 BIN=${XR_BIN:-$ROOT/build/monolith/xray_vk}
 LTX=${LTX-user_bench.ltx}
-FIX=$ROOT/build/fixture-gamma
+FIX=${XR_FIXTURE:-$ROOT/build/fixture-gamma}
 LOG=$FIX/appdata/logs/xray_$(id -un).log
 cd "$FIX" || exit 1
 rm -f "$LOG"

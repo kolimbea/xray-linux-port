@@ -62,7 +62,8 @@ namespace launcher
             if (ec)
                 return {};
             const auto t = fs::last_write_time(m, ec).time_since_epoch().count();
-            return std::to_string(size) + ":" + std::to_string(t);
+            // the engine version too: its gamedata layers (build_overlay) change with it
+            return std::to_string(size) + ":" + std::to_string(t) + ":" + c.version;
         }
 
         fs::path exe_dir()
@@ -401,6 +402,16 @@ namespace launcher
             for (const auto &m : mods)
                 layers.emplace_back(m, mo2 / "mods" / m);
             layers.emplace_back("overwrite", mo2 / "overwrite");
+            // gamedata the engine version ships (menus and shaders for its features), above every mod:
+            // share/xray-native/gamedata/<layer>/gamedata/..., layers in name order
+            std::vector<fs::path> engine_layers;
+            std::error_code lec;
+            for (const auto &e : fs::directory_iterator(versions_dir() / config.version / "share" / "xray-native" / "gamedata", lec))
+                if (e.is_directory(lec))
+                    engine_layers.push_back(e.path());
+            std::sort(engine_layers.begin(), engine_layers.end());
+            for (const auto &l : engine_layers)
+                layers.emplace_back("engine:" + l.filename().string(), l);
         }
         task.set_status("scanning " + std::to_string(layers.size()) + " layers");
         std::map<std::string, fs::path> winners, appdata; // lower-case relative path -> source

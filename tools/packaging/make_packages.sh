@@ -66,6 +66,14 @@ echo "bundled:"; ls $P/lib | tr "\n" " "; echo
 missing=$(for f in $P/bin/* $P/lib/*.so*; do ldd "$f"; done | grep "not found" || true)
 [ -z "$missing" ] || { echo "unresolved: $missing"; exit 1; }
 
+# gamedata layers for the engine features (options menus, upscaler shaders); the launcher overlays them
+# above the mods (tools/launcher/core.cpp build_overlay)
+for layer in monolith/extras/linux_gamma monolith/extras/dlss_gamma; do
+    [ -d "$layer/gamedata" ] || continue
+    mkdir -p "$P/share/xray-native/gamedata/$(basename $layer)"
+    cp -r "$layer/gamedata" "$P/share/xray-native/gamedata/$(basename $layer)/"
+done
+
 L=$P/share/licenses
 cp monolith/License.txt $L/X-Ray-GSC-License.txt
 cp monolith/src/Layers/xrRenderVK/third_party/FidelityFX-FSR1-LICENSE.txt $L/
