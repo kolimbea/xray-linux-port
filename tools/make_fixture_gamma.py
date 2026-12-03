@@ -12,21 +12,29 @@ order, then MO2's overwrite/ folder. The install is only read.
 - fsgame.ltx: Anomaly's.
 
 modlist.txt lists mods highest priority first; "+" = enabled; "*_separator" entries are not mods.
-Usage: make_fixture_gamma.py [--replace "MOD=DIR" ...] [gamma-root] [out-dir]
+Usage: make_fixture_gamma.py [--replace "MOD=DIR" ...] [--top DIR ...] [--drop-anomaly-gamedata] [gamma-root] [out-dir]
   (defaults: ~/Games/gamma, build/fixture-gamma). --replace takes DIR (laid out like a mod folder) in place
   of the modlist entry MOD, enabled or not, at its priority: a test of a mod update without touching MO2.
+  --top adds DIR above every mod and overwrite/ (a mod installed last). --drop-anomaly-gamedata leaves out
+  Anomaly's loose gamedata except configs/, as SSS 24's GAMMA instructions have players delete it.
 """
 import os
 import shutil
 import sys
 
 REPLACE = {}
+TOP = []
+DROP_ANOMALY_GAMEDATA = False
 _args = []
 _it = iter(sys.argv[1:])
 for _a in _it:
     if _a == '--replace':
         _mod, _, _dir = next(_it).partition('=')
         REPLACE[_mod] = os.path.abspath(_dir)
+    elif _a == '--top':
+        TOP.append(os.path.abspath(next(_it)))
+    elif _a == '--drop-anomaly-gamedata':
+        DROP_ANOMALY_GAMEDATA = True
     else:
         _args.append(_a)
 ROOT = os.path.expanduser(_args[0] if len(_args) > 0 else '~/Games/gamma')
@@ -77,6 +85,8 @@ def layers():
         else:
             print(f'! enabled mod without a folder: {m}')
     yield 'overwrite', os.path.join(MO2, 'overwrite')
+    for t in TOP:
+        yield os.path.basename(t), t
 
 
 def main():
@@ -91,6 +101,9 @@ def main():
                 continue
             for d, dirs, files in os.walk(os.path.join(base, top)):
                 rel_dir = os.path.relpath(d, base).lower()
+                if (DROP_ANOMALY_GAMEDATA and name == 'anomaly' and low == 'gamedata' and
+                        not (rel_dir + os.sep).startswith(os.path.join('gamedata', 'configs') + os.sep)):
+                    continue
                 if low == 'appdata':
                     parts = rel_dir.split(os.sep)
                     if len(parts) > 1 and parts[1] in APPDATA_SKIP:
