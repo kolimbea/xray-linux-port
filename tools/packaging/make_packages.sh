@@ -38,6 +38,9 @@ mkdir -p $P/bin $P/lib $P/share/licenses $P/share/applications $P/share/icons/hi
 cp $B/monolith/xray_vk $B/launcher/xray-launcher $P/bin/
 cp $B/monolith/src/xrCore/libxrCore.so $P/lib/
 cp build/deps/dxc-1.9.2609/lib/libdxcompiler.so build/deps/dxc-1.9.2609/lib/libdxil.so $P/lib/
+# SDL 3.4.20 built by build_portable.sh, not Debian 13 3.2.10; ldd below resolves the binaries to it
+cp -L $B/sdl3/lib/libSDL3.so.0 $P/lib/
+export LD_LIBRARY_PATH=$PWD/$B/sdl3/lib
 strip --strip-debug $P/bin/* $P/lib/libxrCore.so
 
 # bundle the libraries the binaries need, following direct dependencies (DT_NEEDED) and stopping at
@@ -79,7 +82,8 @@ cp monolith/License.txt $L/X-Ray-GSC-License.txt
 cp monolith/src/Layers/xrRenderVK/third_party/FidelityFX-FSR1-LICENSE.txt $L/
 cp build/deps/imgui-sdl3-1.91.8/LICENSE.txt $L/DearImGui-LICENSE.txt
 cp build/deps/dxc-1.9.2609/LICENSE-LLVM.txt build/deps/dxc-1.9.2609/LICENSE-MS.txt $L/
-for d in /usr/share/doc/libsdl3-0 /usr/share/doc/libtbb12 /usr/share/doc/libopenal1 /usr/share/doc/libvorbis0a \
+cp build/deps/SDL3-3.4.20/LICENSE.txt $L/SDL3-LICENSE.txt
+for d in /usr/share/doc/libtbb12 /usr/share/doc/libopenal1 /usr/share/doc/libvorbis0a \
          /usr/share/doc/libogg0 /usr/share/doc/libtheora1 /usr/share/doc/libjpeg62-turbo /usr/share/doc/libicu76 \
          /usr/share/doc/libssl3t64 /usr/share/doc/libgif7; do
     [ -f $d/copyright ] && cp $d/copyright $L/$(basename $d).copyright

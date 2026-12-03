@@ -1,7 +1,8 @@
 #!/bin/bash
 # Portable build of the game and the launcher inside the Debian 13 container (Containerfile.debian13):
 # the result needs glibc >= 2.41 instead of the build host's. Output: build/portable/monolith/xray_vk,
-# build/portable/launcher/xray-launcher. Rootless podman; the project is mounted at the same path so
+# build/portable/launcher/xray-launcher, and the SDL 3 they use in build/portable/sdl3 (bundled by
+# make_packages.sh). Rootless podman; the project is mounted at the same path so
 # CMake paths (build/deps, monolith/) stay valid. lld with --no-dependent-libraries: the sources carry
 # MSVC "#pragma comment(lib, ...)" lines (winmm.lib, ...) that lld would otherwise try to link.
 #   tools/packaging/build_portable.sh
@@ -15,15 +16,23 @@ PROF=$ROOT/build/pgo/release.profdata
 [ -f "$PROF" ] && echo "using the profile $PROF ($(date -r "$PROF" +%F))" || PROF=""
 podman run --rm -v "$ROOT:$ROOT:z" -w "$ROOT" -e PROF="$PROF" "$IMAGE" bash -euo pipefail -c '
     B=build/portable
+    # SDL from build/deps (tools/fetch_deps.sh): shared, backends loaded at run time, no tests
+    if [ ! -f $B/sdl3/lib/libSDL3.so.0 ] || ! grep -q "3.4.20" $B/sdl3/lib/cmake/SDL3/SDL3ConfigVersion.cmake; then
+        cmake -S build/deps/SDL3-3.4.20 -B $B/sdl3-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_INSTALL_PREFIX=$PWD/$B/sdl3 -DCMAKE_INSTALL_LIBDIR=lib \
+            -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF > /dev/null
+        ninja -C $B/sdl3-build install > /dev/null
+    fi
     F="" L=""
     [ -n "$PROF" ] && F="-fprofile-use=$PROF -Wno-profile-instr-out-of-date -Wno-profile-instr-unprofiled -Wno-backend-plugin" \
         && L="-fprofile-use=$PROF"
     cmake -S monolith -B $B/monolith -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DXR_THINLTO=ON "-DCMAKE_C_FLAGS=$F" "-DCMAKE_CXX_FLAGS=$F" \
+        -DSDL3_DIR=$PWD/$B/sdl3/lib/cmake/SDL3 \
         "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -Wl,--no-dependent-libraries $L" \
         "-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld -Wl,--no-dependent-libraries $L" > /dev/null
     ninja -C $B/monolith xray_vk
-    cmake -S tools/launcher -B $B/launcher -G Ninja -DCMAKE_CXX_COMPILER=clang++ > /dev/null
+    cmake -S tools/launcher -B $B/launcher -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DSDL3_DIR=$PWD/$B/sdl3/lib/cmake/SDL3 > /dev/null
     ninja -C $B/launcher
     ldd --version | sed -n 1p
 '

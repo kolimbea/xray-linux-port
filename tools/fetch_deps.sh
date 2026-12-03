@@ -68,3 +68,16 @@ SUMS
 [ -f "$d/LICENSE.txt" ] || curl -sSfL -o "$d/LICENSE.txt" https://raw.githubusercontent.com/ocornut/imgui/v1.91.8/LICENSE.txt
 echo "c80c5789748d955c4a650562baa0d750494e2c7128c2ca66aaebe2e3c4e198bf  $d/LICENSE.txt" | sha256sum -c --quiet -
 echo "imgui sdl3 backends 1.91.8: $d"
+
+# SDL 3.4.20 (zlib) for the portable release (tools/packaging/build_portable.sh builds it in the container
+# and bundles it): Debian 13's libsdl3 is 3.2.10, whose Wayland/X11 frame pacing lags on newer desktops.
+# sha256 as published by GitHub for the release asset.
+d="$root/build/deps/SDL3-3.4.20"
+if [ ! -f "$d/CMakeLists.txt" ]; then
+  mkdir -p "$d"
+  curl -sSfL -o "$d.tar.gz" https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz
+  echo "f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f  $d.tar.gz" | sha256sum -c -
+  tar xzf "$d.tar.gz" -C "$d" --strip-components=1
+  rm -f "$d.tar.gz"
+fi
+echo "SDL 3.4.20: $d"
