@@ -15,6 +15,23 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 - Current work (2026-11-27): roadmap of docs/technical-audit/ROADMAP.md — phase 1 and most of phase 2
   done (status table at its end). Next: packaging, Tracy, AMD/Intel tests, SSFX AO, full-screen
   measurements with the display on (OPEN_QUESTIONS Q18), CI activation (branch ci-workflow).
+- 2026-12-03/04: release work moved to monolith branch `stage-4-upscale` (worktree build/mt-wt, build dir
+  build/monolith-mt; `monolith/` is checked out detached at the same commit for tools/package.sh).
+  Merged demonized's MT branch of 2026-11-27 (94 commits). Own JPEG/PNG/BMP decoder (D3DX-compatible,
+  content-sniffed: PNG named .dds loads). Portable build bundles SDL 3.4.20.
+  SSS 24 RC6 + Atmospherics RC8.2 run (fixture build/fixture-sss24, mods in build/mods-sss24; built with
+  make_fixture_gamma.py --replace/--top/--drop-anomaly-gamedata per the SSS 24 GAMMA instructions, with
+  demonized 2026.10.11 data on top). Fixed: getLevel() in the menu, afterupscaling(), scene_final/scene_aa
+  aliases, m_SMAP_res (missing sun and orange edges). Not implemented (log "Unknown command", no crash):
+  ssfx_cascades_*, ssfx_upscaler* / ssfx_dlss_preset (could map to the FSR3 path), ssfx_flowmap_setup.
+  The SSS 24 engine source is not public (demonized has no SSS24 branch yet).
+- v0.1.3 packages built (build/dist, NOT published, no tag): tar.gz, AppImage, .deb, Flatpak, checksums
+  OK. Built WITHOUT PGO (build/pgo/release.profdata is only a .bak from pre-MT code). Packaged binary
+  tested headless 2026-12-04 on the Bar: SSS23 fixtures 19.2 ms/frame, SSS 24 fixture 24.0 ms/frame,
+  no crash. The 5 failed scripts on SSS23 fixtures come from the data (patches for mods disabled in the
+  profile, a C-style comment in zzz_mspizza_godis_zoomcalc; pda_dynamic_tabs fixed by newer demonized
+  data). The "vkQueuePresentKHR -1000000000" FATAL at the end of headless runs comes after run_level's
+  stop (gamescope is gone first). Left: launcher install of the package, release notes, publish.
 - Black frames in the screenshot tour (2026-11-27) were NOT a renderer bug: run2 had a stale view of
   the recreated back buffer (fixed, monolith "present pass drops its view"); run3 ended with the player
   dying on Zaton (m_death sound, death screen) despite g_god. tools/settings_matrix.sh runs every
