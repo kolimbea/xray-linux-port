@@ -2,7 +2,8 @@
 // every R4 shader file of an exported shader tree goes through D3DCompile (DXC -> SPIR-V) the way r4.cpp
 // calls it, then D3DReflect / D3DGetInputSignatureBlob, and the module for vkCreateShadersEXT is checked
 // with spirv-val. Also prints the inter-stage semantics in use.
-// Usage: vk_shaders <shader-root> [out-dir]   (shader-root contains r3/; out-dir gets the .spv files)
+// Usage: vk_shaders <shader-root> [out-dir] [list]   (shader-root contains r3/; out-dir gets the .spv files;
+//        list = a file with one r3 file name per line: only those are compiled, e.g. one mod's shaders)
 // Exit 0 = every shader that compiles also reflects and validates; compile failures are listed.
 #include "../monolith/src/xrCore/xrCore_platform.h"
 #include "vkCommonTypes.h"
@@ -58,9 +59,23 @@ int main(int argc, char **argv)
     const fs::path out = argc > 2 ? fs::path(argv[2]) : fs::path("vk_shaders_out");
     fs::create_directories(out);
 
+    std::set<std::string> only;
+    if (argc > 3)
+    {
+        std::ifstream lf(argv[3]);
+        if (!lf)
+        {
+            printf("FAIL: cannot read the file list %s\n", argv[3]);
+            return 1;
+        }
+        for (std::string line; std::getline(lf, line);)
+            if (!line.empty())
+                only.insert(line);
+    }
     std::vector<Result> results;
     for (const std::string &f : shader_tree::files(root))
-        results.push_back({f});
+        if (only.empty() || only.count(f))
+            results.push_back({f});
     const auto &macros = shader_tree::macros();
 
     std::atomic<size_t> next{0};
@@ -197,7 +212,7 @@ int main(int argc, char **argv)
         printf("  %4d  %s\n", n, e.c_str());
     for (const Result &r : results)
         if (!r.compiled)
-            printf("  failed: %s\n", r.file.c_str());
+            printf("  failed: %s: %s\n", r.file.c_str(), r.error.c_str());
     printf("files %zu, compiled %zu, reflected %zu, spirv-val failures %zu\n", results.size(), compiled, reflected, invalid);
     // shader objects on the GPU: every shader alone, and each VS with the PS of the same name (a linked
     // pair, as most X-Ray passes use), with the validation layers watching
