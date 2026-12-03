@@ -410,8 +410,13 @@ namespace launcher
                 if (e.is_directory(lec))
                     engine_layers.push_back(e.path());
             std::sort(engine_layers.begin(), engine_layers.end());
+            // dlss_gamma overrides five Screen Space Shaders 23 files with motion vectors for the upscaler:
+            // above SSS 24 or without SSS it would bring back SSS 23 files, so it needs SSS 23 enabled
+            const bool sss23 = std::any_of(mods.begin(), mods.end(),
+                                           [](const std::string &m) { return m.find("Screen Space Shaders 23") != std::string::npos; });
             for (const auto &l : engine_layers)
-                layers.emplace_back("engine:" + l.filename().string(), l);
+                if (l.filename() != "dlss_gamma" || sss23)
+                    layers.emplace_back("engine:" + l.filename().string(), l);
         }
         task.set_status("scanning " + std::to_string(layers.size()) + " layers");
         std::map<std::string, fs::path> winners, appdata; // lower-case relative path -> source
