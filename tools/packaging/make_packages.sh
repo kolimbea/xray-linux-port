@@ -75,6 +75,8 @@ for layer in monolith/extras/linux_gamma monolith/extras/dlss_gamma; do
     [ -d "$layer/gamedata" ] || continue
     mkdir -p "$P/share/xray-native/gamedata/$(basename $layer)"
     cp -r "$layer/gamedata" "$P/share/xray-native/gamedata/$(basename $layer)/"
+    # the files each override was made from: the launcher skips an override over a different version
+    if [ -f "$layer/overrides.sha256" ]; then cp "$layer/overrides.sha256" "$P/share/xray-native/gamedata/$(basename $layer)/"; fi
 done
 
 L=$P/share/licenses

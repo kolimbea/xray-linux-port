@@ -410,21 +410,35 @@ namespace launcher
                 if (e.is_directory(lec))
                     engine_layers.push_back(e.path());
             std::sort(engine_layers.begin(), engine_layers.end());
-            // dlss_gamma overrides five Screen Space Shaders 23 files with motion vectors for the upscaler:
-            // above SSS 24 or without SSS it would bring back SSS 23 files, so it needs SSS 23 enabled
-            const bool sss23 = std::any_of(mods.begin(), mods.end(),
-                                           [](const std::string &m) { return m.find("Screen Space Shaders 23") != std::string::npos; });
+            // An engine layer may replace mod files (dlss_gamma: the upscaler's motion vectors and jitter in
+            // SSS 23 shaders). Its overrides.sha256 names the file each replacement was made from; see below.
             for (const auto &l : engine_layers)
-                if (l.filename() != "dlss_gamma" || sss23)
-                    layers.emplace_back("engine:" + l.filename().string(), l);
+                layers.emplace_back("engine:" + l.filename().string(), l);
         }
         task.set_status("scanning " + std::to_string(layers.size()) + " layers");
         std::map<std::string, fs::path> winners, appdata; // lower-case relative path -> source
+        std::vector<std::string> skipped;                 // engine overrides left out: "layer: path (reason)"
         std::error_code ec;
         for (size_t li = 0; li < layers.size(); ++li)
         {
             task.progress = 0.5f * float(li) / float(layers.size());
             const fs::path &base = layers[li].second;
+            // "<sha256>  <path>": the replacement applies only over that exact file, so a different version of
+            // the mod (SSS 24 instead of 23) or another mod's copy keeps its own file instead of losing its
+            // changes; "-" = over the base game's packed file, i.e. only while no mod has a loose copy
+            std::map<std::string, std::string> made_from;
+            if (layers[li].first.rfind("engine:", 0) == 0)
+            {
+                std::ifstream mf(base / "overrides.sha256");
+                for (std::string line; std::getline(mf, line);)
+                {
+                    if (line.empty() || line[0] == '#')
+                        continue;
+                    const size_t sp = line.find("  ");
+                    if (sp != std::string::npos)
+                        made_from[lower(line.substr(sp + 2))] = line.substr(0, sp);
+                }
+            }
             for (const auto &top : fs::directory_iterator(base, ec))
             {
                 const std::string t = lower(top.path().filename().string());
@@ -436,7 +450,8 @@ namespace launcher
                 {
                     if (ec)
                         break;
-                    const std::string rel = lower(fs::relative(it->path(), base, ec).string());
+                    // lexical: fs::relative resolves symlinks, so a file that is a link into another folder got a "../" path
+                    const std::string rel = lower(it->path().lexically_relative(base).string());
                     if (is_appdata && it.depth() == 0 && it->is_directory(ec))
                     {
                         const std::string sub = lower(it->path().filename().string());
@@ -448,6 +463,29 @@ namespace launcher
                     }
                     if (!it->is_regular_file(ec))
                         continue;
+                    if (const auto m = made_from.find(rel); m != made_from.end())
+                    {
+                        const auto below = winners.find(rel);
+                        std::string why;
+                        if (m->second == "-")
+                        {
+                            if (below != winners.end())
+                                why = "a mod replaces it";
+                        }
+                        else if (below == winners.end())
+                            why = "the mod it changes is not installed";
+                        else
+                        {
+                            std::string sum;
+                            if (!run("sha256sum " + sh(below->second.string()), &sum) || sum.compare(0, 64, m->second) != 0)
+                                why = "the installed version differs";
+                        }
+                        if (!why.empty())
+                        {
+                            skipped.push_back(layers[li].first + ": " + rel + " (" + why + ")");
+                            continue;
+                        }
+                    }
                     (is_appdata ? appdata : winners)[rel] = it->path();
                 }
             }
@@ -493,7 +531,14 @@ namespace launcher
         config.overlay_stamp = modlist_stamp(config);
         save_config(config);
         task.progress = 1.f;
-        task.set_status("ready: " + std::to_string(winners.size()) + " files from " + std::to_string(layers.size()) + " layers");
+        {
+            // which engine overrides were left out and why (overlay.log next to the launcher's config)
+            std::ofstream lf(data_dir() / "overlay.log");
+            for (const auto &l : skipped)
+                lf << "skipped " << l << "\n";
+        }
+        task.set_status("ready: " + std::to_string(winners.size()) + " files from " + std::to_string(layers.size()) + " layers" +
+                        (skipped.empty() ? std::string() : ", " + std::to_string(skipped.size()) + " engine overrides skipped (overlay.log)"));
         task.ok = true;
         task.running = false;
     }
