@@ -12,14 +12,25 @@ order, then MO2's overwrite/ folder. The install is only read.
 - fsgame.ltx: Anomaly's.
 
 modlist.txt lists mods highest priority first; "+" = enabled; "*_separator" entries are not mods.
-Usage: make_fixture_gamma.py [gamma-root] [out-dir]   (defaults: ~/Games/gamma, build/fixture-gamma)
+Usage: make_fixture_gamma.py [--replace "MOD=DIR" ...] [gamma-root] [out-dir]
+  (defaults: ~/Games/gamma, build/fixture-gamma). --replace takes DIR (laid out like a mod folder) in place
+  of the modlist entry MOD, enabled or not, at its priority: a test of a mod update without touching MO2.
 """
 import os
 import shutil
 import sys
 
-ROOT = os.path.expanduser(sys.argv[1] if len(sys.argv) > 1 else '~/Games/gamma')
-OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+REPLACE = {}
+_args = []
+_it = iter(sys.argv[1:])
+for _a in _it:
+    if _a == '--replace':
+        _mod, _, _dir = next(_it).partition('=')
+        REPLACE[_mod] = os.path.abspath(_dir)
+    else:
+        _args.append(_a)
+ROOT = os.path.expanduser(_args[0] if len(_args) > 0 else '~/Games/gamma')
+OUT = _args[1] if len(_args) > 1 else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                                           'build', 'fixture-gamma')
 ANOMALY = os.path.join(ROOT, 'anomaly')
 MO2 = os.path.join(ROOT, 'gamma')
@@ -49,7 +60,9 @@ def enabled_mods():
     with open(os.path.join(PROFILE, 'modlist.txt'), encoding='utf-8') as f:
         for line in f:
             line = line.rstrip('\n')
-            if line.startswith('+') and not line.endswith('_separator'):
+            if line.endswith('_separator'):
+                continue
+            if line.startswith('+') or (line.startswith('-') and line[1:] in REPLACE):
                 mods.append(line[1:])
     mods.reverse()  # lowest priority first
     return mods
@@ -58,7 +71,7 @@ def enabled_mods():
 def layers():
     yield 'anomaly', ANOMALY
     for m in enabled_mods():
-        path = os.path.join(MO2, 'mods', m)
+        path = REPLACE.get(m) or os.path.join(MO2, 'mods', m)
         if os.path.isdir(path):
             yield m, path
         else:
