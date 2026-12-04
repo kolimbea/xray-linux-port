@@ -29,6 +29,9 @@ The Flatpak sees home, `/mnt`, `/media` and `/run/media` read-only; its data is 
    `gamma/profiles/G.A.M.M.A/modlist.txt`); saves and settings are copied once and then kept apart from
    the GAMMA installation. A changed mod list is picked up before the next start.
 
+**Game arguments** (Settings) are added after `-nointro` at every start: `-dbg` starts Anomaly's debug
+mode (debug console commands such as `g_god 1`). "Double quotes" keep spaces inside one argument.
+
 ## Updates
 The launcher checks GitHub releases. **Updates** shows the changelog, installs (download, sha256 check,
 unpack) and rolls back to the previous version, which is kept.
@@ -41,7 +44,8 @@ xray-launcher --gamma ~/Games/gamma --install --play
 ```
 
 `--gamma <folder>` (repeat with the second folder if GAMMA and Anomaly are apart), `--releases`,
-`--install [tag]` (default: newest), `--versions`, `--use <tag>`, `--overlay`, `--play`, `--help`.
+`--install [tag]` (default: newest), `--versions`, `--use <tag>`, `--args "<arguments>"` (game arguments
+from now on, `--args ""` clears them), `--overlay`, `--play`, `--help`. Example: `xray-launcher --args -dbg --play`.
 
 ## Files
 | What | Where |

@@ -105,6 +105,8 @@ namespace launcher
                 c.overlay_stamp = v;
             else if (k == "lang")
                 c.lang = v;
+            else if (k == "args")
+                c.game_args = v;
         }
         return c;
     }
@@ -114,7 +116,7 @@ namespace launcher
         fs::create_directories(data_dir());
         std::ofstream f(data_dir() / "launcher.ini");
         f << "anomaly=" << c.anomaly_dir << "\nmo2=" << c.mo2_dir << "\nprofile=" << c.profile << "\nversion=" << c.version
-          << "\noverlay=" << c.overlay_stamp << "\nlang=" << c.lang << "\n";
+          << "\noverlay=" << c.overlay_stamp << "\nlang=" << c.lang << "\nargs=" << c.game_args << "\n";
     }
 
     namespace
@@ -543,8 +545,32 @@ namespace launcher
         task.running = false;
     }
 
+    std::vector<std::string> split_args(const std::string &text)
+    {
+        std::vector<std::string> out;
+        std::string cur;
+        bool quoted = false, any = false;
+        for (const char ch : text)
+        {
+            if (ch == '"')
+                quoted = !quoted, any = true;
+            else if ((ch == ' ' || ch == '\t') && !quoted)
+            {
+                if (any)
+                    out.push_back(cur);
+                cur.clear(), any = false;
+            }
+            else
+                cur += ch, any = true;
+        }
+        if (any)
+            out.push_back(cur);
+        return out;
+    }
+
     int run_game(const Config &config)
     {
+        const std::vector<std::string> extra = split_args(config.game_args);
         const fs::path ver = versions_dir() / config.version;
         // the player's copy of the writable gamedata files is saved after each session
         const pid_t pid = fork();
@@ -556,7 +582,11 @@ namespace launcher
             const char *old = getenv("LD_LIBRARY_PATH");
             setenv("LD_LIBRARY_PATH", (old && *old ? lib + ":" + old : lib).c_str(), 1);
             const std::string exe = (ver / "bin" / "xray_vk").string();
-            execl(exe.c_str(), exe.c_str(), "-nointro", (char *)nullptr);
+            std::vector<char *> argv{const_cast<char *>(exe.c_str()), const_cast<char *>("-nointro")};
+            for (const std::string &arg : extra)
+                argv.push_back(const_cast<char *>(arg.c_str()));
+            argv.push_back(nullptr);
+            execv(exe.c_str(), argv.data());
             _exit(127);
         }
         if (pid < 0)

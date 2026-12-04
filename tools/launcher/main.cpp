@@ -82,6 +82,9 @@ namespace
             {"profile", {"MO2 profile", "Профиль MO2"}},
             {"lang", {"Language / Язык", "Язык / Language"}},
             {"lang_auto", {"Automatic (system)", "Автоматически (как в системе)"}},
+            {"game_args", {"Game arguments", "Аргументы игры"}},
+            {"game_args_hint", {"Added after -nointro at every start, e.g. -dbg (debug mode). \"Quotes\" keep spaces.",
+                                "Добавляются после -nointro при каждом запуске, например -dbg (режим отладки). \"Кавычки\" сохраняют пробелы."}},
         };
         auto it = t.find(key);
         return it == t.end() ? key : (g_ru ? it->second.second : it->second.first);
@@ -226,8 +229,9 @@ namespace
             }
             if (worker.joinable())
                 worker.join();
-            worker = std::thread([this] {
-                game_exit = run_game(cfg);
+            // a copy: Settings may edit cfg (game arguments) while the game runs
+            worker = std::thread([this, run_cfg = cfg] {
+                game_exit = run_game(run_cfg);
                 if (game_exit != 0)
                 {
                     std::string report = crash_report_since(game_started);
@@ -411,6 +415,23 @@ namespace
             save_config(a.cfg);
             apply_lang(a.cfg.lang);
         }
+        ImGui::Separator();
+        static char args_buf[1024];
+        static bool args_loaded = false;
+        if (!args_loaded)
+        {
+            snprintf(args_buf, sizeof args_buf, "%s", a.cfg.game_args.c_str());
+            args_loaded = true;
+        }
+        ImGui::SetNextItemWidth(420);
+        ImGui::InputTextWithHint(tr("game_args"), "-dbg", args_buf, sizeof args_buf);
+        // saved when the field is left, not on every key press
+        if (ImGui::IsItemDeactivatedAfterEdit())
+        {
+            a.cfg.game_args = args_buf;
+            save_config(a.cfg);
+        }
+        ImGui::TextDisabled("%s", tr("game_args_hint"));
     }
 } // namespace
 
@@ -461,6 +482,8 @@ static const char kUsage[] =
     "  --versions          list the installed versions (* = the one --play runs)\n"
     "  --use <tag>         run this installed version from now on\n"
     "  --overlay           rebuild the GAMMA mod overlay\n"
+    "  --args \"<args>\"     game arguments added after -nointro from now on, e.g. --args -dbg;\n"
+    "                      --args \"\" clears them\n"
     "  --play              start the game (rebuilds the overlay first when the mod list changed)\n"
     "Options run in the order given, e.g. --gamma ~/Games/gamma --install --play\n";
 
@@ -535,6 +558,12 @@ static int command_line(int argc, char **argv)
                 return fprintf(stderr, "%s is not installed (--versions lists them)\n", tag.c_str()), 1;
             cfg.version = tag;
             save_config(cfg);
+        }
+        else if (a == "--args" && i + 1 < argc)
+        {
+            cfg.game_args = argv[++i];
+            save_config(cfg);
+            printf("game arguments: %s\n", cfg.game_args.empty() ? "(none)" : cfg.game_args.c_str());
         }
         else if (a == "--play")
         {

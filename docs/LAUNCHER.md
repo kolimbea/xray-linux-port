@@ -39,4 +39,4 @@ Steam Runtime build.
 - Play: starts `bin/xray_vk -nointro` in `game/` with LD_LIBRARY_PATH=<version>/lib; shows the last
   crash report (logs/crash_*.log) if the game ended with one.
 - Screens: Play (big button, version, update badge), Updates (changelog from the release notes,
-  install / roll back), Settings (GAMMA folder, open logs folder).
+  install / roll back), Settings (GAMMA folder, open logs folder, game arguments such as `-dbg`).

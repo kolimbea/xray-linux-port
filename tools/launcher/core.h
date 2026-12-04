@@ -31,6 +31,7 @@ namespace launcher
         std::string version;     // installed tag to run
         std::string overlay_stamp; // modlist.txt size+mtime when the overlay was built
         std::string lang = "auto"; // launcher UI language: auto (from LANG), en, ru
+        std::string game_args;     // extra game arguments after -nointro, e.g. "-dbg"
     };
 
     // A background job: the worker writes, the UI reads (status/error under the mutex).
@@ -80,7 +81,11 @@ namespace launcher
     void install_release(Task &task, Release release, Config &config);
     void build_overlay(Task &task, Config &config);
 
-    // Starts the game of config.version in game_dir() and waits for it; returns the exit status.
+    // Splits game arguments at spaces; "double quotes" keep spaces inside one argument (no escapes).
+    std::vector<std::string> split_args(const std::string &text);
+
+    // Starts the game of config.version in game_dir() with -nointro and config.game_args, and waits for
+    // it; returns the exit status.
     int run_game(const Config &config);
     // Text of the newest logs/crash_*.log written after `since` (empty if none).
     std::string crash_report_since(int64_t since);
