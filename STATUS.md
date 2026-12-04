@@ -163,3 +163,13 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   monolith/). Author identity: kolimbea noreply; no Claude trailers in commits. Push over HTTPS with
   `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push ...` (no SSH key).
 - GAMMA install `~/Games/gamma` is read-only for this project.
+
+## 2026-12-04 night (cont.)
+- kernel32/user32 for Lua FFI mods: libxr_winapi.so + ffi.load redirect (ADR 0002, tests/compat_winapi_ffi.cpp
+  passes; in-game xlibs xfs/user32/kernel32 verified at 1920x1080). Engine bf75a9f93, root 3da55d9.
+- Windowed mode now renders at the requested size (SDL_SyncWindow in SetWindowPos; 51d612727).
+- Screenshot errors are logged (25a12c679). Tour scripts used bare `screenshot`, which only prints the status: use `screenshot 1`.
+- SSS 24 tour stalled after Zaton (target 8, a GAMMA tutorial popup likely paused updates); not rerun.
+- Next: vanilla+20 GitHub mods fixture (build/fixture-vweb, baseline build/fixture-vbase): new game lands on
+  fake_start; add [character_creation] new_game_faction=stalker, new_game_map=rookie_village to
+  gamedata/configs/axr_options.ltx, then compare SCRIPT ERRORs vs baseline. TALKER pollnet.dll still open.
