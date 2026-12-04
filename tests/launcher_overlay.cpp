@@ -1,0 +1,119 @@
+// Launcher overlay with mods.txt (tools/launcher core.cpp build_overlay): replace / disable / top /
+// drop-anomaly-gamedata over a stand-in Anomaly + MO2 instance, the rebuild stamp, and the errors.
+//   clang++ -std=c++20 -Itools/launcher tests/launcher_overlay.cpp tools/launcher/core.cpp -o launcher_overlay
+//   ./launcher_overlay <empty scratch dir>   (exit code 0 = pass)
+#include "core.h"
+
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <thread>
+
+using namespace launcher;
+
+static int fails = 0;
+static void check(bool ok, const std::string &what)
+{
+    if (!ok)
+        ++fails, std::printf("FAIL %s\n", what.c_str());
+}
+static void put(const fs::path &p, const std::string &text)
+{
+    fs::create_directories(p.parent_path());
+    std::ofstream(p) << text;
+}
+// the file the game sees at `rel` comes from `layer` (a link into that layer)
+static bool from(const std::string &rel, const fs::path &layer)
+{
+    std::error_code ec;
+    const fs::path p = game_dir() / rel;
+    if (!fs::is_symlink(p, ec))
+        return false;
+    return fs::read_symlink(p, ec).string().rfind(layer.string() + "/", 0) == 0;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 2)
+        return std::printf("usage: launcher_overlay <empty scratch dir>\n"), 2;
+    const fs::path dir = fs::absolute(argv[1]);
+    setenv("XDG_DATA_HOME", (dir / "data").c_str(), 1);
+
+    const fs::path an = dir / "anomaly", mo2 = dir / "mo2", mods = mo2 / "mods";
+    put(an / "fsgame.ltx", "fs\n");
+    put(an / "gamedata" / "shaders" / "r3" / "base.ps", "anomaly\n");
+    put(an / "gamedata" / "configs" / "system.ltx", "anomaly\n");
+    put(mo2 / "profiles" / "P" / "modlist.txt", "+B\n-Old\n+A\n+Sep_separator\n");
+    put(mods / "A" / "gamedata" / "shaders" / "r3" / "a.ps", "A\n");
+    put(mods / "A" / "gamedata" / "scripts" / "a.script", "A\n");
+    put(mods / "Old" / "gamedata" / "shaders" / "r3" / "old.ps", "Old\n");
+    put(mods / "B" / "gamedata" / "shaders" / "r3" / "a.ps", "B\n");
+    fs::create_directories(mo2 / "overwrite");
+
+    Config c;
+    c.anomaly_dir = an.string();
+    c.mo2_dir = mo2.string();
+    c.profile = "P";
+    c.version = "vtest";
+
+    // no mods.txt: the MO2 list as it is (B above A, Old unticked)
+    {
+        Task t;
+        build_overlay(t, c);
+        check(t.ok, "plain overlay builds: " + t.error);
+        check(from("gamedata/shaders/r3/a.ps", mods / "B"), "B wins over A");
+        check(from("gamedata/scripts/a.script", mods / "A"), "A's own file");
+        check(!fs::exists(game_dir() / "gamedata/shaders/r3/old.ps"), "unticked Old left out");
+        check(from("gamedata/shaders/r3/base.ps", an), "Anomaly's loose gamedata");
+        check(!overlay_needed(c), "no rebuild right after building");
+    }
+
+    const fs::path local = dir / "data" / "xray-native" / "mods";
+    put(local / "new" / "gamedata" / "shaders" / "r3" / "a.ps", "new\n");
+    put(local / "new" / "gamedata" / "shaders" / "r3" / "old.ps", "new\n");
+    put(local / "topdir" / "gamedata" / "scripts" / "a.script", "top\n");
+    put(mods / "B" / "gamedata" / "scripts" / "a.script", "B\n");
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    put(dir / "data" / "xray-native" / "mods.txt",
+        "# test\n\nreplace Old = new\ndisable A\ntop topdir\ndrop-anomaly-gamedata\n");
+    check(overlay_needed(c), "mods.txt asks for a rebuild");
+    {
+        Task t;
+        build_overlay(t, c);
+        check(t.ok, "overlay with mods.txt builds: " + t.error);
+        // Old (unticked, below B) replaced by new at Old's priority, so B still wins a.ps
+        check(from("gamedata/shaders/r3/a.ps", mods / "B"), "replacement keeps the replaced mod's priority");
+        check(from("gamedata/shaders/r3/old.ps", local / "new"), "replacement used although unticked");
+        check(from("gamedata/scripts/a.script", local / "topdir"), "top above every mod");
+        check(!fs::exists(game_dir() / "gamedata/shaders/r3/base.ps"), "Anomaly's loose shaders dropped");
+        check(from("gamedata/configs/system.ltx", an), "Anomaly's configs kept");
+        check(!overlay_needed(c), "no rebuild after building with mods.txt");
+    }
+
+    // a profile switch asks for a rebuild even when its modlist.txt is an exact copy
+    fs::create_directories(mo2 / "profiles" / "Q");
+    fs::copy_file(mo2 / "profiles" / "P" / "modlist.txt", mo2 / "profiles" / "Q" / "modlist.txt");
+    fs::last_write_time(mo2 / "profiles" / "Q" / "modlist.txt", fs::last_write_time(mo2 / "profiles" / "P" / "modlist.txt"));
+    Config q = c;
+    q.profile = "Q";
+    check(overlay_needed(q), "another profile asks for a rebuild");
+
+    // errors stop the build and name the line
+    for (const auto &[text, want] : std::vector<std::pair<std::string, std::string>>{
+             {"replace Old\n", "mods.txt:1: replace needs"},
+             {"\ntop missing\n", "mods.txt:2: no folder"},
+             {"frobnicate x\n", "mods.txt:1: unknown line"},
+             {"drop-anomaly-gamedata now\n", "mods.txt:1: unknown line"},
+             {"disable Typo\n", "mods.txt: no mod \"Typo\" in profile P"},
+             {"replace Typo = new\n", "mods.txt: no mod \"Typo\" in profile P"}})
+    {
+        put(dir / "data" / "xray-native" / "mods.txt", text);
+        Task t;
+        build_overlay(t, c);
+        check(!t.ok && t.error.rfind(want, 0) == 0, "error for '" + text + "': " + t.error);
+    }
+
+    std::printf(fails == 0 ? "all checks passed\n" : "FAILED %d\n", fails);
+    return fails ? 1 : 0;
+}

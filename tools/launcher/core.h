@@ -5,7 +5,9 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -80,6 +82,22 @@ namespace launcher
     void fetch_releases(Task &task, std::vector<Release> &out);
     void install_release(Task &task, Release release, Config &config);
     void build_overlay(Task &task, Config &config);
+
+    // $XDG_DATA_HOME/xray-native/mods.txt: changes to the MO2 mod list for the native game only (the MO2
+    // profile is not touched), as tools/make_fixture_gamma.py's options. One per line, '#' comments:
+    //   replace <MO2 mod name> = <folder>  the folder (laid out like a mod) instead, at that mod's priority
+    //   disable <MO2 mod name>             leave an enabled mod out
+    //   top <folder>                       above every mod and overwrite/, below the engine's own layers
+    //   drop-anomaly-gamedata              leave out Anomaly's loose gamedata except configs/
+    // Relative folders are under xray-native/mods/. No file = no changes.
+    struct LocalMods
+    {
+        std::map<std::string, fs::path> replace;
+        std::set<std::string> disable;
+        std::vector<fs::path> top;
+        bool drop_anomaly_gamedata = false;
+    };
+    bool read_local_mods(LocalMods &out, std::string &error);
 
     // Splits game arguments at spaces; "double quotes" keep spaces inside one argument (no escapes).
     std::vector<std::string> split_args(const std::string &text);

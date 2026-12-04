@@ -10,6 +10,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -62,8 +63,13 @@ namespace launcher
             if (ec)
                 return {};
             const auto t = fs::last_write_time(m, ec).time_since_epoch().count();
-            // the engine version too: its gamedata layers (build_overlay) change with it
-            return std::to_string(size) + ":" + std::to_string(t) + ":" + c.version;
+            // the engine version too: its gamedata layers (build_overlay) change with it; and mods.txt
+            std::string local;
+            const fs::path l = data_dir() / "mods.txt";
+            if (fs::exists(l, ec))
+                local = ":" + std::to_string(fs::file_size(l, ec)) + ":" +
+                        std::to_string(fs::last_write_time(l, ec).time_since_epoch().count());
+            return c.profile + ":" + std::to_string(size) + ":" + std::to_string(t) + ":" + c.version + local;
         }
 
         fs::path exe_dir()
@@ -383,27 +389,103 @@ namespace launcher
         task.running = false;
     }
 
+    bool read_local_mods(LocalMods &out, std::string &error)
+    {
+        out = {};
+        std::error_code ec;
+        const fs::path file = data_dir() / "mods.txt", dir = data_dir() / "mods";
+        if (!fs::exists(file, ec))
+            return true;
+        std::ifstream f(file);
+        if (!f)
+            return error = "cannot read " + file.string(), false;
+        auto trim = [](std::string s) {
+            const size_t a = s.find_first_not_of(" \t\r"), b = s.find_last_not_of(" \t\r");
+            return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
+        };
+        auto folder = [&](const std::string &name, fs::path &p) {
+            p = fs::path(name).is_absolute() ? fs::path(name) : dir / name;
+            return fs::is_directory(p, ec);
+        };
+        int n = 0;
+        for (std::string line; std::getline(f, line);)
+        {
+            ++n;
+            line = trim(line);
+            if (line.empty() || line[0] == '#')
+                continue;
+            const std::string where = file.filename().string() + ":" + std::to_string(n) + ": ";
+            const size_t sp = line.find(' ');
+            const std::string verb = line.substr(0, sp), arg = sp == std::string::npos ? std::string() : trim(line.substr(sp));
+            fs::path p;
+            if (verb == "replace")
+            {
+                const size_t eq = arg.find('=');
+                if (eq == std::string::npos)
+                    return error = where + "replace needs <MO2 mod> = <folder>", false;
+                const std::string mod = trim(arg.substr(0, eq)), to = trim(arg.substr(eq + 1));
+                if (mod.empty() || !folder(to, p))
+                    return error = where + "no folder " + p.string(), false;
+                out.replace[mod] = p;
+            }
+            else if (verb == "disable" && !arg.empty())
+                out.disable.insert(arg);
+            else if (verb == "top" && !arg.empty())
+            {
+                if (!folder(arg, p))
+                    return error = where + "no folder " + p.string(), false;
+                out.top.push_back(p);
+            }
+            else if (verb == "drop-anomaly-gamedata" && arg.empty())
+                out.drop_anomaly_gamedata = true;
+            else
+                return error = where + "unknown line: " + line, false;
+        }
+        return true;
+    }
+
     void build_overlay(Task &task, Config &config)
     {
         task.set_status("reading the mod list");
         task.progress = -1.f;
+        LocalMods local;
+        if (std::string err; !read_local_mods(local, err))
+            return task.fail(err), task.running = false, void();
         const fs::path mo2 = config.mo2_dir, profile = mo2 / "profiles" / config.profile;
         std::vector<std::pair<std::string, fs::path>> layers{{"anomaly", config.anomaly_dir}};
         {
             std::ifstream f(profile / "modlist.txt");
             std::vector<std::string> mods;
+            std::set<std::string> listed; // every mod of the profile, ticked or not
             std::string line;
             while (std::getline(f, line))
             {
                 if (!line.empty() && line.back() == '\r')
                     line.pop_back();
-                if (line.size() > 1 && line[0] == '+' && !(line.size() >= 10 && line.compare(line.size() - 10, 10, "_separator") == 0))
-                    mods.push_back(line.substr(1));
+                if (line.size() < 2 || (line.size() >= 10 && line.compare(line.size() - 10, 10, "_separator") == 0))
+                    continue;
+                const std::string name = line.substr(1);
+                listed.insert(name);
+                // mods.txt: a replaced mod is used at its priority even when unticked in MO2
+                if (!local.disable.count(name) && (line[0] == '+' || (line[0] == '-' && local.replace.count(name))))
+                    mods.push_back(name);
             }
+            // a misspelt name in mods.txt would silently change nothing
+            for (const auto &[m, p] : local.replace)
+                if (!listed.count(m))
+                    return task.fail("mods.txt: no mod \"" + m + "\" in profile " + config.profile), task.running = false, void();
+            for (const auto &m : local.disable)
+                if (!listed.count(m))
+                    return task.fail("mods.txt: no mod \"" + m + "\" in profile " + config.profile), task.running = false, void();
             std::reverse(mods.begin(), mods.end()); // modlist.txt: highest priority first
             for (const auto &m : mods)
-                layers.emplace_back(m, mo2 / "mods" / m);
+            {
+                const auto r = local.replace.find(m);
+                layers.emplace_back(r == local.replace.end() ? m : "mods.txt:" + m, r == local.replace.end() ? mo2 / "mods" / m : r->second);
+            }
             layers.emplace_back("overwrite", mo2 / "overwrite");
+            for (const auto &t : local.top)
+                layers.emplace_back("mods.txt:top " + t.filename().string(), t);
             // gamedata the engine version ships (menus and shaders for its features), above every mod:
             // share/xray-native/gamedata/<layer>/gamedata/..., layers in name order
             std::vector<fs::path> engine_layers;
@@ -454,6 +536,13 @@ namespace launcher
                         break;
                     // lexical: fs::relative resolves symlinks, so a file that is a link into another folder got a "../" path
                     const std::string rel = lower(it->path().lexically_relative(base).string());
+                    // SSS 24's GAMMA instructions have players delete Anomaly's loose gamedata except configs/
+                    if (local.drop_anomaly_gamedata && li == 0 && t == "gamedata" && rel.rfind("gamedata/configs/", 0) != 0)
+                    {
+                        if (it->is_directory(ec) && rel != "gamedata/configs")
+                            it.disable_recursion_pending();
+                        continue;
+                    }
                     if (is_appdata && it.depth() == 0 && it->is_directory(ec))
                     {
                         const std::string sub = lower(it->path().filename().string());

@@ -22,6 +22,8 @@ Last results (2026-11-23): all compat tests pass; smoke test mounts 68 archives 
   `compat_winapi_ffi src/xrCore/libxr_winapi.so <empty dir>`.
 - `launcher_args.cpp` — launcher game arguments: split_args, launcher.ini round trip, run_game passes
   `-nointro` then the arguments to a stand-in game; build line in the file, run with an empty directory.
+- `launcher_overlay.cpp` — launcher overlay with `mods.txt` (replace / disable / top /
+  drop-anomaly-gamedata), the rebuild stamp (profile included), and mods.txt errors with line numbers.
 - `compat_sha0.cpp` — SHA-0 known answers: `clang++ -I"monolith/src/3rd party/crypto" tests/compat_sha0.cpp`
 
 Results 2026-11-24: compat_dds (15618/15626 GAMMA DDS parse; the 8 others are PNG files), compat_d3dx9
