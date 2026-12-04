@@ -12,11 +12,13 @@ order, then MO2's overwrite/ folder. The install is only read.
 - fsgame.ltx: Anomaly's.
 
 modlist.txt lists mods highest priority first; "+" = enabled; "*_separator" entries are not mods.
-Usage: make_fixture_gamma.py [--replace "MOD=DIR" ...] [--top DIR ...] [--drop-anomaly-gamedata] [gamma-root] [out-dir]
+Usage: make_fixture_gamma.py [--replace "MOD=DIR" ...] [--top DIR ...] [--disable MOD ...] [--drop-anomaly-gamedata]
+                             [gamma-root] [out-dir]
   (defaults: ~/Games/gamma, build/fixture-gamma). --replace takes DIR (laid out like a mod folder) in place
   of the modlist entry MOD, enabled or not, at its priority: a test of a mod update without touching MO2.
   --top adds DIR above every mod and overwrite/ (a mod installed last). --drop-anomaly-gamedata leaves out
   Anomaly's loose gamedata except configs/, as SSS 24's GAMMA instructions have players delete it.
+  --disable leaves out the enabled modlist entry MOD (a mod unticked in MO2).
 """
 import os
 import shutil
@@ -24,6 +26,7 @@ import sys
 
 REPLACE = {}
 TOP = []
+DISABLE = set()
 DROP_ANOMALY_GAMEDATA = False
 _args = []
 _it = iter(sys.argv[1:])
@@ -31,6 +34,8 @@ for _a in _it:
     if _a == '--replace':
         _mod, _, _dir = next(_it).partition('=')
         REPLACE[_mod] = os.path.abspath(_dir)
+    elif _a == '--disable':
+        DISABLE.add(next(_it))
     elif _a == '--top':
         TOP.append(os.path.abspath(next(_it)))
     elif _a == '--drop-anomaly-gamedata':
@@ -69,6 +74,8 @@ def enabled_mods():
         for line in f:
             line = line.rstrip('\n')
             if line.endswith('_separator'):
+                continue
+            if line[1:] in DISABLE:
                 continue
             if line.startswith('+') or (line.startswith('-') and line[1:] in REPLACE):
                 mods.append(line[1:])
