@@ -1,0 +1,109 @@
+// Mod Organizer 2 instance in MO2's own file formats, so the real MO2 and stalker-gamma-cli keep working on
+// what the launcher's Mods page changes (docs/adr/0003-mod-manager-in-the-launcher.md). No UI here.
+#pragma once
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace launcher::mo2
+{
+    namespace fs = std::filesystem;
+
+    // Qt QSettings ini as MO2 writes it (ModOrganizer.ini, meta.ini, settings.ini): the lines are kept as
+    // they are, so a value the launcher does not change stays byte for byte; a UTF-8 BOM and CRLF are kept.
+    class QtIni
+    {
+    public:
+        bool load(const fs::path &file, std::string &error); // a missing file is an empty ini
+        bool save(const fs::path &file, std::string &error) const;
+        // the value decoded: @ByteArray(..) unwrapped, "quotes" and \ escapes resolved; `def` if absent
+        std::string get(const std::string &section, const std::string &key, const std::string &def = {}) const;
+        bool has(const std::string &section, const std::string &key) const;
+        void set(const std::string &section, const std::string &key, const std::string &value); // as a string
+        void set_raw(const std::string &section, const std::string &key, const std::string &raw);
+        std::string text() const;
+
+    private:
+        long find(const std::string &section, const std::string &key) const; // line index or -1
+        std::vector<std::string> lines_;
+        bool bom_ = false, crlf_ = true, final_newline_ = true;
+    };
+
+    // Qt's ini string escaping (write) and its reverse (read)
+    std::string qt_ini_encode(const std::string &value);
+    std::string qt_ini_decode(const std::string &raw);
+
+    // One line of modlist.txt.
+    struct Entry
+    {
+        std::string name; // the folder in mods/ (a separator keeps its "_separator" suffix)
+        char state = '-'; // '+' enabled, '-' disabled, '*' unmanaged (game files MO2 lists, never moved)
+        bool enabled() const { return state == '+'; }
+        bool separator() const;
+        std::string display() const; // a separator without its suffix
+    };
+
+    // modlist.txt: `entries` in priority order, lowest first (as MO2 shows it); the file stores it reversed.
+    struct ModList
+    {
+        std::vector<std::string> header; // the comment lines at the top
+        std::vector<Entry> entries;
+        bool crlf = true;
+    };
+    bool read_modlist(const fs::path &file, ModList &out, std::string &error);
+    std::string format_modlist(const ModList &list);
+
+    // Writes through a temporary file in the same folder and a rename: a crash never leaves half a file.
+    bool write_file_atomic(const fs::path &file, const std::string &data, std::string &error);
+
+    struct Instance
+    {
+        fs::path dir; // has ModOrganizer.ini, mods/, profiles/
+        fs::path mods_dir() const { return dir / "mods"; }
+        fs::path profiles_dir() const { return dir / "profiles"; }
+        fs::path overwrite_dir() const { return dir / "overwrite"; }
+        fs::path downloads_dir() const; // [Settings] download_directory, else downloads/
+
+        bool open(const fs::path &instance_dir, std::string &error);
+        std::vector<std::string> profiles() const; // sorted
+        std::string selected_profile() const;      // [General] selected_profile
+        bool select_profile(const std::string &name, std::string &error);
+        // a new profile: a copy of `copy_from` (without its saves), or with every mod of the instance
+        // disabled in the order of the selected profile when `copy_from` is empty
+        bool create_profile(const std::string &name, const std::string &copy_from, std::string &error);
+        bool rename_profile(const std::string &from, const std::string &to, std::string &error);
+        // moved into `trash` (a folder of the launcher), not deleted
+        bool remove_profile(const std::string &name, const fs::path &trash, std::string &error);
+        std::vector<std::string> mod_folders() const; // folders in mods/, sorted
+    };
+    // A name MO2 accepts for a profile or a mod folder (no path separators or reserved characters).
+    bool valid_name(const std::string &name);
+
+    struct Profile
+    {
+        std::string name;
+        fs::path dir;
+        ModList list;
+        std::vector<bool> missing; // per entry: no folder in mods/ (kept, as MO2 keeps it until it saves)
+        bool dirty = false;
+
+        bool load(const Instance &instance, const std::string &profile, std::string &error);
+        // mods in mods/ that the list lacks are added disabled with the highest priority, as MO2 does on
+        // start; returns how many were added
+        size_t add_new_mods(const Instance &instance);
+        // keeps a copy of the current file as modlist.txt.<yyyy_MM_dd_hh_mm_ss> (MO2's backup name, which its
+        // Restore Backup menu lists) once per launcher run, then writes atomically
+        bool save(std::string &error);
+        std::vector<fs::path> backups() const; // newest first
+        bool restore(const fs::path &backup, std::string &error);
+
+        void set_enabled(size_t index, bool on);
+        // moves the rows (indices into entries, any order) together before row `before` (entries.size() =
+        // to the end); unmanaged rows do not move; returns the new indices of the moved rows
+        std::vector<size_t> move(std::vector<size_t> rows, size_t before);
+        long find(const std::string &mod) const;
+
+    private:
+        bool backed_up_ = false;
+    };
+} // namespace launcher::mo2

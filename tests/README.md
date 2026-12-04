@@ -24,6 +24,9 @@ Last results (2026-11-23): all compat tests pass; smoke test mounts 68 archives 
   `-nointro` then the arguments to a stand-in game; build line in the file, run with an empty directory.
 - `launcher_overlay.cpp` — launcher overlay with `mods.txt` (replace / disable / top /
   drop-anomaly-gamedata), the rebuild stamp (profile included), and mods.txt errors with line numbers.
+- `launcher_mo2.cpp` — Mod Organizer 2 formats of the launcher's Mods page: `modlist.txt`, `ModOrganizer.ini`
+  and `meta.ini` written back byte for byte (also a real instance, read only, as a second argument), Qt ini
+  escaping, ordering, enabling, profiles, MO2's dated backups.
 - `compat_sha0.cpp` — SHA-0 known answers: `clang++ -I"monolith/src/3rd party/crypto" tests/compat_sha0.cpp`
 
 Results 2026-11-24: compat_dds (15618/15626 GAMMA DDS parse; the 8 others are PNG files), compat_d3dx9

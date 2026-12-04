@@ -1,6 +1,7 @@
 // X-Ray native launcher: installs and updates the Linux build from GitHub releases, builds the Mod
 // Organizer 2 overlay of the player's GAMMA install and starts the game. SDL3 + SDL_Renderer + Dear ImGui.
 #include "core.h"
+#include "mods_page.h"
 
 #include <SDL3/SDL.h>
 
@@ -76,8 +77,9 @@ namespace
                        "Игра вылетела. Отчёт ниже помогает это исправить — приложите его к сообщению об ошибке."}},
             {"copy", {"Copy report", "Скопировать отчёт"}},
             {"close", {"Close", "Закрыть"}},
-            {"alpha", {"Alpha: expect bugs. Your GAMMA install is never modified.",
-                       "Альфа: возможны ошибки. Установка GAMMA не изменяется."}},
+            {"alpha", {"Alpha: expect bugs. Your GAMMA install is changed only from the Mods page.",
+                       "Альфа: возможны ошибки. Установка GAMMA меняется только со страницы «Моды»."}},
+            {"mods", {"Mods", "Моды"}},
             {"no_releases", {"No releases found yet.", "Релизов пока нет."}},
             {"profile", {"MO2 profile", "Профиль MO2"}},
             {"lang", {"Language / Язык", "Язык / Language"}},
@@ -177,7 +179,8 @@ namespace
         std::thread worker;
         std::vector<Release> releases;
         bool releases_loaded = false;
-        enum Page { Home, Updates, Settings } page = Home;
+        enum Page { Home, Mods, Updates, Settings } page = Home;
+        ModsPage mods;
         std::string gamma_error;
         std::string crash;
         std::atomic<bool> game_running{false};
@@ -435,6 +438,8 @@ namespace
     }
 } // namespace
 
+bool launcher::ui_russian() { return g_ru; }
+
 // Runs a worker on a thread and prints its status, and the progress or the downloaded size, once a
 // second on stderr (a terminal without the window: SSH, minimal desktops).
 static bool run_task(Task &task, const std::function<void()> &job)
@@ -602,7 +607,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
-    SDL_Window *window = SDL_CreateWindow("GAMMA native launcher", 980, 600, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    SDL_Window *window = SDL_CreateWindow("GAMMA native launcher", 1240, 760, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     SDL_Renderer *renderer = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
     if (!renderer)
     {
@@ -647,14 +652,102 @@ int main(int argc, char **argv)
     app.check_updates();
 
     // XR_LAUNCHER_SCREENSHOT=<file.bmp>: render a few frames, save the window, exit (docs, tests);
-    // XR_LAUNCHER_PAGE=updates|settings picks the page.
+    // XR_LAUNCHER_PAGE=mods|updates|settings picks the page.
     const char *shot = getenv("XR_LAUNCHER_SCREENSHOT");
     if (const char *pg = getenv("XR_LAUNCHER_PAGE"))
-        app.page = strcmp(pg, "updates") == 0 ? App::Updates : strcmp(pg, "settings") == 0 ? App::Settings : App::Home;
+        app.page = strcmp(pg, "updates") == 0    ? App::Updates
+                   : strcmp(pg, "settings") == 0 ? App::Settings
+                   : strcmp(pg, "mods") == 0     ? App::Mods
+                                                 : App::Home;
+    // XR_LAUNCHER_INPUT=<file>: scripted input for UI tests, one event per line, "<frame> <event> ...":
+    //   move x y | down x y | up x y (left button) | rdown x y | rup x y | wheel dy | key <SDL key name>
+    //   | ctrl 0/1 | shift 0/1 | shot <file.bmp> | quit      (x, y in window pixels)
+    struct ScriptedInput
+    {
+        int frame;
+        std::string what, a, b;
+    };
+    std::vector<ScriptedInput> script;
+    if (const char *in = getenv("XR_LAUNCHER_INPUT"))
+    {
+        FILE *f = fopen(in, "r");
+        if (!f)
+            return fprintf(stderr, "XR_LAUNCHER_INPUT: cannot read %s\n", in), 1;
+        char line[512];
+        while (fgets(line, sizeof line, f))
+        {
+            char what[64] = {}, a[256] = {}, b[64] = {};
+            int fr = 0;
+            if (line[0] != '#' && sscanf(line, "%d %63s %255s %63s", &fr, what, a, b) >= 2)
+                script.push_back({fr, what, a, b});
+        }
+        fclose(f);
+    }
+    SDL_Keymod script_mods = SDL_KMOD_NONE;
     int frames = 0;
     bool quit = false;
     while (!quit)
     {
+        for (const auto &si : script)
+        {
+            if (si.frame != frames)
+                continue;
+            SDL_Event ev{};
+            const float x = float(atof(si.a.c_str())), y = float(atof(si.b.c_str()));
+            if (si.what == "move" || si.what == "down" || si.what == "up" || si.what == "rdown" || si.what == "rup")
+            {
+                ev.type = SDL_EVENT_MOUSE_MOTION;
+                ev.motion.windowID = SDL_GetWindowID(window);
+                ev.motion.x = x, ev.motion.y = y;
+                SDL_PushEvent(&ev);
+                if (si.what != "move")
+                {
+                    SDL_Event bt{};
+                    bt.type = si.what == "down" || si.what == "rdown" ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+                    bt.button.windowID = SDL_GetWindowID(window);
+                    bt.button.button = si.what[0] == 'r' ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
+                    bt.button.down = bt.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+                    bt.button.clicks = 1;
+                    bt.button.x = x, bt.button.y = y;
+                    SDL_PushEvent(&bt);
+                }
+            }
+            else if (si.what == "wheel")
+            {
+                ev.type = SDL_EVENT_MOUSE_WHEEL;
+                ev.wheel.windowID = SDL_GetWindowID(window);
+                ev.wheel.y = float(atof(si.a.c_str()));
+                SDL_PushEvent(&ev);
+            }
+            else if (si.what == "ctrl" || si.what == "shift")
+            {
+                const SDL_Keymod m = si.what == "ctrl" ? SDL_KMOD_LCTRL : SDL_KMOD_LSHIFT;
+                script_mods = atoi(si.a.c_str()) ? SDL_Keymod(script_mods | m) : SDL_Keymod(script_mods & ~m);
+                SDL_SetModState(script_mods);
+                ev.type = atoi(si.a.c_str()) ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+                ev.key.windowID = SDL_GetWindowID(window);
+                ev.key.key = si.what == "ctrl" ? SDLK_LCTRL : SDLK_LSHIFT;
+                ev.key.mod = script_mods;
+                ev.key.down = ev.type == SDL_EVENT_KEY_DOWN;
+                SDL_PushEvent(&ev);
+            }
+            else if (si.what == "key")
+            {
+                for (bool down : {true, false})
+                {
+                    SDL_Event k{};
+                    k.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+                    k.key.windowID = SDL_GetWindowID(window);
+                    k.key.key = SDL_GetKeyFromName(si.a.c_str());
+                    k.key.scancode = SDL_GetScancodeFromKey(k.key.key, nullptr);
+                    k.key.mod = script_mods;
+                    k.key.down = down;
+                    SDL_PushEvent(&k);
+                }
+            }
+            else if (si.what == "quit")
+                quit = true;
+        }
         SDL_Event e;
         while (SDL_PollEvent(&e))
         {
@@ -694,7 +787,7 @@ int main(int argc, char **argv)
         // navigation column
         ImGui::BeginChild("##nav", ImVec2(200 * scale, 0), ImGuiChildFlags_None);
         ImGui::Dummy(ImVec2(0, 16 * scale));
-        for (auto [p, key] : {std::pair{App::Home, "home"}, {App::Updates, "updates"}, {App::Settings, "settings"}})
+        for (auto [p, key] : {std::pair{App::Home, "home"}, {App::Mods, "mods"}, {App::Updates, "updates"}, {App::Settings, "settings"}})
         {
             ImGui::SetCursorPosX(12 * scale);
             if (ImGui::Selectable(tr(key), app.page == p, 0, ImVec2(176 * scale, 34 * scale)))
@@ -709,6 +802,8 @@ int main(int argc, char **argv)
         ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x - 24 * scale);
         if (app.page == App::Home)
             page_home(app);
+        else if (app.page == App::Mods)
+            app.mods.draw(app.cfg, app.busy(), scale);
         else if (app.page == App::Updates)
             page_updates(app);
         else
@@ -749,7 +844,16 @@ int main(int argc, char **argv)
         SDL_SetRenderDrawColor(renderer, 19, 20, 18, 255);
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
-        if (shot && ++frames == 90 && !app.task.running)
+        for (const auto &si : script)
+            if (si.frame == frames && si.what == "shot")
+                if (SDL_Surface *s = SDL_RenderReadPixels(renderer, nullptr))
+                {
+                    SDL_SaveBMP(s, si.a.c_str());
+                    SDL_DestroySurface(s);
+                }
+        if (!script.empty())
+            ++frames;
+        else if (shot && ++frames == 90 && !app.task.running)
         {
             if (SDL_Surface *s = SDL_RenderReadPixels(renderer, nullptr))
             {
