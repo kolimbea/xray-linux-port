@@ -173,3 +173,18 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 - Next: vanilla+20 GitHub mods fixture (build/fixture-vweb, baseline build/fixture-vbase): new game lands on
   fake_start; add [character_creation] new_game_faction=stalker, new_game_map=rookie_village to
   gamedata/configs/axr_options.ltx, then compare SCRIPT ERRORs vs baseline. TALKER pollnet.dll still open.
+
+## 2026-12-04 morning
+- Vanilla Anomaly new-game runs at 1920x1080 (fixtures build/fixture-vbase, -vweb, -vsss2; start choice in
+  axr_options.ltx [character_creation], keypress_on_start off; run script in the session scratchpad):
+  - vanilla: Cordon, 90 s, 0 script errors;
+  - + 21 GitHub mods (xlibs, Alife*, JitProfiler, Tosox, demonized's, MCM, ...): 0 script errors.
+    Perk-Based Artefacts needs MCM (fails on Windows too without it);
+  - + dsh2dsh Screen Space Shaders (main + 18 options): renders, no shader errors, GPU 19.8 ms on GTX 1650 Ti.
+    Option 96 (Improved Gloss) needs Enhanced Shaders (pbr_brdf_blinn.h), the ES patch too.
+- Fixed: SIGSEGV in libdxcompiler at quit after compiling shaders (thread_local DXC instances; f0ffb4ffb).
+- Fixed: shader rule 3 aliases a read duplicate input semantic to the struct field (Immersive
+  Identification bodycam shaders; f627030c2).
+- Fixed: mod_shader_scan with relative paths (every shader "missing entry point"). Web mods: 63 shaders,
+  remaining failures are option dependencies (main file / Enhanced Shaders) or include-only files.
+- TALKER: loads pollnet/libpollnet.so on Linux by itself (pollnet ships Linux builds); not tested (INSTALL.md).
