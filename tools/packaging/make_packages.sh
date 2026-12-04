@@ -36,12 +36,12 @@ rm -rf "$STAGE"
 P=$STAGE/xray-native
 mkdir -p $P/bin $P/lib $P/share/licenses $P/share/applications $P/share/icons/hicolor/scalable/apps
 cp $B/monolith/xray_vk $B/launcher/xray-launcher $P/bin/
-cp $B/monolith/src/xrCore/libxrCore.so $P/lib/
+cp $B/monolith/src/xrCore/libxrCore.so $B/monolith/src/xrCore/libxr_winapi.so $P/lib/ # winapi: Lua mods' ffi.load("kernel32")
 cp build/deps/dxc-1.9.2609/lib/libdxcompiler.so build/deps/dxc-1.9.2609/lib/libdxil.so $P/lib/
 # SDL 3.4.20 built by build_portable.sh, not Debian 13 3.2.10; ldd below resolves the binaries to it
 cp -L $B/sdl3/lib/libSDL3.so.0 $P/lib/
 export LD_LIBRARY_PATH=$PWD/$B/sdl3/lib
-strip --strip-debug $P/bin/* $P/lib/libxrCore.so
+strip --strip-debug $P/bin/* $P/lib/libxrCore.so $P/lib/libxr_winapi.so
 
 # bundle the libraries the binaries need, following direct dependencies (DT_NEEDED) and stopping at
 # the system set: glibc, libstdc++/libgcc, the Vulkan loader, display, audio and IPC client libraries

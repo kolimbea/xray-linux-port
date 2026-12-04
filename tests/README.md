@@ -16,6 +16,10 @@ Last results (2026-11-23): all compat tests pass; smoke test mounts 68 archives 
   unchanged and creates the overlay's own copy; pass an empty temporary directory.
 - `compat_ifloor.cpp` — iFloor/iCeil equal floor/ceil for constants and 642601 run-time values (the
   old bit tricks failed it: iFloor(178.5) = 143 under clang -O2); build line in the file.
+- `compat_winapi_ffi.cpp` — libxr_winapi.so (kernel32/user32 for Lua mods, ADR 0002) driven through
+  LuaJIT FFI with xlibs' own cdefs: search, attributes, folders, copy/delete over an overlay link,
+  CreateFile/ReadFile, code pages, error codes. Target `compat_winapi_ffi` of build/monolith-mt; run
+  `compat_winapi_ffi src/xrCore/libxr_winapi.so <empty dir>`.
 - `compat_sha0.cpp` — SHA-0 known answers: `clang++ -I"monolith/src/3rd party/crypto" tests/compat_sha0.cpp`
 
 Results 2026-11-24: compat_dds (15618/15626 GAMMA DDS parse; the 8 others are PNG files), compat_d3dx9
