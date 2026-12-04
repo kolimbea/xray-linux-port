@@ -204,3 +204,23 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 - The tour cannot quit after Zaton: a GAMMA tutorial window pauses the game (actor_on_update stops).
 - Launcher: game arguments (Settings field, --args), tests/launcher_args.cpp.
 - SSS 24: ssfx_cascades_resolution/_delay accepted (stored, unused, as in CnRJay's engine).
+
+## 2026-12-04 afternoon: mod support, phase 1 (measure) + upstream dev-mt merge
+- Lua API audit: tools/mod_audit.py --api compares what mods call with the engine's own listing
+  (tools/fixtures/zz_api_dump.script + `lua_help`, engine built with -DXR_LUA_HELP=ON; the DEBUG-only dumper
+  was fixed for release builds, engine 4386d5480). Corpus: 781 GAMMA mods + 68 GitHub repos (build/mods-web,
+  21 cloned today), vanilla scripts in build/anomaly-scripts. Console command check now skips comments
+  and "prefix" .. n names: 0 missing commands.
+- Result before the merge: 32 Lua names; the GAMMA-enabled ones are guarded (`if level.x and level.x()`,
+  INVERNO / Eras HUD) or the mods' own bugs (MCM OnButton_multiplayer_clicked, xr_motivator.update_logic:
+  fail the same on Windows). Engine gaps: ImGui.BeginChild/EndChild (upstream dev), nothing else.
+- Merged upstream dev-mt 2026-12-03 (172 commits: attachments, ImPlot, ImGui child windows, shader bus,
+  monster control, more Lua exports) -> engine 3729dd6bd, stage-4-upscale fast-forwarded. Vulkan side:
+  DispatchIndirect, GenerateMips (blit chain), D3D_SHADER_REQUIRES_*; D3DXFloat16To32Array; LocatorAPI
+  _findfirst scan kept for Linux; HDR10 screenshot via SDR copy (no WIC). After the merge the audit has no
+  engine-side gap left (30 names, all guarded / mod-side).
+- Verified: vanilla new game 0 script errors, clean quit; GAMMA level 46 fps (same 5 failed scripts as the
+  old engine); SSS 24 fixture 24 fps; settings matrix 21/21 frames, 0 crash reports (build/matrix-merge).
+- Open: we don't ship the engine repo's gamedata (pda_dynamic_tabs.script, shader bus r3 headers); GAMMA's
+  older copy is used. Shader bus untested on Vulkan (no mod using it in the corpus yet). Dev build
+  build/monolith-mt still on the old engine (build/monolith-merge has the merged one).
