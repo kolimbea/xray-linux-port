@@ -58,3 +58,10 @@ Attach the crash report the launcher shows (`crash_*.log`) and `xray_<user>.log`
 Tessellation is off in the Vulkan renderer; with MSAA the SSFX passes (TAA, motion vectors, SSS) are
 off (keep MSAA off); Windows ReShade does not apply — vkBasalt (`ENABLE_VKBASALT=1`) works as a Vulkan
 layer.
+
+## Mods with Windows libraries
+Lua mods that call kernel32 / user32 through LuaJIT's FFI (xlibs, JitProfiler) work: the engine gives
+them a Linux implementation of those functions. Not available: WinHTTP (mods report "no network
+support" and go on without it) and a mod's own Windows DLLs. A mod that ships a Linux build of its
+library loads it on Linux: TALKER looks for `pollnet/libpollnet.so` in the game folder (from the
+[pollnet](https://github.com/probable-basilisk/pollnet) releases) instead of `pollnet.dll` (not tested yet).

@@ -93,3 +93,10 @@ xray-launcher --gamma ~/Games/gamma --install --play
 - Тесселяция пока отключена в Vulkan-рендере.
 - С MSAA эффекты SSFX (TAA, motion vectors, SSS) отключаются — рекомендуется MSAA выкл.
 - ReShade (Windows) не работает; вместо него можно использовать vkBasalt (`ENABLE_VKBASALT=1`).
+
+## Моды с Windows-библиотеками
+Lua-моды, которые вызывают kernel32 / user32 через FFI LuaJIT (xlibs, JitProfiler), работают: движок
+даёт им Linux-реализацию этих функций. Недоступны WinHTTP (моды пишут "no network support" и работают
+без сети) и собственные Windows DLL модов. Мод с Linux-сборкой своей библиотеки загрузит её на Linux:
+TALKER ищет `pollnet/libpollnet.so` в папке игры (из релизов
+[pollnet](https://github.com/probable-basilisk/pollnet)) вместо `pollnet.dll` (пока не проверено).
