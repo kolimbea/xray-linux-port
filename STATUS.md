@@ -188,3 +188,18 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 - Fixed: mod_shader_scan with relative paths (every shader "missing entry point"). Web mods: 63 shaders,
   remaining failures are option dependencies (main file / Enhanced Shaders) or include-only files.
 - TALKER: loads pollnet/libpollnet.so on Linux by itself (pollnet ships Linux builds); not tested (INSTALL.md).
+
+## 2026-12-04 day: v0.1.3 rebuilt (NOT published, no tag)
+- Packages in build/dist from monolith 095530490 + launcher e4059ad, with a fresh PGO profile
+  (tools/pgo.sh: now passes SDL 3 and links with 4 ThinLTO jobs; 8 ran out of 30 GB). Training: Bar,
+  ~44 fps, clean exit. Portable objects cleaned first: ninja does not track the profile file.
+- make_packages.sh: an apostrophe in a comment inside the bash -c string broke it (fixed).
+- Package checks: sha256 OK; RUNPATH $ORIGIN/../lib, all libs from the package; libxr_winapi.so +
+  compat_winapi_ffi pass on it; GAMMA + SSS 24 + Atmospherics (fixture-summer, no INVERNO) FHD max:
+  5 levels, 20 shots, 24.5 fps, 0 crash reports; vanilla run quits cleanly (rc 0); launcher from the
+  package adopts v0.1.3, finds GAMMA, builds the overlay (61475 files) and --play passes -dbg.
+- The tour cannot quit after Zaton: a GAMMA tutorial window pauses the game (actor_on_update stops).
+- Launcher: game arguments (Settings field, --args), tests/launcher_args.cpp.
+- SSS 24: ssfx_cascades_resolution/_delay accepted (stored, unused, as in CnRJay's engine).
+- Left before publishing: the user's "публикуй" (tools/package.sh v0.1.3 --no-build --publish --notes
+  docs/release-notes/v0.1.3.md).
