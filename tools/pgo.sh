@@ -29,8 +29,9 @@ podman run --rm -v "$ROOT:$ROOT:z" -w "$ROOT" -e B=$B -e RAW="$RAW" "$IMAGE" bas
     cmake -S monolith -B $B/gen -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DXR_THINLTO=ON \
         "-DCMAKE_C_FLAGS=$F" "-DCMAKE_CXX_FLAGS=$F" -DSDL3_DIR=$PWD/build/portable/sdl3/lib/cmake/SDL3 \
-        "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -Wl,--no-dependent-libraries $F" \
+        "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -Wl,--no-dependent-libraries -Wl,--thinlto-jobs=4 $F" \
         "-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld -Wl,--no-dependent-libraries $F" > /dev/null
+    # 4 ThinLTO jobs: the instrumented link with one per core ran a 30 GB machine out of memory
     ninja -C $B/gen xray_vk > $B/gen.log 2>&1 || { tail -30 $B/gen.log; exit 1; }
 '
 rm -f "$RAW"/*.profraw # the build runs instrumented tools (code generators)
