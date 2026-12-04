@@ -224,3 +224,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 - Open: we don't ship the engine repo's gamedata (pda_dynamic_tabs.script, shader bus r3 headers); GAMMA's
   older copy is used. Shader bus untested on Vulkan (no mod using it in the corpus yet). Dev build
   build/monolith-mt still on the old engine (build/monolith-merge has the merged one).
+- PIP scopes (second viewport) work on Vulkan with the merged engine: GAMMA, wpn_ak74_n_pka (scope_lense_fov
+  15), aimed via level.press_action(kWPN_ZOOM): the lens shows the magnified second view (build/shots/pip2,
+  fixture script build/fixture-gamma/gamedata/scripts/zz_pip_test.script, active with appdata/pip_test.txt).
+  13 enabled GAMMA mods define PIP lenses (3DSS for GAMMA sets its own to 0). Not compared with Windows yet.
+- s_grad0 warning seen there is the radiation effect, not PIP: grad_actor_radiation.dds is a cube map bound
+  to a Texture2D; we bind null (zeros) like DXVK/Proton. Native D3D11 is undefined here; left as is.
+- SIGABRT in ~CRender/~light at forced stop (X connection lost -> exit() -> static destructors), seen once
+  during the settings matrix; teardown only. Belongs to the open SIGABRT soak item.
