@@ -67,13 +67,24 @@ int main()
             printf("FAIL rule 3 (unused duplicate)\n  got: %s\n", text.c_str());
             ++failures;
         }
-        // the body reads it: unchanged
+        // the body reads it: it becomes a copy of the struct field with the same semantic (FXC's register)
         std::string used = pre;
         used.replace(used.find("return pos2d;"), 13, "return tc0.xyxy;");
-        const std::string before = used;
-        if (xrvk::hlsl::drop_unused_duplicate_input(used, diag) || used != before)
+        const std::string aliased = "#line 1 \"hlsl.hlsl\"\n#line 1 \"./inc.h\"\nstruct p_flat { float2 tc : TEXCOORD0; };\n#line 2 \"hlsl.hlsl\"\n"
+                                    "float4 main (p_flat I, float4 pos2d: SV_Position): SV_Target\n{ float2 tc0 = I.tc; return tc0.xyxy; }\n";
+        if (!xrvk::hlsl::drop_unused_duplicate_input(used, diag) || used != aliased)
         {
-            printf("FAIL rule 3 must keep a used parameter\n");
+            printf("FAIL rule 3 (read duplicate becomes the struct field)\n  got: %s\n", used.c_str());
+            ++failures;
+        }
+        // read, and no struct parameter has that semantic: unchanged
+        std::string lone = pre;
+        lone.replace(lone.find("return pos2d;"), 13, "return tc0.xyxy;");
+        lone.replace(lone.find("TEXCOORD0; }"), 9, "TEXCOORD1");
+        const std::string before = lone;
+        if (xrvk::hlsl::drop_unused_duplicate_input(lone, diag) || lone != before)
+        {
+            printf("FAIL rule 3 must keep a read parameter without a struct field to alias\n");
             ++failures;
         }
         // other diagnostics: unchanged
