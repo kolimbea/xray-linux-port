@@ -13,7 +13,11 @@ OUT=${2:-$ROOT/build/mod_shader_scan}
 VKS=${VK_SHADERS:-$ROOT/build/monolith-mt/vk_shaders}
 BASES=("$ROOT/build/shaders/anomaly" "$ROOT/build/shaders/gamma")
 [ -x "$VKS" ] || { echo "no $VKS"; exit 1; }
+[ -d "$MODS" ] || { echo "no $MODS"; exit 1; }
 mkdir -p "$OUT"
+# absolute: the overlay trees are symlinks, and a relative target would resolve from the link's folder
+MODS=$(cd "$MODS" && pwd)
+OUT=$(cd "$OUT" && pwd)
 : > "$OUT/failures.txt"
 WORK=$(mktemp -d "$OUT/work.XXXX")
 trap 'rm -rf "$WORK"' EXIT
