@@ -1,0 +1,43 @@
+-- Test fixture only (tools/mod_audit.py): while appdata\api_dump.txt exists, writes the Lua API the
+-- engine exports once the actor is on a level, then quits:
+--   appdata\lua_api_globals.txt: C functions in _G ("G name") and in tables whose functions are C
+--     functions, i.e. engine namespaces ("N table.name"), plus userdata globals (luabind classes, "U name");
+--   the engine log gets the lua_help listing (classes with their methods), when the engine has it.
+local done
+local function is_c(f) local i = debug.getinfo(f, "S"); return i and i.what == "C" end
+local function dump()
+	local root = getFS():update_path("$app_data_root$", "")
+	local out = io.open(root .. "lua_api_globals.txt", "w")
+	if not out then printf("[api_dump] cannot write"); return end
+	local n = 0
+	for k, v in pairs(_G) do
+		if type(k) == "string" then
+			if type(v) == "function" and is_c(v) then out:write("G ", k, "\n"); n = n + 1
+			elseif type(v) == "userdata" then out:write("U ", k, "\n"); n = n + 1
+			elseif type(v) == "table" and k ~= "_G" and k ~= "package" then
+				for k2, v2 in pairs(v) do
+					-- C functions and luabind classes of a namespace (game.CTime)
+					if type(k2) == "string" and ((type(v2) == "function" and is_c(v2)) or type(v2) == "userdata") then
+						out:write("N ", k, ".", k2, "\n"); n = n + 1
+					end
+				end
+			end
+		end
+	end
+	out:close()
+	printf("[api_dump] %d globals written", n)
+	get_console():execute("lua_help")
+	printf("[api_dump] lua_help done")
+end
+local function update()
+	if done or level.name() == "fake_start" then return end
+	done = true
+	dump()
+	get_console():execute("quit")
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "api_dump.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end
