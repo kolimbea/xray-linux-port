@@ -23,8 +23,34 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   make_fixture_gamma.py --replace/--top/--drop-anomaly-gamedata per the SSS 24 GAMMA instructions, with
   demonized 2026.10.11 data on top). Fixed: getLevel() in the menu, afterupscaling(), scene_final/scene_aa
   aliases, m_SMAP_res (missing sun and orange edges). Not implemented (log "Unknown command", no crash):
-  ssfx_cascades_*, ssfx_upscaler* / ssfx_dlss_preset (could map to the FSR3 path), ssfx_flowmap_setup.
+  ssfx_cascades_* (declared only in CnRJay's engine too). Since monolith ddaf5b05: ssfx_flowmap_setup
+  (shader constant) and the SSS 24 upscaler options mapped to r_upscaler/r_fsr3_quality/... (FSR3 with
+  the "12 - Upscalers" module, fixture build/fixture-sss24-fsr: active, GPU 6.96 -> 4.97 ms at 640x480
+  headless). SSS 24 settings matrix 2026-12-04: all 21 variants render; 0 crash reports after the
+  surface-lost fix (b0b97e44); left: SSFX reads under MSAA (mod limitation) and the no-op 28->10 HUD
+  copy (same on D3D11). The water shader is first built in the menu, where getLevel() is "" (log
+  "Can't find texture 'water\_flowmap'", as in CnRJay's code).
   The SSS 24 engine source is not public (demonized has no SSS24 branch yet).
+- Review of an external findings table (2026-12-04), verdicts with evidence:
+  mailslot stubs: only reachable in DEBUG builds (xrEngine/mailSlot.cpp, script debugger under
+  !MASTER_GOLD; xrCore.h defines MASTER_GOLD without DEBUG, DEBUG is never set) and they fail honestly
+  (INVALID_HANDLE_VALUE, callers return) - left as is. SEH: every __try is preprocessed out on Linux with
+  a replacement (DAZ always on, strconcat stack check, crash via xrDebug signal handlers) except
+  script_storage load_buffer, which lost the "stack overflow -> heap" fallback: now checks the thread's
+  remaining stack first. D3D11 interfaces: vk_pending.gen.cpp is empty (no unimplemented method);
+  unsupported cases log and fail (E_INVALIDARG); typed buffer views (Buffer<T>/RWBuffer<T>) implemented
+  and tested in vk_draw (dynamic buffers refused with a log). Mod shader scan (tools/mod_shader_scan.sh,
+  21 shader folders / 235 files of the GAMMA mods): 4 fail on both bases, all mod data (2 empty files,
+  3DSS scope_color_write.ps includes a header no mod ships and nothing uses it, an SSDO define
+  missing in the cumulative pack, which is disabled). Headless runs: the gamescope watcher now ignores
+  timeout's group TERM (a game ignoring TERM kept the single-instance lock and later matrix variants
+  silently got no frame); settings_matrix.sh reports such a variant as SKIPPED. Resource arrays, UAV counters, tessellation
+  still unsupported - no GAMMA mod shader uses the first two. Cloud "frac" = the iFloor/iCeil UB fix
+  (7722cec5), not a mask: tests/compat_ifloor.cpp fails on the old code (iFloor(178.5) = 143). Fallback
+  shader (stub_default) is upstream behaviour after a logged compile error; tools/mod_shader_scan.sh
+  compiles every mod's shaders ahead of time. LuaJIT without ASan: LuaJIT reads strings word-wise past
+  their end by design; engine-side Lua glue stays instrumented. Context lock: D3D11 immediate-context
+  semantics (as DXVK), the engine has no deferred contexts; the contention is texture-load time only.
 - v0.1.3 packages built (build/dist, NOT published, no tag): tar.gz, AppImage, .deb, Flatpak, checksums
   OK. Built WITHOUT PGO (build/pgo/release.profdata is only a .bak from pre-MT code). Packaged binary
   tested headless 2026-12-04 on the Bar: SSS23 fixtures 19.2 ms/frame, SSS 24 fixture 24.0 ms/frame,

@@ -2,6 +2,7 @@
 // way r4.cpp does it. Needs the D3D compiler API declarations (d3dcompiler.h of either backend) first.
 #pragma once
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -22,7 +23,10 @@ namespace shader_tree
         {
             std::string name = include; // the shaders write Windows paths ("shared\\common.h"); xrCore's FS accepts both
             std::replace(name.begin(), name.end(), '\\', '/');
-            for (const fs::path &p : {root / "r3" / name, root / name})
+            // the engine's file system ignores case ("ACES.h" opens aces.h); the trees here may be lower-cased
+            std::string low = name;
+            std::transform(low.begin(), low.end(), low.begin(), [](unsigned char ch) { return char(std::tolower(ch)); });
+            for (const fs::path &p : {root / "r3" / name, root / name, root / "r3" / low, root / low})
             {
                 std::ifstream f(p, std::ios::binary);
                 if (!f)

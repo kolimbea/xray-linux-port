@@ -15,9 +15,12 @@ nice -n 10 setsid bwrap --dev-bind / / --tmpfs /tmp/.X11-unix --die-with-parent 
 child=$!
 self=$$
 (
+    # `timeout` signals its whole process group when it is stopped, this watcher included: ignore that, or
+    # the game's session outlives the run (seen in the settings matrix: an MSAA 8x game kept the lock)
+    trap '' TERM INT HUP
     while kill -0 $self 2>/dev/null && kill -0 $child 2>/dev/null; do sleep 1; done
     pkill -TERM -s $child 2>/dev/null
-    sleep 3
+    for _ in 1 2 3 4 5 6; do pgrep -s $child > /dev/null || exit 0; sleep 1; done
     pkill -KILL -s $child 2>/dev/null
 ) &
 wait $child

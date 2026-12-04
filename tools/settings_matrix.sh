@@ -56,6 +56,21 @@ for v in "${VARIANTS[@]}"; do
             echo "$p" >> "$APP/$ltx"
         fi
     done
+    # the previous run may still be shutting down; a second instance would exit at once
+    # (an exiting process has an empty cmdline, so wait on the single-instance lock itself)
+    for _ in $(seq 120); do
+        busy=0
+        for l in "${XDG_RUNTIME_DIR:-/tmp}"/Local_STALKER-COP_*.lock; do
+            [ -e "$l" ] && ! flock -n "$l" true && busy=1
+        done
+        [ $busy = 0 ] && break
+        sleep 1
+    done
+    if [ $busy = 1 ]; then
+        echo "== $name ($over): SKIPPED, an earlier game still holds the single-instance lock" | tee -a "$OUT/report.txt"
+        rm -f "$APP/$ltx"
+        continue
+    fi
     log=$APP/logs/xray_$(id -un).log
     rm -f "$log" "$OUT/$name.png"
     before=$(ls "$APP"/logs/crash_*.log 2>/dev/null | wc -l)
@@ -72,22 +87,16 @@ for v in "${VARIANTS[@]}"; do
     done
     wait $pid 2>/dev/null
     rc=$?
-    # the engine may still be shutting down after timeout returns; a second instance would exit at once
-    # (an exiting process has an empty cmdline, so wait on the single-instance lock itself)
-    for _ in $(seq 120); do
-        busy=0
-        for l in "${XDG_RUNTIME_DIR:-/tmp}"/Local_STALKER-COP_*.lock; do
-            [ -e "$l" ] && ! flock -n "$l" true && busy=1
-        done
-        [ $busy = 0 ] && break
-        sleep 1
-    done
     cp "$log" "$OUT/$name.log" 2>/dev/null
     after=$(ls "$APP"/logs/crash_*.log 2>/dev/null | wc -l)
     {
         echo "== $name ($over): exit $rc, $(( $(date +%s) - start )) s, frame $( [ -f "$OUT/$name.png" ] && echo yes || echo NO ), new crash reports $((after - before))"
-        grep -E "^\* vk stats" "$log" | tail -1 | cut -c1-150
-        grep -iE "^! vk|^! .*shader|shader.*(fail|error)" "$log" | sort | uniq -c | sort -rn | head -12
+        if [ -f "$log" ]; then
+            grep -E "^\* vk stats" "$log" | tail -1 | cut -c1-150
+            grep -iE "^! vk|^! .*shader|shader.*(fail|error)" "$log" | sort | uniq -c | sort -rn | head -12
+        else
+            echo "   no engine log"
+        fi
     } | tee -a "$OUT/report.txt"
     rm -f "$APP/$ltx"
 done

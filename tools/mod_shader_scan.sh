@@ -18,10 +18,12 @@ mkdir -p "$OUT"
 WORK=$(mktemp -d "$OUT/work.XXXX")
 trap 'rm -rf "$WORK"' EXIT
 mods_with=0 files=0 failed=0
-for mod in "$MODS"/*/; do
-    mod=${mod%/}
-    r3=$(find -L "$mod" -maxdepth 4 -type d -ipath '*/gamedata/shaders/r3' | head -1)
-    [ -n "$r3" ] || continue
+# every shaders/r3 folder of every mod: installer options (FOMOD variants) are folders of their own
+while IFS= read -r -d '' r3; do
+    rel=${r3#"$MODS"/}
+    mod=${rel%%/gamedata/*}
+    mod=${mod%%/[Gg][Aa][Mm][Ee][Dd][Aa][Tt][Aa]/*}
+    unit=${rel%/[Gg][Aa][Mm][Ee][Dd][Aa][Tt][Aa]/*}
     mapfile -t own < <(find -L "$r3" -maxdepth 1 -type f -iregex '.*\.\(vs\|ps\|gs\|hs\|ds\|cs\)' -printf '%f\n' | tr 'A-Z' 'a-z' | sort -u)
     [ ${#own[@]} -gt 0 ] || continue
     mods_with=$((mods_with + 1))
@@ -36,9 +38,17 @@ for mod in "$MODS"/*/; do
         mkdir -p "$tree/r3"
         for d in "$base"/*; do [ "$(basename "$d")" = r3 ] || ln -s "$d" "$tree/"; done
         for f in "$base"/r3/*; do ln -s "$f" "$tree/r3/$(basename "$f")"; done
-        # the mod's whole r3 folder (headers too), names lower-cased like the engine's file system
-        find -L "$r3" -maxdepth 1 -type f -print0 | while IFS= read -r -d '' f; do
-            ln -sfn "$f" "$tree/r3/$(basename "$f" | tr 'A-Z' 'a-z')"
+        # the mod's whole r3 folder (headers and subfolders too), paths lower-cased like the engine's
+        # file system
+        find -L "$r3" -type f -print0 | while IFS= read -r -d '' f; do
+            rel=$(printf '%s' "${f#"$r3"/}" | tr 'A-Z' 'a-z')
+            if [ "${rel%/*}" != "$rel" ]; then
+                # a base subfolder is a symlink into the base tree: make it a real folder first
+                d=$tree/r3/${rel%/*}
+                if [ -L "$d" ]; then t=$(readlink "$d"); rm "$d"; mkdir -p "$d"; for x in "$t"/*; do ln -s "$x" "$d/"; done; fi
+                mkdir -p "$d"
+            fi
+            ln -sfn "$f" "$tree/r3/$rel"
         done
         while IFS= read -r line; do
             f=${line#  failed: }
@@ -49,14 +59,17 @@ for mod in "$MODS"/*/; do
     done
     for name in "${!fail_on[@]}"; do
         if [ "${fail_on[$name]}" -ge ${#BASES[@]} ]; then
-            echo "$(basename "$mod") | $name | ${err[$name]}" >> "$OUT/failures.txt"
+            src=$(find -L "$r3" -maxdepth 1 -type f -iname "$name" | head -1)
+            # an empty shader file has no entry point for FXC on Windows either: the mod's own defect
+            [ -n "$src" ] && [ ! -s "$src" ] && err[$name]="empty file in the mod (fails on Windows too)"
+            echo "$unit | $name | ${err[$name]}" >> "$OUT/failures.txt"
             failed=$((failed + 1))
         fi
     done
     unset fail_on err
-done
+done < <(find -L "$MODS" -mindepth 3 -maxdepth 9 -type d -ipath '*/gamedata/shaders/r3' -print0 2>/dev/null | sort -z)
 {
-    echo "mods with shaders: $mods_with, shader files: $files, failing on every base: $failed"
+    echo "shader folders (mods and installer options): $mods_with, shader files: $files, failing on every base: $failed"
     echo "by error:"
     cut -d'|' -f3 "$OUT/failures.txt" | sed -E 's/^ *//; s/[0-9]+:[0-9]+//g' | sort | uniq -c | sort -rn | head -30
 } | tee "$OUT/summary.txt"

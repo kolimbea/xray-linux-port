@@ -286,6 +286,91 @@ int main()
         gpu->Release();
     }
 
+    // typed buffers (Buffer<T> SRV, RWBuffer<T> UAV): texel buffer views; an unbound Buffer<T> reads zeros
+    {
+        static const char *kTyped = R"(
+Buffer<float4> src : register(t0);
+Buffer<float4> unbound : register(t1);
+RWBuffer<uint> dst : register(u0);
+[numthreads(64, 1, 1)] void cs_main(uint3 id : SV_DispatchThreadID)
+{
+    float4 v = src[id.x + 2];
+    dst[id.x] = uint(v.x * 2 + v.w) + uint(unbound[id.x].y);
+}
+)";
+        ID3DBlob *code = nullptr, *err = nullptr;
+        HRESULT hr = D3DCompile(kTyped, strlen(kTyped), "", nullptr, nullptr, "cs_main", "cs_5_0", 0, 0, &code, &err);
+        if (FAILED(hr))
+            printf("D3DCompile cs_main: %s\n", err ? static_cast<const char *>(err->GetBufferPointer()) : "?");
+        CHECK(SUCCEEDED(hr));
+        if (err)
+            err->Release();
+        ID3D11ComputeShader *cs = nullptr;
+        if (code)
+            CHECK(SUCCEEDED(dev->CreateComputeShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &cs)));
+        const UINT n = 64;
+        std::vector<float> in((n + 2) * 4);
+        for (UINT i = 0; i < n + 2; ++i)
+            in[i * 4] = float(i), in[i * 4 + 3] = 1.f; // x = i, w = 1
+        D3D11_BUFFER_DESC sbd{UINT(in.size() * 4), D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, 0, 0};
+        const D3D11_SUBRESOURCE_DATA sinit{in.data(), 0, 0};
+        D3D11_BUFFER_DESC dbd{n * 4, D3D11_USAGE_DEFAULT, D3D11_BIND_UNORDERED_ACCESS, 0, 0, 0};
+        D3D11_BUFFER_DESC rbd{n * 4, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ, 0, 0};
+        ID3D11Buffer *sbuf = nullptr, *dbuf = nullptr, *rbuf = nullptr;
+        CHECK(SUCCEEDED(dev->CreateBuffer(&sbd, &sinit, &sbuf)));
+        CHECK(SUCCEEDED(dev->CreateBuffer(&dbd, nullptr, &dbuf)));
+        CHECK(SUCCEEDED(dev->CreateBuffer(&rbd, nullptr, &rbuf)));
+        D3D11_SHADER_RESOURCE_VIEW_DESC svd{};
+        svd.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+        svd.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+        svd.Buffer.FirstElement = 0;
+        svd.Buffer.NumElements = n + 2;
+        D3D11_UNORDERED_ACCESS_VIEW_DESC uvd{};
+        uvd.Format = DXGI_FORMAT_R32_UINT;
+        uvd.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
+        uvd.Buffer.NumElements = n;
+        ID3D11ShaderResourceView *ssrv = nullptr;
+        ID3D11UnorderedAccessView *duav = nullptr;
+        if (sbuf && dbuf)
+        {
+            CHECK(SUCCEEDED(dev->CreateShaderResourceView(sbuf, &svd, &ssrv)));
+            CHECK(SUCCEEDED(dev->CreateUnorderedAccessView(dbuf, &uvd, &duav)));
+        }
+        // a dynamic buffer cannot have a typed view (it moves on Map(DISCARD)): refused, not silently stale
+        D3D11_BUFFER_DESC ybd{256, D3D11_USAGE_DYNAMIC, D3D11_BIND_SHADER_RESOURCE, D3D11_CPU_ACCESS_WRITE, 0, 0};
+        ID3D11Buffer *ybuf = nullptr;
+        ID3D11ShaderResourceView *ysrv = nullptr;
+        CHECK(SUCCEEDED(dev->CreateBuffer(&ybd, nullptr, &ybuf)));
+        svd.Buffer.NumElements = 4;
+        if (ybuf)
+            CHECK(dev->CreateShaderResourceView(ybuf, &svd, &ysrv) == E_INVALIDARG && !ysrv);
+        if (cs && ssrv && duav && rbuf)
+        {
+            ctx->CSSetShader(cs, nullptr, 0);
+            ctx->CSSetShaderResources(0, 1, &ssrv);
+            ctx->CSSetUnorderedAccessViews(0, 1, &duav, nullptr);
+            ctx->Dispatch(1, 1, 1);
+            ID3D11UnorderedAccessView *nouav = nullptr;
+            ctx->CSSetUnorderedAccessViews(0, 1, &nouav, nullptr);
+            ctx->CopyResource(rbuf, dbuf);
+            D3D11_MAPPED_SUBRESOURCE rm{};
+            CHECK(SUCCEEDED(ctx->Map(rbuf, 0, D3D11_MAP_READ, 0, &rm)));
+            if (rm.pData)
+            {
+                const uint32_t *o = static_cast<const uint32_t *>(rm.pData);
+                int bad = 0;
+                for (UINT i = 0; i < n; ++i)
+                    bad += o[i] != (i + 2) * 2 + 1;
+                printf("typed buffers: dst[0] = %u, dst[63] = %u, %d wrong\n", o[0], o[n - 1], bad);
+                CHECK(bad == 0);
+                ctx->Unmap(rbuf, 0);
+            }
+        }
+        for (IUnknown *o : std::initializer_list<IUnknown *>{ysrv, ybuf, duav, ssrv, rbuf, dbuf, sbuf, cs, code})
+            if (o)
+                o->Release();
+    }
+
     for (IUnknown *o : std::initializer_list<IUnknown *>{staging, bs, rs, dss, dsv, ztex, rt0_srv, rtv1, rtv0, rt1, rt0, smp, tex_srv, tex,
                                                         cb_ps, cb_vs, dvb, ib, vb, layout, sig, ps, vs, psb, vsb})
         if (o)
