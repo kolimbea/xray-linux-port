@@ -92,10 +92,9 @@ xray-launcher --gamma ~/Games/gamma --install --play
   и `xray_<имя>.log` из папки логов к сообщению об ошибке.
 - Чёрный экран или ошибка Vulkan при запуске — проверьте `vulkaninfo --summary`: драйвер должен
   поддерживать Vulkan 1.3.
-- Ошибки: [Issues](https://github.com/kolimbea/xray-linux-port/issues).
+- Ошибки: [Issues](https://github.com/kolimbea/xray-linux-port/issues); вопросы — в [Discord](https://discord.gg/UsChkrMeNE) (#help, #ru-ua).
 
 ## Известные ограничения альфы
-- Тесселяция пока отключена в Vulkan-рендере.
 - С MSAA эффекты SSFX (TAA, motion vectors, SSS) отключаются — рекомендуется MSAA выкл.
 - ReShade (Windows) не работает; вместо него можно использовать vkBasalt (`ENABLE_VKBASALT=1`).
 

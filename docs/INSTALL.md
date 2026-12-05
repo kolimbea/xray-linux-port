@@ -56,10 +56,11 @@ from now on, `--args ""` clears them), `--overlay`, `--play`, `--help`. Example:
 
 ## Problems
 Attach the crash report the launcher shows (`crash_*.log`) and `xray_<user>.log` to an
-[issue](https://github.com/kolimbea/xray-linux-port/issues).
+[issue](https://github.com/kolimbea/xray-linux-port/issues), or ask in the
+project's [Discord](https://discord.gg/UsChkrMeNE) (#help).
 
 ## Known alpha limitations
-Tessellation is off in the Vulkan renderer; with MSAA the SSFX passes (TAA, motion vectors, SSS) are
+With MSAA the SSFX passes (TAA, motion vectors, SSS) are
 off (keep MSAA off); Windows ReShade does not apply — vkBasalt (`ENABLE_VKBASALT=1`) works as a Vulkan
 layer.
 

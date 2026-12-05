@@ -15,6 +15,9 @@ Download the AppImage, .deb, tar.gz or Flatpak from
 the launcher, point it at your GAMMA folder and press Play. Step by step: [docs/INSTALL.md](docs/INSTALL.md)
 · по-русски: [docs/INSTALL.ru.md](docs/INSTALL.ru.md).
 
+Questions, help and news: [Discord](https://discord.gg/UsChkrMeNE) (unofficial port: please do not ask the Anomaly or GAMMA teams
+about it).
+
 Packages are built with `tools/packaging/` (Debian 13 container, glibc 2.41 baseline, bundled
 libraries): `build_portable.sh`, `make_packages.sh <tag>`, `store_files.sh <tag>`.
 

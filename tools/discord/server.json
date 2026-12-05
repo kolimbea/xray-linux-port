@@ -1,0 +1,48 @@
+{
+  "name": "X-Ray Native",
+  "roles": [
+    {"name": "Developer", "color": 13146722, "hoist": true},
+    {"name": "Tester", "color": 12088142, "hoist": true}
+  ],
+  "categories": [
+    {
+      "name": "INFO",
+      "readonly": true,
+      "channels": [
+        {"name": "welcome", "topic": "What this is and where to start", "message": "welcome"},
+        {"name": "rules", "topic": "Server rules", "message": "rules"},
+        {"name": "releases", "topic": "New versions (posted automatically from GitHub releases)", "webhook": "GitHub releases"},
+        {"name": "install", "topic": "How to install and update", "message": "install"}
+      ]
+    },
+    {
+      "name": "SUPPORT",
+      "channels": [
+        {"name": "help", "type": "forum", "topic": "One post per problem. Attach xray_*.log and crash_*.log, your distro, GPU and driver."},
+        {"name": "bug-reports", "topic": "Reproducible bugs. Read the pinned message first.", "message": "bugs"},
+        {"name": "mods-compat", "topic": "Which mods work, which do not, and what they need"}
+      ]
+    },
+    {
+      "name": "COMMUNITY",
+      "channels": [
+        {"name": "general", "topic": "Anything about the port, Anomaly and GAMMA on Linux"},
+        {"name": "screenshots", "topic": "Show the Zone running natively"},
+        {"name": "ru-ua", "topic": "Русский / українська"}
+      ]
+    },
+    {
+      "name": "DEV",
+      "channels": [
+        {"name": "dev", "topic": "Engine, Vulkan renderer and launcher development"},
+        {"name": "benchmarks", "topic": "Frame times, GPU breakdowns, comparisons with Proton"}
+      ]
+    }
+  ],
+  "messages": {
+    "welcome": "**X-Ray Native**: a native Linux port of the X-Ray Monolith engine (S.T.A.L.K.E.R. Anomaly / G.A.M.M.A.) with its own Vulkan renderer and a launcher that manages your mods.\n\n**Unofficial and in alpha.** This is not the Anomaly or GAMMA team: please do not ask their support about this port; report problems here or on GitHub.\n\n- Code and releases: https://github.com/kolimbea/xray-linux-port\n- Install: <#install>\n- Problems: <#help> · bugs: <#bug-reports>\n- Русский / українська: <#ru-ua>",
+    "rules": "1. Be decent. No harassment, hate or personal attacks.\n2. No piracy: you need your own copy of the game data (Anomaly, and GAMMA if you play it). Do not share game files.\n3. No ads or unrelated self-promotion.\n4. Support questions go to <#help>, one post per problem.\n5. Do not ask the Anomaly or GAMMA teams for help with this port.\n6. Do not run files from strangers; releases come only from the GitHub page.",
+    "install": "**Install** — full guide: https://github.com/kolimbea/xray-linux-port/blob/main/docs/INSTALL.md\n\n1. Download the latest release (AppImage, .deb or .tar.gz): https://github.com/kolimbea/xray-linux-port/releases\n2. Start the launcher and point it at your Anomaly folder (and your GAMMA / MO2 instance, if you play GAMMA). Your files are only read; the launcher works on its own copy of the MO2 instance.\n3. Press Play.\n\n**Update**: the launcher's Updates page installs new versions.\nRequirements: x86-64 Linux with glibc 2.41 or newer and a Vulkan 1.3 GPU driver.",
+    "bugs": "**How to report a bug**\n\n- What happened and what you expected; steps to get there (a save helps).\n- Logs: `xray_*.log` and `crash_*.log` from `~/.local/share/xray-native/game/appdata/logs/`\n- Distro, kernel, GPU and driver version, CPU, RAM (`inxi -GSC` or `vulkaninfo --summary`).\n- The port version (launcher → Updates) and your mod list if you use mods.\n\nYou can also open an issue: https://github.com/kolimbea/xray-linux-port/issues"
+  }
+}
