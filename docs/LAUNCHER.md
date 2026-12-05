@@ -45,9 +45,10 @@ Steam Runtime build.
 - Look (ui.h / ui.cpp, the design system): graphite backgrounds, one muted amber accent (#C49A62),
   copper for warnings, silver for technical values; regular and bold faces of the system font;
   buttons, cards, status rows, badges, line icons drawn with ImDrawList, page fades, toasts.
-  The icon (tools/packaging/xray-native-256.png: an X in a crosshair, cut from the design
-  xray-native-design.png; xray-native.svg wraps it for the packages; built into the launcher and the
-  engine) is the windows' icon and the mark in
+  The icon (tools/packaging/xray-native.svg: an X of a silver and a copper chevron in a crosshair,
+  vector art made by tools/packaging/make_logo.py after the design xray-native-design.png;
+  xray-native-256.png rendered from it with Inkscape, built into the launcher and the engine) is the
+  windows' icon and the mark in
   the navigation; both windows carry the app id `xray-native` ($FLATPAK_ID in a Flatpak) so the desktop
   matches them to the menu entry. The MO2 profile is chosen on the Mods page only.
   The window's minimum is 960x620; `XR_LAUNCHER_SIZE=WxH` sets its size for layout tests.
