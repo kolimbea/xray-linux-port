@@ -81,3 +81,27 @@ if [ ! -f "$d/CMakeLists.txt" ]; then
   rm -f "$d.tar.gz"
 fi
 echo "SDL 3.4.20: $d"
+
+# libarchive 3.8.11 (BSD-2-Clause, some files public domain): the launcher's Mods page installs mod archives
+# (zip, 7z, rar, tar.*) with it, built in statically with the system's zlib, liblzma and libzstd
+# (tools/launcher/CMakeLists.txt). sha256 recorded when first fetched (2026-12-04).
+d="$root/build/deps/libarchive-3.8.11"
+if [ ! -f "$d/CMakeLists.txt" ]; then
+  mkdir -p "$d"
+  [ -f "$d/src.tar.xz" ] || curl -sSfL -o "$d/src.tar.xz" \
+    https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.xz
+  echo "a3dc0872b1b39da34dc18ef1b944f0f11ffd37425d70ae04be679279f1cf43d2  $d/src.tar.xz" | sha256sum -c -
+  tar xJf "$d/src.tar.xz" -C "$d" --strip-components=1
+fi
+echo "libarchive 3.8.11: $d"
+
+# pugixml 1.16 (MIT): reads the FOMOD installers' ModuleConfig.xml in the launcher's Mods page. Compiled in.
+# sha256 recorded when first fetched (2026-12-04).
+d="$root/build/deps/pugixml-1.16"
+if [ ! -f "$d/src/pugixml.cpp" ]; then
+  mkdir -p "$d"
+  [ -f "$d/src.tar.gz" ] || curl -sSfL -o "$d/src.tar.gz" https://github.com/zeux/pugixml/releases/download/v1.16/pugixml-1.16.tar.gz
+  echo "4cee1ca4aad395170f4c7a07824f3bdd41f28316c6e1e1090a1425b278ec0b4b  $d/src.tar.gz" | sha256sum -c -
+  tar xzf "$d/src.tar.gz" -C "$d" --strip-components=1
+fi
+echo "pugixml 1.16: $d"

@@ -1,6 +1,9 @@
 // X-Ray native launcher: installs and updates the Linux build from GitHub releases, builds the Mod
 // Organizer 2 overlay of the player's GAMMA install and starts the game. SDL3 + SDL_Renderer + Dear ImGui.
 #include "core.h"
+#include "mods_page.h"
+#include "probe.h"
+#include "ui.h"
 
 #include <SDL3/SDL.h>
 
@@ -9,9 +12,13 @@
 #include "imgui_impl_sdlrenderer3.h"
 
 #include <algorithm>
+#include <set>
 #include <chrono>
 #include <cstdio>
+#include <cmath>
+#include <fstream>
 #include <functional>
+#include <sstream>
 #include <mutex>
 #include <cstring>
 #include <ctime>
@@ -48,6 +55,97 @@ namespace
     {
         static const std::map<std::string, std::pair<const char *, const char *>> t = {
             {"play", {"PLAY", "ИГРАТЬ"}},
+            {"nav_home", {"Dashboard", "Главная"}},
+            {"nav_game", {"Game", "Игра"}},
+            {"nav_about", {"About", "О программе"}},
+            {"configure", {"Configure", "Настроить"}},
+            {"engine", {"Engine", "Движок"}},
+            {"channel", {"Channel", "Канал"}},
+            {"sys", {"System", "Система"}},
+            {"api", {"Graphics API", "Графический API"}},
+            {"renderer", {"Renderer", "Рендерер"}},
+            {"gpu", {"Graphics card", "Видеокарта"}},
+            {"driver", {"Driver", "Драйвер"}},
+            {"cpu", {"Processor", "Процессор"}},
+            {"threads", {"threads", "потоков"}},
+            {"ram", {"Memory", "Память"}},
+            {"os", {"OS", "ОС"}},
+            {"probing", {"Detecting the system...", "Определение системы..."}},
+            {"r_ready", {"Ready: own Vulkan renderer", "Готов: собственный Vulkan-рендерер"}},
+            {"r_rebuild", {"Ready, mods are rebuilt at start", "Готов, моды пересоберутся при запуске"}},
+            {"r_noengine", {"Engine not installed (Updates)", "Движок не установлен (Обновления)"}},
+            {"r_nogamma", {"GAMMA folder not chosen (Game)", "Папка GAMMA не выбрана (Игра)"}},
+            {"r_novk", {"No Vulkan device", "Нет устройства Vulkan"}},
+            {"game_card", {"Game", "Игра"}},
+            {"engine_build", {"Engine build", "Сборка движка"}},
+            {"gamma_ver_tip", {"From gamma/version.txt of the Mod Organizer 2 folder.", "Из gamma/version.txt в папке Mod Organizer 2."}},
+            {"modpack", {"Modpack", "Модпак"}},
+            {"save_folder", {"Open the saves folder", "Открыть папку сохранений"}},
+            {"ov_need_title", {"The mod list changed", "Список модов изменился"}},
+            {"game_sub", {"Engine versions, GAMMA folders, modpack and start options.", "Версии движка, папки GAMMA, модпак и параметры запуска."}},
+            {"versions", {"Engine versions", "Версии движка"}},
+            {"built", {"built", "собрана"}},
+            {"switched", {"Now running: ", "Теперь запускается: "}},
+            {"folders", {"Folders", "Папки"}},
+            {"game_folder", {"Game folder", "Папка игры"}},
+            {"game_folder_tip", {"The linked game: links to the winning file of every path, your saves and settings.",
+                                 "Собранная игра: ссылки на итоговый файл каждого пути, ваши сохранения и настройки."}},
+            {"open_game", {"Open the game folder", "Открыть папку игры"}},
+            {"modpack_hint", {"The Mod Organizer 2 profile the game is built from. The mod list is edited on the Mods page.",
+                              "Профиль Mod Organizer 2, из которого собирается игра. Список модов меняется на странице «Моды»."}},
+            {"install_state", {"Installation", "Установка"}},
+            {"st_engine", {"Engine", "Движок"}},
+            {"st_overlay", {"Mod build", "Сборка модов"}},
+            {"ov_ok", {"up to date", "актуальна"}},
+            {"ov_need", {"out of date: rebuilt before the start", "устарела: пересоберётся перед запуском"}},
+            {"ov_none", {"not built yet", "ещё не собрана"}},
+            {"overlay_tip", {"Links the game folder again from Anomaly, the MO2 profile and mods.txt.",
+                             "Заново связывает папку игры из Anomaly, профиля MO2 и mods.txt."}},
+            {"verify", {"File check", "Проверка файлов"}},
+            {"verify_run", {"Check files", "Проверить файлы"}},
+            {"verify_tip", {"Looks for links of the game folder whose file is gone, and for the engine's executable.",
+                            "Ищет ссылки папки игры, чей файл исчез, и исполняемый файл движка."}},
+            {"verify_never", {"Not checked yet: links that lead nowhere appear when a mod folder is removed or moved after the build.",
+                              "Ещё не проверялось: битые ссылки появляются, если папку мода удалили или перенесли после сборки."}},
+            {"verify_ok", {"%zu files, %zu links: all in place", "%zu файлов, %zu ссылок: всё на месте"}},
+            {"verify_bad", {"%zu of %zu links lead nowhere: rebuild the mods", "%zu из %zu ссылок никуда не ведут: пересоберите моды"}},
+            {"links", {"Links", "Ссылки"}},
+            {"bin_ok", {"executable in place", "исполняемый файл на месте"}},
+            {"engine_bin_bad", {"the engine's executable is missing", "исполняемый файл движка не найден"}},
+            {"cancel", {"Cancel", "Отмена"}},
+            {"launch", {"Start options", "Параметры запуска"}},
+            {"args_saved", {"Game arguments saved", "Аргументы игры сохранены"}},
+            {"updates_sub", {"Releases of the native build on GitHub: install, switch back, read what changed.",
+                             "Выпуски нативной сборки на GitHub: установка, откат, список изменений."}},
+            {"up_to_date", {"The newest version is installed", "Установлена последняя версия"}},
+            {"pre", {"pre-release", "пре-релиз"}},
+            {"notes_show", {"Show changes", "Показать изменения"}},
+            {"notes_hide", {"Hide changes", "Скрыть изменения"}},
+            {"about_sub", {"The native Linux build of X-Ray Monolith with its own Vulkan renderer.",
+                           "Нативная Linux-сборка X-Ray Monolith с собственным Vulkan-рендерером."}},
+            {"project", {"Project", "Проект"}},
+            {"about_text", {"Runs S.T.A.L.K.E.R. Anomaly and G.A.M.M.A. natively on Linux, from your own GAMMA install.",
+                            "Запускает S.T.A.L.K.E.R. Anomaly и G.A.M.M.A. нативно на Linux из вашей установки GAMMA."}},
+            {"repo", {"Repository", "Репозиторий"}},
+            {"source", {"Source code", "Исходный код"}},
+            {"report_bug", {"Report a bug", "Сообщить об ошибке"}},
+            {"licenses", {"Licenses", "Лицензии"}},
+            {"open_licenses", {"Open the licenses folder", "Открыть папку лицензий"}},
+            {"launcher_settings", {"Launcher", "Лаунчер"}},
+            {"open_data", {"Open the data folder", "Открыть папку данных"}},
+            {"desktop_done", {"Added to the applications menu", "Добавлено в меню приложений"}},
+            {"desktop_fail", {"Could not write the menu entry", "Не удалось записать пункт меню"}},
+            {"credits", {"Thanks", "Благодарности"}},
+            {"credits_text", {"GSC Game World for X-Ray, the Anomaly team, Grokitach and the G.A.M.M.A. contributors, demonized for the multithreaded Monolith, and every mod author whose work the game is made of.",
+                              "GSC Game World за X-Ray, команде Anomaly, Grokitach и авторам G.A.M.M.A., demonized за многопоточный Monolith и всем авторам модов, из работ которых состоит игра."}},
+            {"last_save", {"Last save", "Последнее сохранение"}},
+            {"no_save", {"No saves of the native game yet.", "У нативной игры пока нет сохранений."}},
+            {"mods_on", {"%zu of %zu mods enabled", "включено %zu из %zu модов"}},
+            {"launcher", {"Launcher", "Лаунчер"}},
+            {"data_dir", {"Data folder", "Папка данных"}},
+            {"to_mods", {"Open the mod list", "Открыть список модов"}},
+            {"no_gamma_short", {"GAMMA folder not chosen (Settings).", "Папка GAMMA не выбрана (Настройки)."}},
+            {"overlay_need_short", {"Mods are rebuilt before the start.", "Перед запуском моды пересоберутся."}},
             {"playing", {"The game is running", "Игра запущена"}},
             {"updates", {"Updates", "Обновления"}},
             {"settings", {"Settings", "Настройки"}},
@@ -76,8 +174,9 @@ namespace
                        "Игра вылетела. Отчёт ниже помогает это исправить — приложите его к сообщению об ошибке."}},
             {"copy", {"Copy report", "Скопировать отчёт"}},
             {"close", {"Close", "Закрыть"}},
-            {"alpha", {"Alpha: expect bugs. Your GAMMA install is never modified.",
-                       "Альфа: возможны ошибки. Установка GAMMA не изменяется."}},
+            {"alpha", {"Alpha: expect bugs. Your GAMMA install is changed only from the Mods page.",
+                       "Альфа: возможны ошибки. Установка GAMMA меняется только со страницы «Моды»."}},
+            {"mods", {"Mods", "Моды"}},
             {"no_releases", {"No releases found yet.", "Релизов пока нет."}},
             {"profile", {"MO2 profile", "Профиль MO2"}},
             {"lang", {"Language / Язык", "Язык / Language"}},
@@ -120,47 +219,29 @@ namespace
         return fc_match("sans");
     }
 
-    void style()
+    // status texts of core.cpp in the UI language
+    std::string tr_status(std::string s)
     {
-        ImGuiStyle &s = ImGui::GetStyle();
-        ImGui::StyleColorsDark();
-        s.WindowRounding = 0.f;
-        s.FrameRounding = 6.f;
-        s.ChildRounding = 8.f;
-        s.GrabRounding = 6.f;
-        s.FramePadding = ImVec2(14, 8);
-        s.ItemSpacing = ImVec2(10, 10);
-        s.WindowPadding = ImVec2(0, 0);
-        ImVec4 *c = s.Colors;
-        const ImVec4 bg(0.075f, 0.078f, 0.07f, 1.f), panel(0.11f, 0.115f, 0.10f, 1.f), amber(0.82f, 0.55f, 0.16f, 1.f);
-        c[ImGuiCol_WindowBg] = bg;
-        c[ImGuiCol_ChildBg] = panel;
-        c[ImGuiCol_PopupBg] = panel;
-        c[ImGuiCol_Text] = ImVec4(0.90f, 0.88f, 0.82f, 1.f);
-        c[ImGuiCol_TextDisabled] = ImVec4(0.55f, 0.53f, 0.48f, 1.f);
-        c[ImGuiCol_Button] = ImVec4(0.20f, 0.20f, 0.18f, 1.f);
-        c[ImGuiCol_ButtonHovered] = ImVec4(0.30f, 0.29f, 0.25f, 1.f);
-        c[ImGuiCol_ButtonActive] = amber;
-        c[ImGuiCol_FrameBg] = ImVec4(0.16f, 0.16f, 0.14f, 1.f);
-        c[ImGuiCol_PlotHistogram] = amber;
-        c[ImGuiCol_Header] = ImVec4(0.25f, 0.21f, 0.13f, 1.f);
-        c[ImGuiCol_HeaderHovered] = ImVec4(0.35f, 0.28f, 0.15f, 1.f);
-        c[ImGuiCol_Separator] = ImVec4(0.25f, 0.24f, 0.21f, 1.f);
+        if (!g_ru)
+            return s;
+        static const std::pair<const char *, const char *> parts[] = {
+            {"checking for updates", "проверка обновлений"}, {"downloading ", "загрузка "}, {"verifying", "проверка файла"},
+            {"unpacking", "распаковка"}, {"installed ", "установлена "}, {"reading the mod list", "чтение списка модов"},
+            {"scanning ", "сканирование: "}, {" layers", " слоёв"}, {"linking ", "создание ссылок: "}, {"ready: ", "готово: "},
+            {" files from ", " файлов из "}, {" files", " файлов"}, {"cannot reach GitHub", "нет связи с GitHub"},
+            {"download failed", "ошибка загрузки"}, {"checksum mismatch: the download is damaged", "контрольная сумма не совпала: файл повреждён"},
+            {"unpacking failed", "ошибка распаковки"}};
+        for (const auto &[en, ru] : parts)
+            for (size_t at; (at = s.find(en)) != std::string::npos;)
+                s.replace(at, strlen(en), ru);
+        return s;
     }
 
-    bool big_button(const char *label, ImVec2 size, bool primary)
+    // a bold face of the same family for headings and buttons; empty when the system has none
+    std::string find_bold_font(const std::string &regular)
     {
-        if (primary)
-        {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.78f, 0.50f, 0.13f, 1.f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.88f, 0.60f, 0.20f, 1.f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.65f, 0.40f, 0.10f, 1.f));
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.08f, 0.07f, 0.05f, 1.f));
-        }
-        const bool r = ImGui::Button(label, size);
-        if (primary)
-            ImGui::PopStyleColor(4);
-        return r;
+        const std::string bold = fc_match(g_cyrillic ? "sans:bold:lang=ru" : "sans:bold");
+        return bold == regular ? std::string() : bold;
     }
 
     void open_folder(const fs::path &p)
@@ -170,6 +251,23 @@ namespace
         SDL_OpenURL(("file://" + p.string()).c_str());
     }
 
+    std::string gb(uint64_t bytes)
+    {
+        char b[32];
+        snprintf(b, sizeof b, "%.1f GB", double(bytes) / double(1ull << 30));
+        return b;
+    }
+
+    std::string date_time(int64_t t)
+    {
+        const std::time_t tt = std::time_t(t);
+        std::tm tm{};
+        localtime_r(&tt, &tm);
+        char when[32];
+        std::strftime(when, sizeof when, "%Y-%m-%d  %H:%M", &tm);
+        return when;
+    }
+
     struct App
     {
         Config cfg = load_config();
@@ -177,7 +275,9 @@ namespace
         std::thread worker;
         std::vector<Release> releases;
         bool releases_loaded = false;
-        enum Page { Home, Updates, Settings } page = Home;
+        enum Page { Home, Game, Mods, Updates, About } page = Home;
+        ModsPage mods;
+        SDL_Renderer *renderer = nullptr;
         std::string gamma_error;
         std::string crash;
         std::atomic<bool> game_running{false};
@@ -186,6 +286,43 @@ namespace
         std::string picked_folder; // from the folder dialog (SDL thread)
         std::mutex pick_lock;
         bool want_play_after_overlay = false;
+
+        // the update check has a thread of its own: a slow GitHub must not hold up Play
+        Task check;
+        std::thread check_worker;
+        std::vector<Release> fetched; // written by check_worker before check.running turns false
+        bool check_manual = false;    // started from the button: its failure is a notification
+        std::string announced;        // the newer release a notification was shown for
+
+        // this computer and a loading screen, read once on a thread at start
+        std::thread probe_worker;
+        std::atomic<bool> probe_done{false};
+        probe::System sys;                // written before probe_done
+        std::vector<uint8_t> backdrop_px; // likewise
+        int backdrop_w = 0, backdrop_h = 0;
+        std::string backdrop_name;
+        SDL_Texture *backdrop = nullptr;
+
+        // the dashboard's data, read again every few seconds (the game writes saves while the launcher is open)
+        double home_read_at = -100.0;
+        probe::Game game_info;
+        bool home_have_save = false;
+        saves::Save home_save;
+        std::string home_profile;
+        std::vector<std::string> profiles;
+        size_t home_mods = 0, home_on = 0;
+        SDL_Texture *home_thumb = nullptr, *home_banner = nullptr;
+        std::string home_thumb_for; // name and time of the save the textures show
+
+        // the file check of the Game page
+        std::thread verify_worker;
+        std::atomic<bool> verify_running{false}, verify_cancel{false};
+        std::atomic<float> verify_progress{0.f};
+        probe::Check verify_result; // written before verify_running turns false
+        bool verify_have = false, verify_seen = true;
+
+        bool task_was_running = false;
+        std::set<std::string> notes_open; // releases whose notes are unfolded ("-tag": folded by the player)
 
         bool busy() const { return task.running || game_running; }
 
@@ -204,9 +341,44 @@ namespace
             worker = std::thread(std::move(job));
         }
 
-        void check_updates()
+        void check_updates(bool manual = false)
         {
-            start([this] { fetch_releases(task, releases); releases_loaded = true; });
+            if (check.running)
+                return;
+            if (check_worker.joinable())
+                check_worker.join();
+            check_manual = manual;
+            check.ok = false;
+            {
+                std::lock_guard<std::mutex> g(check.lock);
+                check.error.clear();
+                check.status.clear();
+            }
+            check.running = true;
+            check_worker = std::thread([this] { fetch_releases(check, fetched); });
+        }
+        // on the UI thread: takes the finished check's list (releases is read by the UI only)
+        void poll_check()
+        {
+            if (check.running || !check_worker.joinable())
+                return;
+            check_worker.join();
+            if (check.ok)
+                releases = std::move(fetched);
+            fetched.clear();
+            releases_loaded = true;
+            if (!check.ok && check_manual)
+            {
+                std::lock_guard<std::mutex> g(check.lock);
+                ui::toast(ui::Tone::Warn, tr_status(check.error));
+            }
+            else if (check.ok && !releases.empty() && version_newer(releases.front().tag, cfg.version) && announced != releases.front().tag)
+            {
+                announced = releases.front().tag;
+                ui::toast(ui::Tone::Info, std::string(tr("newer")) + releases.front().tag);
+            }
+            else if (check.ok && check_manual)
+                ui::toast(ui::Tone::Success, tr("up_to_date"));
         }
         void install(const Release &r)
         {
@@ -229,7 +401,7 @@ namespace
             }
             if (worker.joinable())
                 worker.join();
-            // a copy: Settings may edit cfg (game arguments) while the game runs
+            // a copy: the Game page may edit cfg (game arguments) while the game runs
             worker = std::thread([this, run_cfg = cfg] {
                 game_exit = run_game(run_cfg);
                 if (game_exit != 0)
@@ -240,6 +412,94 @@ namespace
                 }
                 game_running = false;
             });
+        }
+
+        void start_probe()
+        {
+            probe_worker = std::thread([this] {
+                sys = probe::system();
+                probe::backdrop(game_dir(), 1280, backdrop_px, backdrop_w, backdrop_h, backdrop_name);
+                probe_done = true;
+            });
+        }
+        // on the UI thread: the backdrop's texture once the probe is done
+        void poll_probe()
+        {
+            if (!probe_done || backdrop || backdrop_px.empty() || !renderer)
+                return;
+            backdrop = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, backdrop_w, backdrop_h);
+            if (backdrop)
+            {
+                SDL_SetTextureScaleMode(backdrop, SDL_SCALEMODE_LINEAR);
+                if (!SDL_UpdateTexture(backdrop, nullptr, backdrop_px.data(), backdrop_w * 4))
+                    SDL_DestroyTexture(backdrop), backdrop = nullptr;
+            }
+            backdrop_px.clear();
+            backdrop_px.shrink_to_fit();
+        }
+
+        void verify()
+        {
+            if (verify_running)
+                return;
+            if (verify_worker.joinable())
+                verify_worker.join();
+            verify_cancel = false;
+            verify_running = true;
+            verify_seen = false;
+            verify_worker = std::thread([this, c = cfg] {
+                verify_result = probe::verify(c, verify_cancel, verify_progress);
+                verify_running = false;
+            });
+        }
+
+        // notifications for the jobs that ended since the last frame
+        void notify()
+        {
+            if (task_was_running && !task.running)
+            {
+                std::lock_guard<std::mutex> g(task.lock);
+                if (task.ok && !task.status.empty())
+                    ui::toast(ui::Tone::Success, tr_status(task.status));
+                else if (!task.ok && !task.error.empty())
+                    ui::toast(ui::Tone::Error, tr_status(task.error));
+            }
+            task_was_running = task.running;
+            if (!verify_running && !verify_seen && verify_worker.joinable())
+            {
+                verify_worker.join();
+                verify_seen = true;
+                const auto &r = verify_result;
+                verify_have = r.error != "cancelled";
+                char line[256];
+                if (!verify_have)
+                    return;
+                if (!r.error.empty())
+                    ui::toast(ui::Tone::Error, r.error);
+                else if (r.broken)
+                {
+                    snprintf(line, sizeof line, tr("verify_bad"), r.broken, r.links);
+                    ui::toast(ui::Tone::Warn, line);
+                }
+                else if (!r.engine_ok)
+                    ui::toast(ui::Tone::Warn, tr("engine_bin_bad"));
+                else
+                {
+                    snprintf(line, sizeof line, tr("verify_ok"), r.files, r.links);
+                    ui::toast(ui::Tone::Success, line);
+                }
+            }
+        }
+
+        void stop()
+        {
+            verify_cancel = true;
+            for (std::thread *t : {&worker, &check_worker, &probe_worker, &verify_worker})
+                if (t->joinable())
+                    t->join();
+            for (SDL_Texture *t : {home_thumb, home_banner, backdrop})
+                if (t)
+                    SDL_DestroyTexture(t);
         }
     };
 
@@ -253,187 +513,970 @@ namespace
         }
     }
 
-    // status texts of core.cpp in the UI language
-    std::string tr_status(std::string s)
-    {
-        if (!g_ru)
-            return s;
-        static const std::pair<const char *, const char *> parts[] = {
-            {"checking for updates", "проверка обновлений"}, {"downloading ", "загрузка "}, {"verifying", "проверка файла"},
-            {"unpacking", "распаковка"}, {"installed ", "установлена "}, {"reading the mod list", "чтение списка модов"},
-            {"scanning ", "сканирование: "}, {" layers", " слоёв"}, {"linking ", "создание ссылок: "}, {"ready: ", "готово: "},
-            {" files from ", " файлов из "}, {" files", " файлов"}, {"cannot reach GitHub", "нет связи с GitHub"},
-            {"download failed", "ошибка загрузки"}, {"checksum mismatch: the download is damaged", "контрольная сумма не совпала: файл повреждён"},
-            {"unpacking failed", "ошибка распаковки"}};
-        for (const auto &[en, ru] : parts)
-            for (size_t at; (at = s.find(en)) != std::string::npos;)
-                s.replace(at, strlen(en), ru);
-        return s;
-    }
-
-    void progress_line(App &a)
+    // a job's progress, or its last error or status line
+    void progress_line(Task &task)
     {
         std::string status, error;
         {
-            std::lock_guard<std::mutex> g(a.task.lock);
-            status = tr_status(a.task.status);
-            error = tr_status(a.task.error);
-            if (!a.task.download_path.empty() && a.task.download_size)
+            std::lock_guard<std::mutex> g(task.lock);
+            status = tr_status(task.status);
+            error = tr_status(task.error);
+            if (!task.download_path.empty() && task.download_size)
             {
                 std::error_code ec;
-                const auto have = fs::file_size(a.task.download_path, ec);
-                a.task.progress = ec ? 0.f : float(double(have) / double(a.task.download_size));
+                const auto have = fs::file_size(task.download_path, ec);
+                task.progress = ec ? 0.f : float(double(have) / double(task.download_size));
             }
         }
-        if (a.task.running)
+        if (task.running)
+            ui::progress(task.progress, status.c_str());
+        else if (!error.empty())
         {
-            const float p = a.task.progress;
-            if (p >= 0.f)
-                ImGui::ProgressBar(p, ImVec2(-1, 0), status.c_str());
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kError);
+            ImGui::TextWrapped("%s", error.c_str());
+            ImGui::PopStyleColor();
+        }
+        else if (!status.empty())
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kText2);
+            ImGui::TextWrapped("%s", status.c_str());
+            ImGui::PopStyleColor();
+        }
+    }
+
+    // the banner's backdrop when there is no loading screen: the save's 128 px thumbnail scaled up
+    // (bilinear) and blurred on the CPU, so it is soft whatever filtering the renderer does
+    SDL_Texture *banner_texture(SDL_Renderer *renderer, const fs::path &dds)
+    {
+        std::ifstream f(dds, std::ios::binary);
+        std::ostringstream ss;
+        ss << f.rdbuf();
+        int w = 0, h = 0;
+        std::vector<uint8_t> src;
+        std::string err;
+        if (!f || !saves::decode_dds(ss.str(), w, h, src, err))
+            return nullptr;
+        constexpr int N = 256;
+        std::vector<float> img(size_t(N) * N * 3), tmp(img.size());
+        for (int y = 0; y < N; ++y)
+            for (int x = 0; x < N; ++x)
+            {
+                const float fx = (float(x) + 0.5f) * float(w) / N - 0.5f, fy = (float(y) + 0.5f) * float(h) / N - 0.5f;
+                const int x0 = std::clamp(int(std::floor(fx)), 0, w - 1), y0 = std::clamp(int(std::floor(fy)), 0, h - 1);
+                const int x1 = std::min(x0 + 1, w - 1), y1 = std::min(y0 + 1, h - 1);
+                const float tx = std::clamp(fx - float(x0), 0.f, 1.f), ty = std::clamp(fy - float(y0), 0.f, 1.f);
+                for (int c = 0; c < 3; ++c)
+                {
+                    auto at = [&](int xx, int yy) { return float(src[(size_t(yy) * size_t(w) + size_t(xx)) * 4 + size_t(c)]); };
+                    img[(size_t(y) * N + size_t(x)) * 3 + size_t(c)] =
+                        (at(x0, y0) * (1 - tx) + at(x1, y0) * tx) * (1 - ty) + (at(x0, y1) * (1 - tx) + at(x1, y1) * tx) * ty;
+                }
+            }
+        constexpr int R = 3; // two passes of a separable box blur ~ a soft gaussian
+        for (int pass = 0; pass < 2; ++pass)
+            for (int dir = 0; dir < 2; ++dir)
+            {
+                for (int y = 0; y < N; ++y)
+                    for (int x = 0; x < N; ++x)
+                        for (int c = 0; c < 3; ++c)
+                        {
+                            float sum = 0;
+                            for (int k = -R; k <= R; ++k)
+                            {
+                                const int xx = dir == 0 ? std::clamp(x + k, 0, N - 1) : x, yy = dir == 1 ? std::clamp(y + k, 0, N - 1) : y;
+                                sum += img[(size_t(yy) * N + size_t(xx)) * 3 + size_t(c)];
+                            }
+                            tmp[(size_t(y) * N + size_t(x)) * 3 + size_t(c)] = sum / (2 * R + 1);
+                        }
+                img.swap(tmp);
+            }
+        std::vector<uint8_t> out(size_t(N) * N * 4, 255);
+        for (size_t i = 0; i < size_t(N) * N; ++i)
+            for (size_t c = 0; c < 3; ++c)
+                out[i * 4 + c] = uint8_t(std::clamp(img[i * 3 + c], 0.f, 255.f));
+        SDL_Texture *tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, N, N);
+        if (tex && !SDL_UpdateTexture(tex, nullptr, out.data(), N * 4))
+        {
+            SDL_DestroyTexture(tex);
+            return nullptr;
+        }
+        if (tex)
+            SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
+        return tex;
+    }
+
+    void read_home(App &a)
+    {
+        if (ImGui::GetTime() - a.home_read_at > 3.0)
+        {
+            a.home_read_at = ImGui::GetTime();
+            a.game_info = probe::game(a.cfg);
+            const auto list = saves::list(game_dir() / "appdata" / "savedgames");
+            a.home_have_save = !list.empty();
+            if (a.home_have_save)
+                a.home_save = list.front();
+            a.home_mods = a.home_on = 0;
+            a.home_profile.clear();
+            a.profiles.clear();
+            mo2::Instance inst;
+            mo2::Profile prof;
+            std::string err;
+            if (!a.cfg.mo2_dir.empty() && inst.open(a.cfg.mo2_dir, err))
+            {
+                a.profiles = inst.profiles();
+                if (prof.load(inst, a.cfg.profile, err))
+                {
+                    a.home_profile = a.cfg.profile;
+                    for (const auto &e : prof.list.entries)
+                        if (!e.separator())
+                            ++a.home_mods, a.home_on += e.enabled();
+                }
+            }
+        }
+        const std::string key = a.home_have_save ? a.home_save.name + "@" + std::to_string(a.home_save.time) : "";
+        if (a.renderer && key != a.home_thumb_for)
+        {
+            for (SDL_Texture **t : {&a.home_thumb, &a.home_banner})
+                if (*t)
+                    SDL_DestroyTexture(*t), *t = nullptr;
+            a.home_thumb_for = key;
+            if (a.home_have_save)
+            {
+                fs::path d = a.home_save.scop;
+                d.replace_extension(".dds");
+                a.home_thumb = dds_texture(a.renderer, d);
+                a.home_banner = banner_texture(a.renderer, d);
+            }
+        }
+    }
+
+    bool newer_release(const App &a)
+    {
+        return a.releases_loaded && !a.releases.empty() && version_newer(a.releases.front().tag, a.cfg.version);
+    }
+
+    // the build channel of the version in use: the release's flag when GitHub listed it, else the tag
+    std::string channel(const App &a)
+    {
+        for (const Release &r : a.releases)
+            if (r.tag == a.cfg.version)
+                return r.prerelease ? "pre-release" : "stable";
+        for (const char *c : {"alpha", "beta", "rc"})
+            if (a.cfg.version.find(c) != std::string::npos)
+                return c;
+        return a.cfg.version.empty() ? "—" : "local";
+    }
+
+    float sc() { return ui::scale(); }
+
+    // the label column of a card: the widest of its labels and a gap
+    float label_width(std::initializer_list<const char *> labels)
+    {
+        float w = 0;
+        for (const char *l : labels)
+            w = std::max(w, ImGui::CalcTextSize(l).x);
+        return w + 22 * sc();
+    }
+
+    // the columns of a card grid for the available width
+    int columns(float width, float min_card)
+    {
+        return std::max(1, std::min(3, int((width + ui::kGap * sc()) / ((min_card + ui::kGap) * sc()))));
+    }
+
+    // ---------------------------------------------------------------- navigation
+    void draw_nav(App &a)
+    {
+        const float w = 236 * sc();
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::kBg2);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::BeginChild("##nav", ImVec2(w, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
+        ImGui::PopStyleVar();
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+        dl->AddLine(ImVec2(wp.x + ws.x - 1, wp.y), ImVec2(wp.x + ws.x - 1, wp.y + ws.y), ui::u32(ui::rgb(0x24292C)));
+
+        // the mark: a bracketed X in amber, then the name and the version line
+        const float m = 30 * sc();
+        const ImVec2 mk(wp.x + 24 * sc(), wp.y + 26 * sc());
+        dl->AddRect(mk, ImVec2(mk.x + m, mk.y + m), ui::u32(ui::kAmber), 3 * sc(), 0, 1.5f * sc());
+        const float in = 9 * sc();
+        dl->AddLine(ImVec2(mk.x + in, mk.y + in), ImVec2(mk.x + m - in, mk.y + m - in), ui::u32(ui::kAmber), 2.f * sc());
+        dl->AddLine(ImVec2(mk.x + m - in, mk.y + in), ImVec2(mk.x + in, mk.y + m - in), ui::u32(ui::kAmber), 2.f * sc());
+        ImGui::SetCursorScreenPos(ImVec2(mk.x + m + 12 * sc(), mk.y - 1 * sc()));
+        ImGui::BeginGroup();
+        ImGui::PushFont(ui::font(ui::Font::Strong));
+        ImGui::TextUnformatted("X-RAY NATIVE");
+        ImGui::PopFont();
+        const std::string ver = (a.cfg.version.empty() ? std::string("—") : a.cfg.version) + "  ·  " + channel(a);
+        ImGui::PushFont(ui::font(ui::Font::Small));
+        ImGui::TextColored(ui::kText3, "%s", ver.c_str());
+        ImGui::PopFont();
+        ImGui::EndGroup();
+
+        ImGui::SetCursorScreenPos(ImVec2(wp.x, mk.y + m + 30 * sc()));
+        struct Item
+        {
+            App::Page page;
+            ui::Icon icon;
+            const char *key;
+        };
+        for (const Item &it : {Item{App::Home, ui::Icon::Dashboard, "nav_home"}, {App::Game, ui::Icon::Game, "nav_game"},
+                               {App::Mods, ui::Icon::Mods, "mods"}, {App::Updates, ui::Icon::Updates, "updates"},
+                               {App::About, ui::Icon::About, "nav_about"}})
+        {
+            const bool dot = (it.page == App::Updates && newer_release(a)) || (it.page == App::Home && a.game_running);
+            if (ui::nav_item(it.key, it.icon, tr(it.key), a.page == it.page, dot))
+                a.page = it.page;
+        }
+
+        // the bottom: what the game will run on
+        const float bottom = wp.y + ws.y - 22 * sc();
+        ImGui::SetCursorScreenPos(ImVec2(wp.x + 24 * sc(), bottom - 2 * ImGui::GetTextLineHeightWithSpacing()));
+        ImGui::BeginGroup();
+        if (a.game_running)
+            ui::caps(tr("playing"), ui::kAmber);
+        else if (!a.probe_done)
+            ui::caps(tr("probing"));
+        else if (a.sys.vulkan)
+            ui::caps(("Vulkan " + a.sys.instance_api).c_str());
+        else
+            ui::caps(tr("r_novk"), ui::kCopper);
+        if (a.probe_done && !a.sys.gpus.empty())
+        {
+            ImGui::PushFont(ui::font(ui::Font::Small));
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ws.x - 48 * sc());
+            ImGui::TextColored(ui::kText2, "%s", a.sys.gpus.front().name.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::PopFont();
+        }
+        ImGui::EndGroup();
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+    }
+
+    // ---------------------------------------------------------------- dashboard
+    // the hero banner: a loading screen of the game (or the last save) behind the name and Play
+    void hero(App &a, float w, float h)
+    {
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        const ImVec2 p0 = ImGui::GetCursorScreenPos(), p1(p0.x + w, p0.y + h);
+        const float r = 6 * sc();
+        SDL_Texture *bg = a.backdrop ? a.backdrop : a.home_banner;
+        if (bg)
+        {
+            // cover: the picture's aspect kept, cropped to the banner
+            float tw = 0, th = 0;
+            SDL_GetTextureSize(bg, &tw, &th);
+            const float img = tw / std::max(th, 1.f), box = w / h;
+            ImVec2 uv0(0, 0), uv1(1, 1);
+            if (img > box)
+                uv0.x = 0.5f - box / img / 2, uv1.x = 0.5f + box / img / 2;
+            else
+                uv0.y = 0.5f - img / box / 2, uv1.y = 0.5f + img / box / 2;
+            dl->AddImageRounded(ImTextureID(intptr_t(bg)), p0, p1, uv0, uv1, ui::u32(ImVec4(1, 1, 1, 1)), r);
+        }
+        else
+        {
+            dl->AddRectFilled(p0, p1, ui::u32(ui::kPanel), r);
+            // a faint hatching instead of a picture
+            dl->PushClipRect(p0, p1, true);
+            for (float x = p0.x - h; x < p1.x; x += 14 * sc())
+                dl->AddLine(ImVec2(x, p1.y), ImVec2(x + h, p0.y), ui::u32(ui::kText, 0.025f), 1.f);
+            dl->PopClipRect();
+        }
+        // darkened where the text is: from the left, and towards the bottom
+        const ImU32 dark = ui::u32(ui::kBg, 0.94f), mid = ui::u32(ui::kBg, 0.55f), clear = ui::u32(ui::kBg, 0.25f);
+        dl->AddRectFilledMultiColor(p0, ImVec2(p0.x + w * 0.62f, p1.y), dark, mid, mid, dark);
+        dl->AddRectFilledMultiColor(ImVec2(p0.x + w * 0.62f, p0.y), p1, mid, clear, clear, mid);
+        dl->AddRectFilledMultiColor(ImVec2(p0.x, p1.y - h * 0.35f), p1, ui::u32(ui::kBg, 0.f), ui::u32(ui::kBg, 0.f), ui::u32(ui::kBg, 0.7f), ui::u32(ui::kBg, 0.7f));
+        dl->AddRect(p0, p1, ui::u32(ui::kBorder, 0.7f), r);
+        // a thin amber rule at the top left: the one ornament
+        dl->AddRectFilled(ImVec2(p0.x + 40 * sc(), p0.y), ImVec2(p0.x + 96 * sc(), p0.y + 2 * sc()), ui::u32(ui::kAmber));
+
+        const float pad = 40 * sc();
+        ImGui::SetCursorScreenPos(ImVec2(p0.x + pad, p0.y + pad - 4 * sc()));
+        ImGui::BeginGroup();
+        ui::caps("S.T.A.L.K.E.R. Anomaly  ·  G.A.M.M.A.", ui::kSilver);
+        ImGui::PushFont(ui::font(ui::Font::Hero));
+        ImGui::TextUnformatted("X-RAY NATIVE");
+        ImGui::PopFont();
+        ImGui::TextColored(ui::kText2, "Native X-Ray Engine");
+        ImGui::Dummy(ImVec2(0, 6 * sc()));
+        ui::badge((std::string(tr("engine")) + "  " + (a.cfg.version.empty() ? tr("none") : a.cfg.version)).c_str(), ui::kSilver);
+        ImGui::SameLine(0, 8 * sc());
+        const std::string ch = channel(a);
+        ui::badge((std::string(tr("channel")) + "  " + ch).c_str(), ch == "stable" ? ui::kSilver : ui::kAmber);
+        ImGui::EndGroup();
+
+        // the actions, on the banner's lower edge
+        const float bh = 50 * sc();
+        ImGui::SetCursorScreenPos(ImVec2(p0.x + pad, p1.y - pad - bh));
+        const bool ready = !a.cfg.version.empty() && !a.cfg.mo2_dir.empty() && !a.cfg.anomaly_dir.empty();
+        ImGui::BeginDisabled(a.busy() || !ready);
+        const ImVec2 bp = ImGui::GetCursorScreenPos();
+        const char *label = a.game_running ? tr("playing") : tr("play");
+        if (ui::button((std::string("      ") + label + "##play").c_str(), ui::Kind::Primary, ImVec2(230 * sc(), bh),
+                       ready ? nullptr : tr(a.cfg.version.empty() ? "r_noengine" : "r_nogamma")))
+            a.play();
+        ui::icon(ImGui::GetWindowDrawList(), ui::Icon::Play, ImVec2(bp.x + 34 * sc(), bp.y + bh / 2), 14 * sc(), ui::u32(ui::rgb(0x15171A)));
+        ImGui::EndDisabled();
+        ImGui::SameLine(0, 10 * sc());
+        if (ui::button(tr("configure"), ui::Kind::Secondary, ImVec2(0, bh)))
+            a.page = App::Game;
+        ImGui::SameLine(0, 22 * sc());
+        ImGui::BeginGroup();
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (bh - 2 * ImGui::GetTextLineHeightWithSpacing()) / 2 + 3 * sc());
+        if (a.game_running)
+        {
+            ui::spinner(7.f);
+            ImGui::SameLine();
+            ImGui::TextColored(ui::kText2, "%s", tr("playing"));
+        }
+        else if (newer_release(a))
+        {
+            ImGui::TextColored(ui::kAmber, "%s%s", tr("newer"), a.releases.front().tag.c_str());
+            ImGui::BeginDisabled(a.busy());
+            if (ui::button(tr("install"), ui::Kind::Ghost, ImVec2(0, ImGui::GetTextLineHeight())))
+                a.install(a.releases.front());
+            ImGui::EndDisabled();
+        }
+        else if (!a.cfg.mo2_dir.empty() && overlay_needed(a.cfg))
+        {
+            ImGui::TextColored(ui::kCopper, "%s", tr("ov_need_title"));
+            ImGui::TextColored(ui::kText3, "%s", tr("overlay_need_short"));
+        }
+        ImGui::EndGroup();
+        ImGui::SetCursorScreenPos(ImVec2(p0.x, p1.y));
+        ImGui::Dummy(ImVec2(w, 0));
+    }
+
+    void renderer_state(const App &a, std::string &text, ImVec4 &dot)
+    {
+        if (!a.game_info.engine_installed)
+            text = tr("r_noengine"), dot = ui::kCopper;
+        else if (a.cfg.mo2_dir.empty() || a.cfg.anomaly_dir.empty())
+            text = tr("r_nogamma"), dot = ui::kCopper;
+        else if (a.probe_done && !a.sys.vulkan)
+            text = tr("r_novk"), dot = ui::kError;
+        else if (overlay_needed(a.cfg))
+            text = tr("r_rebuild"), dot = ui::kCopper;
+        else
+            text = tr("r_ready"), dot = ui::kAmber;
+    }
+
+    void card_system(App &a, float w, float h)
+    {
+        const float lw = label_width({tr("api"), tr("renderer"), tr("gpu"), tr("driver"), tr("cpu"), tr("ram"), tr("os")}) + 14 * sc();
+        if (ui::card_begin("##sys", w, h, tr("sys")))
+        {
+            if (!a.probe_done)
+            {
+                ui::spinner(8.f);
+                ImGui::SameLine();
+                ImGui::TextColored(ui::kText2, "%s", tr("probing"));
+            }
             else
             {
-                ImGui::ProgressBar(-1.f * float(ImGui::GetTime()), ImVec2(-1, 0), status.c_str());
+                const probe::System &s = a.sys;
+                ui::status(tr("api"), s.vulkan ? "Vulkan " + s.instance_api : s.vulkan_error, s.vulkan ? ui::kAmber : ui::kError, lw);
+                std::string rs;
+                ImVec4 rd;
+                renderer_state(a, rs, rd);
+                ui::status(tr("renderer"), rs, rd, lw);
+                std::string all;
+                for (const auto &g : s.gpus)
+                    all += g.name + "  (" + g.type + ", " + g.driver + ", Vulkan " + g.api + ")\n";
+                ui::status(tr("gpu"), s.gpus.empty() ? std::string("—") : s.gpus.front().name, ui::kSilver, lw, all.empty() ? nullptr : all.c_str());
+                ui::status(tr("driver"), s.gpus.empty() ? std::string("—") : s.gpus.front().driver, ui::kSilver, lw);
+                ui::status(tr("cpu"), s.cpu.empty() ? "—" : s.cpu + "  ·  " + std::to_string(s.threads) + " " + tr("threads"), ui::kSilver, lw);
+                ui::status(tr("ram"), s.ram ? gb(s.ram) : "—", ui::kSilver, lw);
+                const std::string kernel = "Linux " + s.kernel;
+                ui::status(tr("os"), s.os.empty() ? kernel : s.os, ui::kSilver, lw, s.kernel.empty() ? nullptr : kernel.c_str());
             }
         }
-        else if (!error.empty())
-            ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.35f, 1.f), "%s", error.c_str());
-        else if (!status.empty())
-            ImGui::TextDisabled("%s", status.c_str());
+        ui::card_end();
+    }
+
+    void card_game(App &a, float w, float h)
+    {
+        const float lw = label_width({tr("engine_build"), "Anomaly", "GAMMA", tr("modpack"), tr("mods")}) + 14 * sc();
+        if (ui::card_begin("##gamecard", w, h, tr("game_card")))
+        {
+            const probe::Game &g = a.game_info;
+            const std::string build = g.engine_installed ? g.engine + "  ·  " + g.engine_built : tr("none");
+            ui::status(tr("engine_build"), build, g.engine_installed ? ui::kAmber : ui::kCopper, lw);
+            ui::status("Anomaly", g.anomaly.empty() ? "—" : g.anomaly, ui::kSilver, lw);
+            ui::status("GAMMA", g.gamma.empty() ? "—" : g.gamma, ui::kSilver, lw, tr("gamma_ver_tip"));
+            ui::status(tr("modpack"), a.home_profile.empty() ? tr("r_nogamma") : a.home_profile, a.home_profile.empty() ? ui::kCopper : ui::kSilver, lw);
+            if (a.home_mods)
+            {
+                char line[96];
+                snprintf(line, sizeof line, tr("mods_on"), a.home_on, a.home_mods);
+                ui::status(tr("mods"), line, ui::kSilver, lw);
+                ImGui::Dummy(ImVec2(0, 2 * sc()));
+                ui::progress(float(a.home_on) / float(a.home_mods), nullptr, 4 * sc());
+            }
+            ImGui::Dummy(ImVec2(0, 2 * sc()));
+            if (ui::button(tr("to_mods"), ui::Kind::Ghost, ImVec2(0, ImGui::GetTextLineHeight() + 4 * sc())))
+                a.page = App::Mods;
+        }
+        ui::card_end();
+    }
+
+    void card_save(App &a, float w, float h)
+    {
+        if (ui::card_begin("##savecard", w, h, tr("last_save")))
+        {
+            if (a.home_have_save)
+            {
+                const float t = 96 * sc();
+                if (a.home_thumb)
+                {
+                    const ImVec2 p = ImGui::GetCursorScreenPos();
+                    ImGui::GetWindowDrawList()->AddImageRounded(ImTextureID(intptr_t(a.home_thumb)), p, ImVec2(p.x + t, p.y + t), ImVec2(0, 0), ImVec2(1, 1),
+                                                                ui::u32(ImVec4(1, 1, 1, 1)), 3 * sc());
+                    ImGui::Dummy(ImVec2(t, t));
+                    ImGui::SameLine(0, 16 * sc());
+                }
+                ImGui::BeginGroup();
+                const auto &s = a.home_save;
+                ImGui::PushFont(ui::font(ui::Font::H2));
+                ImGui::TextUnformatted(s.title.c_str());
+                ImGui::PopFont();
+                if (!s.character.empty())
+                    ImGui::TextColored(ui::kSilver, "%s", s.character.c_str());
+                ImGui::TextColored(ui::kText3, "%s", date_time(s.time).c_str());
+                ImGui::EndGroup();
+            }
+            else
+                ImGui::TextColored(ui::kText2, "%s", tr("no_save"));
+            ImGui::Dummy(ImVec2(0, 4 * sc()));
+            if (ui::button(tr("save_folder"), ui::Kind::Ghost, ImVec2(0, ImGui::GetTextLineHeight() + 4 * sc())))
+                open_folder(game_dir() / "appdata" / "savedgames");
+        }
+        ui::card_end();
     }
 
     void page_home(App &a)
     {
-        ImGui::PushFont(ImGui::GetIO().Fonts->Fonts[1]);
-        ImGui::TextUnformatted("S.T.A.L.K.E.R. GAMMA");
-        ImGui::PopFont();
-        ImGui::TextDisabled("X-Ray Monolith · Linux · Vulkan 1.3");
-        ImGui::Spacing();
-        ImGui::Text("%s: %s", tr("version"), a.cfg.version.empty() ? tr("none") : a.cfg.version.c_str());
-        if (a.releases_loaded && !a.releases.empty() && version_newer(a.releases.front().tag, a.cfg.version))
-        {
-            ImGui::TextColored(ImVec4(0.9f, 0.65f, 0.25f, 1.f), "%s%s", tr("newer"), a.releases.front().tag.c_str());
-            ImGui::SameLine();
-            if (!a.busy() && ImGui::SmallButton(tr("install")))
-                a.install(a.releases.front());
-        }
+        read_home(a);
+        const float w = ImGui::GetContentRegionAvail().x;
+        const float h = std::clamp(ImGui::GetContentRegionAvail().y * 0.48f, 280 * sc(), 400 * sc());
+        hero(a, w, h);
+        ImGui::Dummy(ImVec2(0, 6 * sc()));
         if (a.cfg.mo2_dir.empty() || a.cfg.anomaly_dir.empty())
         {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.9f, 0.65f, 0.25f, 1.f));
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kCopper);
             ImGui::TextWrapped("%s", tr("need_gamma"));
             ImGui::PopStyleColor();
         }
-        else if (overlay_needed(a.cfg))
-            ImGui::TextDisabled("%s", tr("overlay_need"));
-        ImGui::Spacing();
-        const bool can_play = !a.busy() && !a.cfg.version.empty() && !a.cfg.mo2_dir.empty() && !a.cfg.anomaly_dir.empty();
-        ImGui::BeginDisabled(!can_play);
-        if (big_button(a.game_running ? tr("playing") : tr("play"), ImVec2(260, 64), true))
-            a.play();
-        ImGui::EndDisabled();
-        ImGui::Spacing();
-        progress_line(a);
-        ImGui::Spacing();
-        ImGui::TextDisabled("%s", tr("alpha"));
+        progress_line(a.task);
+        ImGui::Dummy(ImVec2(0, 4 * sc()));
+
+        const float gap = ui::kGap * sc();
+        const int cols = columns(w, 330);
+        const float cw = (w - gap * float(cols - 1)) / float(cols);
+        // room for the system card's seven lines and one wrapped (a long processor name)
+        const float ch = ui::kPad * sc() * 2 + ui::caps_size("A").y + 4 * sc() + 8 * ImGui::GetTextLineHeightWithSpacing();
+        card_system(a, cw, ch);
+        if (cols > 1)
+            ImGui::SameLine(0, gap);
+        else
+            ImGui::Dummy(ImVec2(0, gap / 2));
+        card_game(a, cw, ch);
+        if (cols > 2)
+            ImGui::SameLine(0, gap);
+        else
+            ImGui::Dummy(ImVec2(0, gap / 2));
+        card_save(a, cols == 2 ? w : cw, cols == 2 ? 0.f : ch);
+    }
+
+    // ---------------------------------------------------------------- game management
+    std::string built_date(const std::string &tag)
+    {
+        std::error_code ec;
+        const auto t = fs::last_write_time(versions_dir() / tag / "bin" / "xray_vk", ec);
+        if (ec)
+            return {};
+        const auto sys = std::chrono::system_clock::now() + std::chrono::duration_cast<std::chrono::system_clock::duration>(t - fs::file_time_type::clock::now());
+        return date_time(int64_t(std::chrono::system_clock::to_time_t(sys))).substr(0, 10);
+    }
+
+    void page_game(App &a, SDL_Window *window)
+    {
+        read_home(a);
+        ui::page_header(tr("nav_game"), tr("game_sub"));
+        const float w = ImGui::GetContentRegionAvail().x, gap = ui::kGap * sc();
+        const float lw = label_width({"GAMMA (MO2)", tr("game_folder"), tr("profile"), tr("mods"), tr("st_engine"), tr("st_overlay"), tr("links"),
+                                      tr("game_args")}) + 14 * sc();
+        const bool two = w > 900 * sc();
+        const float cw = two ? (w - gap) / 2 : w;
+
+        ImGui::BeginGroup(); // left column
+        if (ui::card_begin("##versions", cw, 0, tr("versions")))
+        {
+            const auto local = installed_versions();
+            if (local.empty())
+                ImGui::TextColored(ui::kText2, "%s", tr("none"));
+            // the date column after the widest tag
+            float tag_w = lw;
+            ImGui::PushFont(ui::font(ui::Font::Strong));
+            for (const std::string &v : local)
+                tag_w = std::max(tag_w, ImGui::CalcTextSize(v.c_str()).x + 40 * sc());
+            ImGui::PopFont();
+            for (const std::string &v : local)
+            {
+                ImGui::PushID(v.c_str());
+                const bool cur = v == a.cfg.version;
+                const float row_y = ImGui::GetCursorPosY();
+                ImGui::AlignTextToFramePadding();
+                ImGui::PushFont(ui::font(ui::Font::Strong));
+                ImGui::TextColored(cur ? ui::kText : ui::kText2, "%s", v.c_str());
+                ImGui::PopFont();
+                ImGui::SameLine(ImGui::GetCursorStartPos().x + tag_w);
+                const std::string built = built_date(v);
+                if (!built.empty())
+                    ImGui::TextColored(ui::kText3, "%s %s", tr("built"), built.c_str());
+                ImGui::SameLine(ImGui::GetCursorStartPos().x + tag_w + ImGui::CalcTextSize(tr("built")).x + 120 * sc());
+                if (cur)
+                {
+                    ImGui::SetCursorPosY(row_y + (ImGui::GetFrameHeight() - ImGui::GetTextLineHeight()) / 2);
+                    ui::badge(tr("current"), ui::kAmber);
+                }
+                else
+                {
+                    ImGui::BeginDisabled(a.busy());
+                    if (ui::button(tr("use"), ui::Kind::Secondary, ImVec2(0, ImGui::GetFrameHeight())))
+                    {
+                        a.cfg.version = v;
+                        save_config(a.cfg);
+                        a.home_read_at = -100;
+                        ui::toast(ui::Tone::Success, std::string(tr("switched")) + v);
+                    }
+                    ImGui::EndDisabled();
+                }
+                ImGui::SetCursorPosY(row_y + ImGui::GetFrameHeightWithSpacing() + 2 * sc()); // every row as tall as one with a button
+                ImGui::PopID();
+            }
+            ImGui::Dummy(ImVec2(0, 2 * sc()));
+            if (ui::button(tr("check"), ui::Kind::Ghost, ImVec2(0, ImGui::GetTextLineHeight() + 4 * sc())))
+            {
+                a.page = App::Updates;
+                a.check_updates(true);
+            }
+        }
+        ui::card_end();
+        ImGui::Dummy(ImVec2(0, gap / 2));
+        if (ui::card_begin("##folders", cw, 0, tr("folders")))
+        {
+            ui::field("Anomaly", a.cfg.anomaly_dir, lw, ui::kSilver);
+            ui::field("GAMMA (MO2)", a.cfg.mo2_dir, lw, ui::kSilver);
+            ui::field(tr("game_folder"), game_dir().string(), lw, ui::kSilver, tr("game_folder_tip"));
+            if (!a.gamma_error.empty())
+            {
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::kError);
+                ImGui::TextWrapped("%s", a.gamma_error.c_str());
+                ImGui::PopStyleColor();
+            }
+            ImGui::Dummy(ImVec2(0, 2 * sc()));
+            ImGui::BeginDisabled(a.busy());
+            if (ui::button(tr("choose"), ui::Kind::Secondary))
+                SDL_ShowOpenFolderDialog(on_folder, &a, window, nullptr, false);
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            if (ui::button(tr("open_game"), ui::Kind::Secondary))
+                open_folder(game_dir());
+        }
+        ui::card_end();
+        ImGui::Dummy(ImVec2(0, gap / 2));
+        if (ui::card_begin("##modpack", cw, 0, tr("modpack")))
+        {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(ui::kText2, "%s", tr("profile"));
+            ImGui::SameLine(ImGui::GetCursorStartPos().x + lw);
+            ImGui::SetNextItemWidth(std::min(280 * sc(), ImGui::GetContentRegionAvail().x));
+            ImGui::BeginDisabled(a.busy() || a.profiles.empty());
+            if (ImGui::BeginCombo("##profile", a.cfg.profile.c_str()))
+            {
+                for (const auto &n : a.profiles)
+                    if (ImGui::Selectable(n.c_str(), n == a.cfg.profile) && n != a.cfg.profile)
+                    {
+                        a.cfg.profile = n;
+                        save_config(a.cfg);
+                        a.home_read_at = -100;
+                    }
+                ImGui::EndCombo();
+            }
+            ImGui::EndDisabled();
+            if (a.home_mods)
+            {
+                char line[96];
+                snprintf(line, sizeof line, tr("mods_on"), a.home_on, a.home_mods);
+                ui::field(tr("mods"), line, lw);
+            }
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
+            ImGui::TextWrapped("%s", tr("modpack_hint"));
+            ImGui::PopStyleColor();
+        }
+        ui::card_end();
+        ImGui::EndGroup();
+
+        if (two)
+            ImGui::SameLine(0, gap);
+        else
+            ImGui::Dummy(ImVec2(0, gap / 2));
+
+        ImGui::BeginGroup(); // right column
+        if (ui::card_begin("##state", cw, 0, tr("install_state")))
+        {
+            const probe::Game &g = a.game_info;
+            ui::status(tr("st_engine"), g.engine_installed ? g.engine + "  ·  " + g.engine_built : tr("none"), g.engine_installed ? ui::kAmber : ui::kCopper, lw);
+            std::error_code ec;
+            const bool built = fs::is_directory(game_dir() / "gamedata", ec) || !a.cfg.overlay_stamp.empty();
+            const bool gamma = !a.cfg.mo2_dir.empty() && !a.cfg.anomaly_dir.empty();
+            const bool stale = gamma && overlay_needed(a.cfg);
+            ui::status(tr("st_overlay"), !gamma ? tr("r_nogamma") : !built ? tr("ov_none") : stale ? tr("ov_need") : tr("ov_ok"),
+                       !gamma || !built || stale ? ui::kCopper : ui::kAmber, lw);
+            ui::status("Anomaly", g.anomaly.empty() ? "—" : g.anomaly, ui::kSilver, lw);
+            ui::status("GAMMA", g.gamma.empty() ? "—" : g.gamma, ui::kSilver, lw, tr("gamma_ver_tip"));
+            ImGui::Dummy(ImVec2(0, 2 * sc()));
+            progress_line(a.task);
+            ImGui::BeginDisabled(a.busy() || !gamma);
+            if (ui::button(tr("overlay"), ui::Kind::Secondary, ImVec2(0, 0), tr("overlay_tip")))
+                a.overlay(false);
+            ImGui::EndDisabled();
+        }
+        ui::card_end();
+        ImGui::Dummy(ImVec2(0, gap / 2));
+        if (ui::card_begin("##verify", cw, 0, tr("verify")))
+        {
+            if (a.verify_running)
+            {
+                char pct[32];
+                snprintf(pct, sizeof pct, "%d %%", int(a.verify_progress * 100));
+                ui::progress(a.verify_progress, pct);
+                if (ui::button(tr("cancel"), ui::Kind::Ghost, ImVec2(0, ImGui::GetTextLineHeight() + 4 * sc())))
+                    a.verify_cancel = true;
+            }
+            else
+            {
+                if (!a.verify_have)
+                {
+                    ImGui::PushStyleColor(ImGuiCol_Text, ui::kText2);
+                    ImGui::TextWrapped("%s", tr("verify_never"));
+                    ImGui::PopStyleColor();
+                }
+                else
+                {
+                    const probe::Check &r = a.verify_result;
+                    char line[256];
+                    if (!r.error.empty())
+                        ui::status(tr("verify"), r.error, ui::kError, lw);
+                    else
+                    {
+                        if (r.broken)
+                            snprintf(line, sizeof line, tr("verify_bad"), r.broken, r.links);
+                        else
+                            snprintf(line, sizeof line, tr("verify_ok"), r.files, r.links);
+                        ui::status(tr("links"), line, r.broken ? ui::kCopper : ui::kAmber, lw);
+                        for (const auto &e : r.examples)
+                            ImGui::TextColored(ui::kText3, "    %s", e.c_str());
+                    }
+                    ui::status(tr("st_engine"), tr(r.engine_ok ? "bin_ok" : "engine_bin_bad"), r.engine_ok ? ui::kAmber : ui::kCopper, lw);
+                }
+                ImGui::Dummy(ImVec2(0, 2 * sc()));
+                ImGui::BeginDisabled(a.busy());
+                if (ui::button(tr("verify_run"), ui::Kind::Secondary, ImVec2(0, 0), tr("verify_tip")))
+                    a.verify();
+                ImGui::EndDisabled();
+            }
+        }
+        ui::card_end();
+        ImGui::Dummy(ImVec2(0, gap / 2));
+        if (ui::card_begin("##launch", cw, 0, tr("launch")))
+        {
+            static char args_buf[1024];
+            static bool args_loaded = false;
+            if (!args_loaded)
+            {
+                snprintf(args_buf, sizeof args_buf, "%s", a.cfg.game_args.c_str());
+                args_loaded = true;
+            }
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(ui::kText2, "%s", tr("game_args"));
+            ImGui::SameLine(ImGui::GetCursorStartPos().x + lw);
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+            ImGui::InputTextWithHint("##args", "-dbg", args_buf, sizeof args_buf);
+            // saved when the field is left, not on every key press
+            if (ImGui::IsItemDeactivatedAfterEdit())
+            {
+                a.cfg.game_args = args_buf;
+                save_config(a.cfg);
+                ui::toast(ui::Tone::Info, tr("args_saved"));
+            }
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
+            ImGui::TextWrapped("%s", tr("game_args_hint"));
+            ImGui::PopStyleColor();
+            ImGui::Dummy(ImVec2(0, 2 * sc()));
+            if (ui::button(tr("saves"), ui::Kind::Secondary))
+                open_folder(game_dir() / "appdata" / "savedgames");
+            ImGui::SameLine();
+            if (ui::button(tr("logs"), ui::Kind::Secondary))
+                open_folder(game_dir() / "appdata" / "logs");
+        }
+        ui::card_end();
+        ImGui::EndGroup();
+    }
+
+    // ---------------------------------------------------------------- updates
+    // GitHub release notes: Markdown headings, bullets, **bold** and [links](url) shown as plain text
+    std::string md_inline(std::string t)
+    {
+        for (size_t at; (at = t.find("**")) != std::string::npos;)
+            t.erase(at, 2);
+        for (size_t open = 0; (open = t.find('[', open)) != std::string::npos;)
+        {
+            const size_t close = t.find("](", open);
+            const size_t end = close == std::string::npos ? close : t.find(')', close);
+            if (end == std::string::npos)
+                break;
+            t = t.substr(0, open) + t.substr(open + 1, close - open - 1) + t.substr(end + 1);
+        }
+        for (size_t at; (at = t.find('`')) != std::string::npos;)
+            t.erase(at, 1);
+        return t;
+    }
+
+    void draw_notes(const std::string &notes)
+    {
+        if (notes.empty())
+            return ImGui::TextDisabled("—");
+        size_t at = 0;
+        while (at <= notes.size())
+        {
+            size_t nl = notes.find('\n', at);
+            if (nl == std::string::npos)
+                nl = notes.size();
+            std::string line = notes.substr(at, nl - at);
+            at = nl + 1;
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            size_t indent = line.find_first_not_of(' ');
+            if (indent == std::string::npos)
+            {
+                ImGui::Dummy(ImVec2(0, 2 * sc()));
+                continue;
+            }
+            line.erase(0, indent);
+            if (line[0] == '#')
+            {
+                line.erase(0, line.find_first_not_of('#'));
+                line.erase(0, line.find_first_not_of(' '));
+                ImGui::Dummy(ImVec2(0, 4 * sc()));
+                ui::caps(md_inline(line).c_str(), ui::kAmber);
+            }
+            else if (line.size() > 1 && (line[0] == '-' || line[0] == '*') && line[1] == ' ')
+            {
+                // Indent(0) would mean the default width: always a positive one, a level per two spaces
+                const float iw = ImGui::GetStyle().IndentSpacing * float(1 + indent / 2);
+                ImGui::Indent(iw);
+                const ImVec2 p = ImGui::GetCursorScreenPos();
+                const float mid = p.y + ImGui::GetTextLineHeight() / 2;
+                ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x - 11 * sc(), mid - 1.5f * sc()), ImVec2(p.x - 8 * sc(), mid + 1.5f * sc()), ui::u32(ui::kText3));
+                ImGui::TextWrapped("%s", md_inline(line.substr(2)).c_str());
+                ImGui::Unindent(iw);
+            }
+            else
+                ImGui::TextWrapped("%s", md_inline(line).c_str());
+        }
     }
 
     void page_updates(App &a)
     {
-        ImGui::BeginDisabled(a.busy());
-        if (ImGui::Button(tr("check")))
-            a.check_updates();
+        ui::page_header(tr("updates"), tr("updates_sub"));
+        ImGui::BeginDisabled(a.check.running);
+        if (ui::button(tr("check"), ui::Kind::Secondary))
+            a.check_updates(true);
         ImGui::EndDisabled();
-        progress_line(a);
-        if (a.releases_loaded && a.releases.empty())
-            ImGui::TextDisabled("%s", tr("no_releases"));
-        const auto local = installed_versions();
-        for (const Release &r : a.releases)
+        if (a.check.running)
         {
+            ImGui::SameLine(0, 14 * sc());
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 10 * sc());
+            ui::spinner(8.f);
+        }
+        ImGui::Dummy(ImVec2(0, 4 * sc()));
+        if (!a.check.running && !a.check.ok && a.releases_loaded)
+            progress_line(a.check);
+        progress_line(a.task);
+        if (a.releases_loaded && a.releases.empty())
+            ImGui::TextColored(ui::kText2, "%s", tr("no_releases"));
+        const auto local = installed_versions();
+        const float w = ImGui::GetContentRegionAvail().x;
+        for (size_t i = 0; i < a.releases.size(); ++i)
+        {
+            const Release &r = a.releases[i];
             ImGui::PushID(r.tag.c_str());
             const bool have = std::find(local.begin(), local.end(), r.tag) != local.end();
-            const std::string head = r.tag + (r.name.empty() || r.name == r.tag ? "" : "  " + r.name) + "  (" + r.published + ")" +
-                                     (r.prerelease ? "  pre-release" : "") + (r.tag == a.cfg.version ? std::string("  · ") + tr("current") : "");
-            if (ImGui::CollapsingHeader(head.c_str(), r.tag == a.releases.front().tag ? ImGuiTreeNodeFlags_DefaultOpen : 0))
+            const bool open = a.notes_open.count(r.tag) || (i == 0 && !a.notes_open.count("-" + r.tag));
+            if (ui::card_begin("##rel", w))
             {
-                ImGui::TextWrapped("%s", r.notes.empty() ? "-" : r.notes.c_str());
+                ImGui::PushFont(ui::font(ui::Font::H2));
+                ImGui::TextUnformatted(r.tag.c_str());
+                ImGui::PopFont();
+                ImGui::SameLine(0, 14 * sc());
+                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 3 * sc());
+                if (r.tag == a.cfg.version)
+                    ui::badge(tr("current"), ui::kAmber), ImGui::SameLine(0, 6 * sc());
+                else if (have)
+                    ui::badge(tr("installed"), ui::kSilver), ImGui::SameLine(0, 6 * sc());
+                if (r.prerelease)
+                    ui::badge(tr("pre"), ui::kCopper), ImGui::SameLine(0, 6 * sc());
+                ImGui::NewLine();
+                char meta[200];
+                snprintf(meta, sizeof meta, "%s  ·  %s  ·  %.0f MB", r.published.c_str(), r.asset_name.c_str(), double(r.size) / 1048576.0);
+                ImGui::TextColored(ui::kText3, "%s", meta);
+                ImGui::Dummy(ImVec2(0, 2 * sc()));
+                bool any = false;
                 ImGui::BeginDisabled(a.busy());
-                if (!have && ImGui::Button(tr("install")))
-                    a.install(r);
-                if (have && r.tag != a.cfg.version && ImGui::Button(tr("use")))
+                if (!have)
                 {
-                    a.cfg.version = r.tag;
-                    save_config(a.cfg);
+                    any = true;
+                    if (ui::button(tr("install"), i == 0 ? ui::Kind::Primary : ui::Kind::Secondary))
+                        a.install(r);
+                }
+                else if (r.tag != a.cfg.version)
+                {
+                    any = true;
+                    if (ui::button(tr("use"), ui::Kind::Secondary))
+                    {
+                        a.cfg.version = r.tag;
+                        save_config(a.cfg);
+                        a.home_read_at = -100;
+                        ui::toast(ui::Tone::Success, std::string(tr("switched")) + r.tag);
+                    }
                 }
                 ImGui::EndDisabled();
-                ImGui::TextDisabled("%s · %.0f MB", r.asset_name.c_str(), double(r.size) / 1048576.0);
+                if (any)
+                    ImGui::SameLine();
+                if (ui::button(tr(open ? "notes_hide" : "notes_show"), ui::Kind::Ghost, ImVec2(0, 36 * sc())))
+                {
+                    if (open)
+                        a.notes_open.erase(r.tag), a.notes_open.insert("-" + r.tag);
+                    else
+                        a.notes_open.insert(r.tag), a.notes_open.erase("-" + r.tag);
+                }
+                if (open)
+                {
+                    ui::separator();
+                    draw_notes(r.notes);
+                }
             }
+            ui::card_end();
+            ImGui::Dummy(ImVec2(0, 4 * sc()));
             ImGui::PopID();
         }
     }
 
-    void page_settings(App &a, SDL_Window *window)
+    // ---------------------------------------------------------------- about
+    void page_about(App &a)
     {
-        ImGui::Text("%s", tr("gamma"));
-        ImGui::TextDisabled("Anomaly: %s", a.cfg.anomaly_dir.empty() ? "-" : a.cfg.anomaly_dir.c_str());
-        ImGui::TextDisabled("MO2: %s", a.cfg.mo2_dir.empty() ? "-" : a.cfg.mo2_dir.c_str());
-        ImGui::TextDisabled("%s: %s", tr("profile"), a.cfg.profile.c_str());
-        ImGui::BeginDisabled(a.busy());
-        if (ImGui::Button(tr("choose")))
-            SDL_ShowOpenFolderDialog(on_folder, &a, window, nullptr, false);
-        ImGui::SameLine();
-        if (ImGui::Button(tr("overlay")) && !a.cfg.mo2_dir.empty() && !a.cfg.anomaly_dir.empty())
-            a.overlay(false);
-        ImGui::EndDisabled();
-        if (!a.gamma_error.empty())
+        ui::page_header(tr("nav_about"), tr("about_sub"));
+        const float w = ImGui::GetContentRegionAvail().x, gap = ui::kGap * sc();
+        const float lw = label_width({"DirectXShaderCompiler", tr("lang"), tr("data_dir"), tr("repo"), tr("channel")});
+        const bool two = w > 900 * sc();
+        const float cw = two ? (w - gap) / 2 : w;
+        ImGui::BeginGroup();
+        if (ui::card_begin("##project", cw, 0, tr("project")))
         {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.45f, 0.35f, 1.f));
-            ImGui::TextWrapped("%s", a.gamma_error.c_str());
+            ImGui::PushFont(ui::font(ui::Font::H2));
+            ImGui::TextUnformatted("X-RAY NATIVE");
+            ImGui::PopFont();
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kText2);
+            ImGui::TextWrapped("%s", tr("about_text"));
+            ImGui::PopStyleColor();
+            ImGui::Dummy(ImVec2(0, 4 * sc()));
+            ui::field(tr("version"), a.cfg.version.empty() ? tr("none") : a.cfg.version, lw, ui::kSilver);
+            ui::field(tr("channel"), channel(a), lw, ui::kSilver);
+            ui::field(tr("repo"), kRepo, lw, ui::kSilver);
+            ImGui::Dummy(ImVec2(0, 4 * sc()));
+            if (ui::button(tr("source"), ui::Kind::Secondary))
+                SDL_OpenURL((std::string("https://github.com/") + kRepo).c_str());
+            ImGui::SameLine();
+            if (ui::button(tr("report_bug"), ui::Kind::Secondary))
+                SDL_OpenURL((std::string("https://github.com/") + kRepo + "/issues").c_str());
+        }
+        ui::card_end();
+        ImGui::Dummy(ImVec2(0, gap / 2));
+        if (ui::card_begin("##licenses", cw, 0, tr("licenses")))
+        {
+            static const char *const parts[][2] = {{"X-Ray Monolith", "GSC Game World"}, {"Dear ImGui", "MIT"},     {"SDL 3", "zlib"},
+                                                   {"libarchive", "BSD-2-Clause"},     {"pugixml", "MIT"},        {"FidelityFX FSR", "MIT"},
+                                                   {"DirectXShaderCompiler", "LLVM / NCSA"}};
+            for (const auto &p : parts)
+                ui::field(p[0], p[1], lw, ui::kSilver);
+            const fs::path lic = versions_dir() / a.cfg.version / "share" / "licenses";
+            std::error_code ec;
+            if (!a.cfg.version.empty() && fs::is_directory(lic, ec))
+            {
+                ImGui::Dummy(ImVec2(0, 2 * sc()));
+                if (ui::button(tr("open_licenses"), ui::Kind::Ghost, ImVec2(0, ImGui::GetTextLineHeight() + 4 * sc())))
+                    open_folder(lic);
+            }
+        }
+        ui::card_end();
+        ImGui::EndGroup();
+        if (two)
+            ImGui::SameLine(0, gap);
+        else
+            ImGui::Dummy(ImVec2(0, gap / 2));
+        ImGui::BeginGroup();
+        if (ui::card_begin("##launcher", cw, 0, tr("launcher_settings")))
+        {
+            // the language names stay in their own language, so the switch is readable in either UI
+            static const char *const codes[] = {"auto", "en", "ru"};
+            const char *names[] = {tr("lang_auto"), "English", g_cyrillic ? "Русский" : "Russian (no Cyrillic font)"};
+            int cur = 0;
+            for (int i = 0; i < 3; ++i)
+                if (a.cfg.lang == codes[i])
+                    cur = i;
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(ui::kText2, "%s", tr("lang"));
+            ImGui::SameLine(ImGui::GetCursorStartPos().x + lw);
+            ImGui::SetNextItemWidth(std::min(280 * sc(), ImGui::GetContentRegionAvail().x));
+            if (ImGui::Combo("##lang", &cur, names, 3))
+            {
+                a.cfg.lang = codes[cur];
+                save_config(a.cfg);
+                apply_lang(a.cfg.lang);
+            }
+            ui::field(tr("data_dir"), data_dir().string(), lw, ui::kSilver);
+            ImGui::Dummy(ImVec2(0, 4 * sc()));
+            if (ui::button(tr("desktop"), ui::Kind::Secondary))
+            {
+                if (install_desktop_entry())
+                    ui::toast(ui::Tone::Success, tr("desktop_done"));
+                else
+                    ui::toast(ui::Tone::Error, tr("desktop_fail"));
+            }
+            ImGui::SameLine();
+            if (ui::button(tr("open_data"), ui::Kind::Secondary))
+                open_folder(data_dir());
+        }
+        ui::card_end();
+        ImGui::Dummy(ImVec2(0, gap / 2));
+        if (ui::card_begin("##credits", cw, 0, tr("credits")))
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kText2);
+            ImGui::TextWrapped("%s", tr("credits_text"));
             ImGui::PopStyleColor();
         }
-        progress_line(a);
-        ImGui::Separator();
-        if (ImGui::Button(tr("saves")))
-            open_folder(game_dir() / "appdata" / "savedgames");
-        ImGui::SameLine();
-        if (ImGui::Button(tr("logs")))
-            open_folder(game_dir() / "appdata" / "logs");
-        ImGui::SameLine();
-        if (ImGui::Button(tr("desktop")))
-            install_desktop_entry();
-        ImGui::TextDisabled("%s", data_dir().c_str());
-        ImGui::Separator();
-        // the language names stay in their own language, so the switch is readable in either UI
-        static const char *const codes[] = {"auto", "en", "ru"};
-        const char *names[] = {tr("lang_auto"), "English", g_cyrillic ? "Русский" : "Russian (no Cyrillic font)"};
-        int cur = 0;
-        for (int i = 0; i < 3; ++i)
-            if (a.cfg.lang == codes[i])
-                cur = i;
-        ImGui::SetNextItemWidth(260);
-        if (ImGui::Combo(tr("lang"), &cur, names, 3))
-        {
-            a.cfg.lang = codes[cur];
-            save_config(a.cfg);
-            apply_lang(a.cfg.lang);
-        }
-        ImGui::Separator();
-        static char args_buf[1024];
-        static bool args_loaded = false;
-        if (!args_loaded)
-        {
-            snprintf(args_buf, sizeof args_buf, "%s", a.cfg.game_args.c_str());
-            args_loaded = true;
-        }
-        ImGui::SetNextItemWidth(420);
-        ImGui::InputTextWithHint(tr("game_args"), "-dbg", args_buf, sizeof args_buf);
-        // saved when the field is left, not on every key press
-        if (ImGui::IsItemDeactivatedAfterEdit())
-        {
-            a.cfg.game_args = args_buf;
-            save_config(a.cfg);
-        }
-        ImGui::TextDisabled("%s", tr("game_args_hint"));
+        ui::card_end();
+        ImGui::EndGroup();
     }
 } // namespace
+
+bool launcher::ui_russian() { return g_ru; }
 
 // Runs a worker on a thread and prints its status, and the progress or the downloaded size, once a
 // second on stderr (a terminal without the window: SSH, minimal desktops).
@@ -602,7 +1645,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
-    SDL_Window *window = SDL_CreateWindow("GAMMA native launcher", 980, 600, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    SDL_Window *window = SDL_CreateWindow("X-Ray Native", 1280, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     SDL_Renderer *renderer = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
     if (!renderer)
     {
@@ -610,6 +1653,14 @@ int main(int argc, char **argv)
         return 1;
     }
     SDL_SetRenderVSync(renderer, 1);
+    SDL_SetWindowMinimumSize(window, 960, 620);
+    // XR_LAUNCHER_SIZE=<w>x<h>: the window's size (layout tests)
+    if (const char *sz = getenv("XR_LAUNCHER_SIZE"))
+    {
+        int w = 0, h = 0;
+        if (sscanf(sz, "%dx%d", &w, &h) == 2 && w > 0 && h > 0)
+            SDL_SetWindowSize(window, w, h);
+    }
     IMGUI_CHECKVERSION();
     // the engine's imconfig.h disables ImGui's default allocators and embedded font
     ImGui::SetAllocatorFunctions([](size_t n, void *) { return malloc(n); }, [](void *p, void *) { free(p); });
@@ -625,17 +1676,18 @@ int main(int argc, char **argv)
         fprintf(stderr, "no TrueType font found (install fonts-dejavu or noto-fonts)\n");
         return 1;
     }
+    if (!ui::load_fonts(font, find_bold_font(font), scale))
     {
-        static const ImWchar ranges[] = {0x0020, 0x00FF, 0x0400, 0x04FF, 0x2010, 0x205E, 0};
-        io.Fonts->AddFontFromFileTTF(font.c_str(), 18.f * scale, nullptr, ranges);
-        io.Fonts->AddFontFromFileTTF(font.c_str(), 34.f * scale, nullptr, ranges);
+        fprintf(stderr, "cannot load the font %s\n", font.c_str());
+        return 1;
     }
-    style();
-    ImGui::GetStyle().ScaleAllSizes(scale);
+    ui::apply_style();
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
 
     App app;
+    app.mods.renderer = renderer; // save thumbnails
+    app.renderer = renderer;
     apply_lang(app.cfg.lang);
     adopt_running_package();
     if (app.cfg.version.empty())
@@ -645,20 +1697,127 @@ int main(int argc, char **argv)
             app.cfg.version = v.front(), save_config(app.cfg);
     }
     app.check_updates();
+    app.start_probe();
 
     // XR_LAUNCHER_SCREENSHOT=<file.bmp>: render a few frames, save the window, exit (docs, tests);
-    // XR_LAUNCHER_PAGE=updates|settings picks the page.
+    // XR_LAUNCHER_PAGE=mods|updates|settings picks the page.
     const char *shot = getenv("XR_LAUNCHER_SCREENSHOT");
     if (const char *pg = getenv("XR_LAUNCHER_PAGE"))
-        app.page = strcmp(pg, "updates") == 0 ? App::Updates : strcmp(pg, "settings") == 0 ? App::Settings : App::Home;
+        app.page = strcmp(pg, "updates") == 0                                     ? App::Updates
+                   : strcmp(pg, "game") == 0 || strcmp(pg, "settings") == 0 ? App::Game
+                   : strcmp(pg, "about") == 0                               ? App::About
+                   : strcmp(pg, "mods") == 0     ? App::Mods
+                                                 : App::Home;
+    // XR_LAUNCHER_INPUT=<file>: scripted input for UI tests, one event per line, "<frame> <event> ...":
+    //   move x y | down x y | up x y (left button) | rdown x y | rup x y | wheel dy | key <SDL key name>
+    //   | ctrl 0/1 | shift 0/1 | shot <file.bmp> | drop <archive> | quit      (x, y in window pixels)
+    struct ScriptedInput
+    {
+        int frame;
+        std::string what, a, b;
+    };
+    std::vector<ScriptedInput> script;
+    if (const char *in = getenv("XR_LAUNCHER_INPUT"))
+    {
+        FILE *f = fopen(in, "r");
+        if (!f)
+            return fprintf(stderr, "XR_LAUNCHER_INPUT: cannot read %s\n", in), 1;
+        char line[512];
+        while (fgets(line, sizeof line, f))
+        {
+            char what[64] = {}, a[256] = {}, b[64] = {};
+            int fr = 0;
+            if (line[0] != '#' && sscanf(line, "%d %63s %255s %63s", &fr, what, a, b) >= 2)
+                script.push_back({fr, what, a, b});
+        }
+        fclose(f);
+    }
+    SDL_Keymod script_mods = SDL_KMOD_NONE;
     int frames = 0;
     bool quit = false;
     while (!quit)
     {
+        for (const auto &si : script)
+        {
+            if (si.frame != frames)
+                continue;
+            SDL_Event ev{};
+            const float x = float(atof(si.a.c_str())), y = float(atof(si.b.c_str()));
+            if (si.what == "move" || si.what == "down" || si.what == "up" || si.what == "rdown" || si.what == "rup")
+            {
+                ev.type = SDL_EVENT_MOUSE_MOTION;
+                ev.motion.windowID = SDL_GetWindowID(window);
+                ev.motion.x = x, ev.motion.y = y;
+                SDL_PushEvent(&ev);
+                if (si.what != "move")
+                {
+                    SDL_Event bt{};
+                    bt.type = si.what == "down" || si.what == "rdown" ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+                    bt.button.windowID = SDL_GetWindowID(window);
+                    bt.button.button = si.what[0] == 'r' ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
+                    bt.button.down = bt.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+                    bt.button.clicks = 1;
+                    bt.button.x = x, bt.button.y = y;
+                    SDL_PushEvent(&bt);
+                }
+            }
+            else if (si.what == "wheel")
+            {
+                ev.type = SDL_EVENT_MOUSE_WHEEL;
+                ev.wheel.windowID = SDL_GetWindowID(window);
+                ev.wheel.y = float(atof(si.a.c_str()));
+                SDL_PushEvent(&ev);
+            }
+            else if (si.what == "ctrl" || si.what == "shift")
+            {
+                const SDL_Keymod m = si.what == "ctrl" ? SDL_KMOD_LCTRL : SDL_KMOD_LSHIFT;
+                script_mods = atoi(si.a.c_str()) ? SDL_Keymod(script_mods | m) : SDL_Keymod(script_mods & ~m);
+                SDL_SetModState(script_mods);
+                ev.type = atoi(si.a.c_str()) ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+                ev.key.windowID = SDL_GetWindowID(window);
+                ev.key.key = si.what == "ctrl" ? SDLK_LCTRL : SDLK_LSHIFT;
+                ev.key.mod = script_mods;
+                ev.key.down = ev.type == SDL_EVENT_KEY_DOWN;
+                SDL_PushEvent(&ev);
+            }
+            else if (si.what == "key")
+            {
+                for (bool down : {true, false})
+                {
+                    SDL_Event k{};
+                    k.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+                    k.key.windowID = SDL_GetWindowID(window);
+                    k.key.key = SDL_GetKeyFromName(si.a.c_str());
+                    k.key.scancode = SDL_GetScancodeFromKey(k.key.key, nullptr);
+                    k.key.mod = script_mods;
+                    k.key.down = down;
+                    SDL_PushEvent(&k);
+                }
+            }
+            else if (si.what == "text") // typed text (one word: the script's fields split on spaces)
+            {
+                ev.type = SDL_EVENT_TEXT_INPUT;
+                ev.text.windowID = SDL_GetWindowID(window);
+                ev.text.text = si.a.c_str(); // the script outlives the event
+                SDL_PushEvent(&ev);
+            }
+            else if (si.what == "drop")
+            {
+                app.page = App::Mods;
+                app.mods.offer_archive(si.a);
+            }
+            else if (si.what == "quit")
+                quit = true;
+        }
         SDL_Event e;
         while (SDL_PollEvent(&e))
         {
             ImGui_ImplSDL3_ProcessEvent(&e);
+            if (e.type == SDL_EVENT_DROP_FILE && e.drop.data) // an archive dropped on the window: installed from the Mods page
+            {
+                app.page = App::Mods;
+                app.mods.offer_archive(e.drop.data);
+            }
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                 quit = !app.game_running; // keep the launcher while the game runs (crash report)
         }
@@ -680,6 +1839,9 @@ int main(int argc, char **argv)
                 app.picked_folder.clear();
             }
         }
+        app.poll_check();
+        app.poll_probe();
+        app.notify();
         if (!app.task.running && app.want_play_after_overlay && app.task.ok)
         {
             app.want_play_after_overlay = false;
@@ -690,34 +1852,35 @@ int main(int argc, char **argv)
         ImGui::NewFrame();
         ImGui::SetNextWindowPos(ImVec2(0, 0));
         ImGui::SetNextWindowSize(io.DisplaySize);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
         ImGui::Begin("##root", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus);
-        // navigation column
-        ImGui::BeginChild("##nav", ImVec2(200 * scale, 0), ImGuiChildFlags_None);
-        ImGui::Dummy(ImVec2(0, 16 * scale));
-        for (auto [p, key] : {std::pair{App::Home, "home"}, {App::Updates, "updates"}, {App::Settings, "settings"}})
-        {
-            ImGui::SetCursorPosX(12 * scale);
-            if (ImGui::Selectable(tr(key), app.page == p, 0, ImVec2(176 * scale, 34 * scale)))
-                app.page = p;
-        }
-        ImGui::EndChild();
+        ImGui::PopStyleVar(2);
+        draw_nav(app);
         ImGui::SameLine(0, 0);
+        // the page: padded, scrolled when it is taller than the window
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(32 * scale, 28 * scale));
         ImGui::BeginChild("##page", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(28 * scale, 24 * scale));
-        ImGui::Dummy(ImVec2(0, 8 * scale));
-        ImGui::Indent(24 * scale);
-        ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x - 24 * scale);
+        ImGui::PopStyleVar();
+        ui::page_begin(int(app.page));
         if (app.page == App::Home)
             page_home(app);
+        else if (app.page == App::Game)
+            page_game(app, window);
+        else if (app.page == App::Mods)
+        {
+            ui::page_header(tr("mods"));
+            app.mods.draw(app.cfg, app.busy(), scale);
+        }
         else if (app.page == App::Updates)
             page_updates(app);
         else
-            page_settings(app, window);
-        ImGui::PopTextWrapPos();
-        ImGui::Unindent();
-        ImGui::PopStyleVar();
+            page_about(app);
+        ui::page_end();
+        ImGui::Dummy(ImVec2(0, 8 * scale));
         ImGui::EndChild();
         ImGui::End();
+        ui::draw_toasts();
 
         std::string crash_text;
         {
@@ -746,10 +1909,19 @@ int main(int argc, char **argv)
         }
 
         ImGui::Render();
-        SDL_SetRenderDrawColor(renderer, 19, 20, 18, 255);
+        SDL_SetRenderDrawColor(renderer, 16, 18, 20, 255);
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
-        if (shot && ++frames == 90 && !app.task.running)
+        for (const auto &si : script)
+            if (si.frame == frames && si.what == "shot")
+                if (SDL_Surface *s = SDL_RenderReadPixels(renderer, nullptr))
+                {
+                    SDL_SaveBMP(s, si.a.c_str());
+                    SDL_DestroySurface(s);
+                }
+        if (!script.empty())
+            ++frames;
+        else if (shot && ++frames == 90 && !app.task.running && !app.check.running)
         {
             if (SDL_Surface *s = SDL_RenderReadPixels(renderer, nullptr))
             {
@@ -762,8 +1934,7 @@ int main(int argc, char **argv)
             frames = 89; // wait for the update check to finish
         SDL_RenderPresent(renderer);
     }
-    if (app.worker.joinable())
-        app.worker.join();
+    app.stop();
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();

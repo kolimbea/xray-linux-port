@@ -38,5 +38,40 @@ Steam Runtime build.
   Rebuild the overlay when modlist.txt changed.
 - Play: starts `bin/xray_vk -nointro` in `game/` with LD_LIBRARY_PATH=<version>/lib; shows the last
   crash report (logs/crash_*.log) if the game ended with one.
-- Screens: Play (big button, version, update badge), Updates (changelog from the release notes,
-  install / roll back), Settings (GAMMA folder, open logs folder, game arguments such as `-dbg`).
+- Look (ui.h / ui.cpp, the design system): graphite backgrounds, one muted amber accent (#C49A62),
+  copper for warnings, silver for technical values; regular and bold faces of the system font;
+  buttons, cards, status rows, badges, line icons drawn with ImDrawList, page fades, toasts.
+  The window's minimum is 960x620; `XR_LAUNCHER_SIZE=WxH` sets its size for layout tests.
+- Facts come from the system (probe.h / probe.cpp, on a thread): the Vulkan loader (dlopen, an
+  instance and its devices with the driver string), /proc/cpuinfo, /proc/meminfo, os-release,
+  Anomaly's changes*.txt, GAMMA's version.txt, the engine binary's date. Nothing is hardcoded.
+- Screens: Dashboard (a banner with one of the game's loading screens, the Play and Configure
+  buttons, engine and channel; System, Game and Last save cards), Game (engine versions with their
+  build dates, folders, the MO2 profile, install state, a file check that looks for links of the
+  game folder whose file is gone, game arguments such as `-dbg`), Mods (below), Updates (release
+  cards with their notes; the check runs on its own thread, so it never holds up Play), About
+  (project, licenses, language, menu entry). Ends of jobs (install, overlay, update check, file
+  check) are reported as toasts.
+
+## Mods page (ADR 0003: the launcher replaces MO2 for the native game)
+Works on the MO2 instance in MO2's formats (mo2.cpp); writes only on the player's actions.
+- List: separators (fold), tick, drag (several rows with Ctrl/Shift), search, filters, colours,
+  comments, the overwrite row; row menu: enable/disable selection or group, move to top/bottom,
+  information, colour, new empty mod, reinstall, rename (the folder and its line in every profile,
+  after MO2's dated backup of each list), unhide files, remove, open folder.
+- Profiles: switch (the launcher's own choice, not `selected_profile`), new, copy, rename, remove (to the
+  launcher's trash), restore a dated backup of the list.
+- Right pane: Conflicts of the selected mod (files it wins and loses, rows of the other mods tinted),
+  Data (every file the game gets and its layer, as the overlay is built; in both, a file's menu hides
+  it in its mod as MO2 does, renamed to `.mohidden`), Saves (the native game's,
+  with their thumbnails; delete to the launcher's trash; import the Windows game's saves, from the
+  profile when MO2's LocalSaves is on), Downloads (archives in the MO2 downloads folder, installed ones
+  marked).
+- Installs (install.cpp, mod_archive.cpp with libarchive; fomod.cpp with pugixml): from the file dialog,
+  a drop on the window or Downloads; the data folder is found (or picked), FOMOD steps are shown;
+  new / replace / merge; extracted beside `mods/` and moved in, so a failure changes nothing.
+- The index of files (mods_index.cpp, plan_overlay in core.cpp) is made on a background thread and keeps
+  each folder's scan until it changes; Refresh reads everything again.
+- `mods.txt` (native-only changes) is shown folded at the bottom.
+- The overlay's stamp follows modlist.txt only, so changes to a mod's files that leave the list as it
+  was (an install over a mod, hidden or unhidden files) clear it: Play links the game again first.

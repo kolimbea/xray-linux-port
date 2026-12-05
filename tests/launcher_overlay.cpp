@@ -1,8 +1,10 @@
 // Launcher overlay with mods.txt (tools/launcher core.cpp build_overlay): replace / disable / top /
-// drop-anomaly-gamedata over a stand-in Anomaly + MO2 instance, the rebuild stamp, and the errors.
-//   clang++ -std=c++20 -Itools/launcher tests/launcher_overlay.cpp tools/launcher/core.cpp -o launcher_overlay
+// drop-anomaly-gamedata over a stand-in Anomaly + MO2 instance, the rebuild stamp, and the errors; the
+// Mods page's conflicts over the same layers (mods_index.cpp).
+//   clang++ -std=c++20 -Itools/launcher tests/launcher_overlay.cpp tools/launcher/core.cpp tools/launcher/mods_index.cpp -o launcher_overlay
 //   ./launcher_overlay <empty scratch dir>   (exit code 0 = pass)
 #include "core.h"
+#include "mods_index.h"
 
 #include <chrono>
 #include <cstdio>
@@ -49,6 +51,8 @@ int main(int argc, char **argv)
     put(mods / "A" / "gamedata" / "scripts" / "a.script", "A\n");
     put(mods / "Old" / "gamedata" / "shaders" / "r3" / "old.ps", "Old\n");
     put(mods / "B" / "gamedata" / "shaders" / "r3" / "a.ps", "B\n");
+    put(mods / "B" / "gamedata" / "scripts" / "hid.script.mohidden", "B\n"); // hidden in MO2
+    put(mods / "B" / "gamedata" / "sounds.mohidden" / "x.ogg", "B\n");
     fs::create_directories(mo2 / "overwrite");
 
     Config c;
@@ -66,7 +70,28 @@ int main(int argc, char **argv)
         check(from("gamedata/scripts/a.script", mods / "A"), "A's own file");
         check(!fs::exists(game_dir() / "gamedata/shaders/r3/old.ps"), "unticked Old left out");
         check(from("gamedata/shaders/r3/base.ps", an), "Anomaly's loose gamedata");
+        check(!fs::exists(game_dir() / "gamedata/scripts/hid.script.mohidden") &&
+                  !fs::exists(game_dir() / "gamedata/sounds.mohidden"),
+              "files and folders MO2 hid left out");
+        check(hidden_path("a/b.mohidden/c") && !hidden_path("a/.mohidden") && !hidden_path("a/b.mohiddenx"), "hidden_path");
         check(!overlay_needed(c), "no rebuild right after building");
+
+        ModsIndex ix;
+        ScanCache cache;
+        std::string err;
+        check(make_mods_index(c, ix, err, &cache), "index: " + err);
+        const uint32_t a = ix.layer_of.count("A") ? ix.layer_of.at("A") : 0, b = ix.layer_of.count("B") ? ix.layer_of.at("B") : 0;
+        check(a && b && !ix.layer_of.count("Old") && !ix.layer_of.count("Sep_separator"), "layers of the enabled mods only");
+        check(ix.won[b] == 1 && ix.lost[b] == 0 && ix.won[a] == 0 && ix.lost[a] == 1 && ix.files[a] == 2,
+              "B overwrites A's a.ps, A keeps its script");
+        check(ix.providers.size() == 1 && ix.providers.count("gamedata/shaders/r3/a.ps") &&
+                  ix.providers.at("gamedata/shaders/r3/a.ps") == std::vector<uint32_t>{a, b},
+              "one conflicted path, its layers lowest first");
+        check(ix.files[0] == 0 && ix.won[0] == 0, "Anomaly is the base, not a conflict");
+        const size_t scans = cache.size();
+        ModsIndex again;
+        check(make_mods_index(c, again, err, &cache) && cache.size() == scans && again.plan.files[b] == ix.plan.files[b],
+              "a second index reuses the scans");
     }
 
     const fs::path local = dir / "data" / "xray-native" / "mods";
@@ -89,6 +114,17 @@ int main(int argc, char **argv)
         check(!fs::exists(game_dir() / "gamedata/shaders/r3/base.ps"), "Anomaly's loose shaders dropped");
         check(from("gamedata/configs/system.ltx", an), "Anomaly's configs kept");
         check(!overlay_needed(c), "no rebuild after building with mods.txt");
+
+        ModsIndex ix;
+        std::string err;
+        check(make_mods_index(c, ix, err, nullptr), "index with mods.txt: " + err);
+        check(ix.layer_of.count("Old") && ix.plan.layers[ix.layer_of.at("Old")].name == "mods.txt:Old" && !ix.layer_of.count("A") &&
+                  !ix.layer_of.count("top topdir"),
+              "a replacement stands for its mod, a disabled mod has no layer, a top folder is no mod");
+        // a.ps: new (Old's place) under B; a.script: B under topdir
+        const uint32_t old = ix.layer_of.at("Old"), b = ix.layer_of.at("B");
+        check(ix.lost[old] == 1 && ix.won[b] == 1 && ix.lost[b] == 1, "conflicts with mods.txt's layers: " +
+                                                                           std::to_string(ix.lost[old]) + " " + std::to_string(ix.won[b]) + " " + std::to_string(ix.lost[b]));
     }
 
     // a profile switch asks for a rebuild even when its modlist.txt is an exact copy
