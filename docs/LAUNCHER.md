@@ -49,8 +49,10 @@ Works on the MO2 instance in MO2's formats (mo2.cpp); writes only on the player'
 - Profiles: switch (the launcher's own choice, not `selected_profile`), new, copy, rename, remove (to the
   launcher's trash), restore a dated backup of the list.
 - Right pane: Conflicts of the selected mod (files it wins and loses, rows of the other mods tinted),
-  Data (every file the game gets and its layer, as the overlay is built), Downloads (archives in the
-  MO2 downloads folder, installed ones marked).
+  Data (every file the game gets and its layer, as the overlay is built), Saves (the native game's,
+  with their thumbnails; delete to the launcher's trash; import the Windows game's saves, from the
+  profile when MO2's LocalSaves is on), Downloads (archives in the MO2 downloads folder, installed ones
+  marked).
 - Installs (install.cpp, mod_archive.cpp with libarchive; fomod.cpp with pugixml): from the file dialog,
   a drop on the window or Downloads; the data folder is found (or picked), FOMOD steps are shown;
   new / replace / merge; extracted beside `mods/` and moved in, so a failure changes nothing.

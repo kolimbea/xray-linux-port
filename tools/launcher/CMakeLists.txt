@@ -43,7 +43,7 @@ if(NOT EXISTS "${PUGIXML_DIR}/src/pugixml.cpp")
     message(FATAL_ERROR "pugixml missing in ${PUGIXML_DIR} (run tools/fetch_deps.sh)")
 endif()
 
-add_executable(xray-launcher main.cpp core.cpp mo2.cpp mods_index.cpp mods_page.cpp mod_archive.cpp install.cpp fomod.cpp ${PUGIXML_DIR}/src/pugixml.cpp
+add_executable(xray-launcher main.cpp core.cpp mo2.cpp mods_index.cpp mods_page.cpp mod_archive.cpp install.cpp fomod.cpp saves.cpp ${PUGIXML_DIR}/src/pugixml.cpp
     ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_custom.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp ${IMGUI_DIR}/imgui_widgets.cpp
     ${IMGUI_SDL3_DIR}/imgui_impl_sdl3.cpp ${IMGUI_SDL3_DIR}/imgui_impl_sdlrenderer3.cpp)
 target_include_directories(xray-launcher PRIVATE ${IMGUI_DIR} ${IMGUI_SDL3_DIR})

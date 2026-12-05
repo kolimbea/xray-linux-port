@@ -641,6 +641,7 @@ int main(int argc, char **argv)
     ImGui_ImplSDLRenderer3_Init(renderer);
 
     App app;
+    app.mods.renderer = renderer; // save thumbnails
     apply_lang(app.cfg.lang);
     adopt_running_package();
     if (app.cfg.version.empty())

@@ -3,6 +3,7 @@
 #include "install.h"
 #include "mo2.h"
 #include "mods_index.h"
+#include "saves.h"
 
 #include <atomic>
 #include <memory>
@@ -11,6 +12,9 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+struct SDL_Renderer;
+struct SDL_Texture;
 
 namespace launcher
 {
@@ -91,6 +95,15 @@ namespace launcher
         long new_mod_at = -1;
         char new_mod_name[256] = {};
 
+        // the saves tab
+        SDL_Renderer *renderer = nullptr; // for the thumbnails (set by main.cpp)
+        std::vector<saves::Save> save_list;
+        long save_sel = -1;
+        bool save_confirm = false, saves_listed = false;
+        size_t proton_new = 0; // saves of the Windows game the native game lacks
+        std::string saves_notice, thumb_for;
+        SDL_Texture *thumb_tex = nullptr; // freed with the renderer
+
         // the mod information window
         struct InfoDialog
         {
@@ -146,6 +159,8 @@ namespace launcher
         void draw_install_dialog(const Config &cfg, float scale);
         bool draw_fomod(float scale); // the installer's current step; true on its last one
         void open_info(const std::string &mod);
+        void list_saves(const Config &cfg);
+        void draw_saves(const Config &cfg, float scale);
         void draw_info_dialog(float scale);
         void set_color(size_t entry, const uint8_t *rgb); // nullptr: none
         void open_install(const fs::path &archive, const std::string &mod_name, bool reinstall);

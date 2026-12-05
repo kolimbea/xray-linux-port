@@ -17,7 +17,7 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   measurements with the display on (OPEN_QUESTIONS Q18), CI activation (branch ci-workflow).
 - 2026-12-04/05: the launcher's Mods page replaces MO2 (ADR 0003, docs/LAUNCHER.md; branch mod-manager,
   worktree build/mm-wt): list, profiles, conflicts and Data, archive installs (libarchive), FOMOD
-  (pugixml), mod info, colours, overwrite. Next: saves list, executables, a check with the real MO2
+  (pugixml), mod info, colours, overwrite, saves (with Proton import). Next: a check with the real MO2
   through Wine on a copy, then merge into main and a release.
 - 2026-12-03/04: release work moved to monolith branch `stage-4-upscale` (worktree build/mt-wt, build dir
   build/monolith-mt; `monolith/` is checked out detached at the same commit for tools/package.sh).

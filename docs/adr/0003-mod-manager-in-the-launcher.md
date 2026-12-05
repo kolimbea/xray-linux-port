@@ -44,4 +44,5 @@ MO2 through Wine.
   folder, new / replace / merge, remove, mods from overwrite), launcher_fomod.cpp (installers; 15 of
   GAMMA's downloads parsed and installed with their defaults).
 - Not done (2026-12-05): categories (GAMMA defines none), option images in FOMOD steps and mod
-  pictures (the launcher has no image decoder), the saves list, executables.
+  pictures (the launcher has no PNG/JPEG decoder; save thumbnails are DXT, decoded by the launcher),
+  executables (MO2 runs Windows tools inside its virtual file system; the native game has none).

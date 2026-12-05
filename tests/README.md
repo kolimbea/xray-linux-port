@@ -33,6 +33,9 @@ Last results (2026-11-23): all compat tests pass; smoke test mounts 68 archives 
   folder, options, FOMOD), unsafe paths refused, Windows names merged by case, new / replace / merge
   into an MO2 instance with meta.ini, cancel, remove into the trash, the archive found for a reinstall;
   real archives given as arguments are listed and extracted (read only).
+- `launcher_saves.cpp` — saves on the Mods page: DXT1/DXT5 thumbnails decoded, saves grouped by name
+  and sorted, the Windows game's saves imported without overwriting and with their times, a save moved
+  to the trash; real thumbnails given as arguments are decoded (read only).
 - `launcher_mo2.cpp` — Mod Organizer 2 formats of the launcher's Mods page: `modlist.txt`, `ModOrganizer.ini`
   and `meta.ini` written back byte for byte (also a real instance, read only, as a second argument), Qt ini
   escaping, ordering, enabling, profiles, MO2's dated backups.

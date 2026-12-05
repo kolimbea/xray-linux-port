@@ -111,6 +111,15 @@ namespace launcher
                 {"overwrite_row", {"Overwrite", "Overwrite"}},
                 {"overwrite_files", {"%zu files written by the game or tools", "файлов, записанных игрой или программами: %zu"}},
                 {"from_overwrite", {"Create mod from overwrite...", "Создать мод из overwrite..."}},
+                {"saves", {"Saves", "Сохранения"}},
+                {"import_saves", {"Import %zu from the Windows game", "Импортировать из Windows-игры: %zu"}},
+                {"imported", {"%zu saves imported", "импортировано сохранений: %zu"}},
+                {"no_saves", {"The native game has no saves yet:", "У нативной игры пока нет сохранений:"}},
+                {"character", {"Character", "Персонаж"}},
+                {"save_name", {"Save", "Сохранение"}},
+                {"date", {"Date", "Дата"}},
+                {"delete_save", {"Delete", "Удалить"}},
+                {"confirm_delete", {"Delete: sure?", "Удалить: точно?"}},
                 {"use_fomod", {"Use the mod's installer (FOMOD)", "Использовать установщик мода (FOMOD)"}},
                 {"fomod_bad", {"The mod's installer (FOMOD) cannot be read; choose the folder by hand:", "Установщик мода (FOMOD) не читается; выберите папку вручную:"}},
                 {"fomod_none", {"The installer asks nothing: it installs its required files.", "Установщик ничего не спрашивает: ставит обязательные файлы."}},
@@ -982,6 +991,11 @@ namespace launcher
                 draw_data(scale);
                 ImGui::EndTabItem();
             }
+            if (ImGui::BeginTabItem(t("saves")))
+            {
+                draw_saves(cfg, scale);
+                ImGui::EndTabItem();
+            }
             if (ImGui::BeginTabItem(t("downloads")))
             {
                 ImGui::BeginDisabled(busy);
@@ -1426,6 +1440,157 @@ namespace launcher
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
+    }
+
+    namespace
+    {
+        // where the Windows game under Proton keeps its saves: the profile's own folder when MO2's
+        // LocalSaves is on, else Anomaly's appdata
+        fs::path proton_saves(const Config &cfg, const mo2::Profile &profile)
+        {
+            mo2::QtIni ini;
+            std::string err;
+            if (!profile.dir.empty() && ini.load(profile.dir / "settings.ini", err) && ini.get("General", "LocalSaves") == "true")
+                return profile.dir / "saves";
+            return fs::path(cfg.anomaly_dir) / "appdata" / "savedgames";
+        }
+    } // namespace
+
+    void ModsPage::list_saves(const Config &cfg)
+    {
+        save_list = saves::list(game_dir() / "appdata" / "savedgames");
+        save_sel = -1;
+        save_confirm = false;
+        proton_new = 0;
+        std::error_code ec;
+        for (const auto &s : saves::list(proton_saves(cfg, profile)))
+            proton_new += !fs::exists(game_dir() / "appdata" / "savedgames" / s.scop.filename(), ec);
+        saves_listed = true;
+    }
+
+    void ModsPage::draw_saves(const Config &cfg, float scale)
+    {
+        if (!saves_listed)
+            list_saves(cfg);
+        const fs::path native = game_dir() / "appdata" / "savedgames";
+        if (ImGui::SmallButton(t("refresh")))
+            list_saves(cfg);
+        ImGui::SameLine();
+        if (ImGui::SmallButton(t("open_folder")))
+            SDL_OpenURL(("file://" + native.string()).c_str());
+        ImGui::SameLine();
+        ImGui::BeginDisabled(proton_new == 0);
+        char label[160];
+        snprintf(label, sizeof label, t("import_saves"), proton_new);
+        if (ImGui::SmallButton(label))
+        {
+            std::vector<std::string> copied;
+            std::string err;
+            if (saves::import(proton_saves(cfg, profile), native, copied, err))
+            {
+                list_saves(cfg);
+                snprintf(label, sizeof label, t("imported"), copied.size());
+                saves_notice = label;
+            }
+            else
+                saves_notice = err;
+        }
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("%s", proton_saves(cfg, profile).c_str());
+        if (!saves_notice.empty())
+            ImGui::TextColored(kNative, "%s", saves_notice.c_str());
+        if (save_list.empty())
+        {
+            ImGui::TextDisabled("%s", t("no_saves"));
+            ImGui::TextDisabled("%s", native.c_str());
+            return;
+        }
+        const float thumb = 128 * scale;
+        const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY |
+                                   ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit;
+        if (ImGui::BeginTable("##saves", 3, tf, ImVec2(0, -(thumb + ImGui::GetStyle().ItemSpacing.y * 2))))
+        {
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableSetupColumn(t("character"), ImGuiTableColumnFlags_WidthFixed, 110 * scale);
+            ImGui::TableSetupColumn(t("save_name"), ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn(t("date"), ImGuiTableColumnFlags_WidthFixed, 130 * scale);
+            ImGui::TableHeadersRow();
+            for (size_t i = 0; i < save_list.size(); ++i)
+            {
+                const auto &s = save_list[i];
+                ImGui::PushID(int(i));
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(0);
+                if (ImGui::Selectable(s.character.c_str(), save_sel == long(i), ImGuiSelectableFlags_SpanAllColumns))
+                    save_sel = long(i), save_confirm = false;
+                ImGui::TableSetColumnIndex(1);
+                ImGui::TextUnformatted(s.title.c_str());
+                ImGui::TableSetColumnIndex(2);
+                const std::time_t tt = std::time_t(s.time);
+                std::tm tm{};
+                localtime_r(&tt, &tm);
+                char when[32];
+                std::strftime(when, sizeof when, "%Y-%m-%d %H:%M", &tm);
+                ImGui::TextDisabled("%s", when);
+                ImGui::PopID();
+            }
+            ImGui::EndTable();
+        }
+        if (save_sel < 0 || size_t(save_sel) >= save_list.size())
+            return;
+        const auto &s = save_list[size_t(save_sel)];
+        // the thumbnail, made once per chosen save
+        if (renderer && thumb_for != s.name)
+        {
+            if (thumb_tex)
+                SDL_DestroyTexture(thumb_tex);
+            thumb_tex = nullptr;
+            thumb_for = s.name;
+            fs::path d = s.scop;
+            d.replace_extension(".dds");
+            std::ifstream f(d, std::ios::binary);
+            std::ostringstream ss;
+            ss << f.rdbuf();
+            int w = 0, h = 0;
+            std::vector<uint8_t> px;
+            std::string err;
+            if (f && saves::decode_dds(ss.str(), w, h, px, err))
+                if ((thumb_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h)))
+                    SDL_UpdateTexture(thumb_tex, nullptr, px.data(), w * 4);
+        }
+        if (thumb_tex)
+            ImGui::Image(ImTextureID(intptr_t(thumb_tex)), ImVec2(thumb, thumb));
+        else
+            ImGui::Dummy(ImVec2(thumb, thumb));
+        ImGui::SameLine();
+        ImGui::BeginGroup();
+        ImGui::TextUnformatted(s.name.c_str());
+        ImGui::TextDisabled("%.1f MB", double(s.size) / (1 << 20));
+        if (!save_confirm)
+        {
+            if (ImGui::Button(t("delete_save")))
+                save_confirm = true;
+        }
+        else
+        {
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.18f, 0.15f, 1.f));
+            if (ImGui::Button(t("confirm_delete")))
+            {
+                std::string err;
+                if (saves::remove(s, data_dir() / "trash" / "saves", err))
+                {
+                    saves_notice.clear();
+                    list_saves(cfg);
+                }
+                else
+                    saves_notice = err;
+            }
+            ImGui::PopStyleColor();
+            ImGui::SameLine();
+            if (ImGui::Button(t("cancel")))
+                save_confirm = false;
+        }
+        ImGui::EndGroup();
     }
 
     bool ModsPage::draw_fomod(float scale)
