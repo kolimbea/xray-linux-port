@@ -21,7 +21,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   system libs outside the package; packaged xray_vk on the GAMMA fixture (Bar, user_bench): 21.0 ms/frame
   (47.5 fps), no crash report (one long-standing "! vk: dropped a copy between incompatible formats"
   warning, also in November logs); packaged launcher with an isolated HOME and GAMMA read-only: finds
-  GAMMA, lists v0.1.4, builds the overlay (61525 files, 579 layers). Left: publish after the user's go.
+  GAMMA, lists v0.1.4, builds the overlay (61525 files, 579 layers). PUBLISHED 2026-12-05 as a pre-release
+  (tag on root 3650f8f, the tested build/dist files + Flatpak built from the same tar.gz), notes posted to
+  Discord #releases. Ultra (SSS 24, max grass) FHD tour: Cordon + Agroprom fine, ~8-10 fps on a 1650 Ti, OOM
+  at 23.6 GB on the way to Marsh. Ground "pits" on Agroprom come from the Atmospherics terrain POM shader
+  (gone with SSS 24's own shader, tessellation not involved); not compared with Windows yet.
 - 2026-12-05 GPU frame breakdown (engine 8e7ee63b2: D3D11 timestamp queries on Vulkan, so `r__gpu_timeline`
   works; fixture script tools/fixtures/zz_gpu_log.script). GAMMA Bar, 1600x900, GTX 1650 Ti: GPU frame
   17.8 ms = SSS combine/post 6.9 (SSR 1.1, TAA 1.0, SSS 1.3, AO 0.8, IL 0.8), sun shadows 3.2 (3849 draws,
