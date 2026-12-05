@@ -171,6 +171,53 @@ int main(int argc, char **argv)
           "removed into the trash, another profile selected");
     check(in.profiles() == std::vector<std::string>{"Fresh", "P"}, "profiles listed");
 
+    // renaming a mod: the folder and its line in every profile, state and priority kept
+    {
+        Profile before;
+        before.load(in, "P", err);
+        const long at = before.find("A");
+        const bool was_on = at >= 0 && before.list.entries[size_t(at)].enabled();
+        put(inst / "mods" / "A" / "f.txt", "x");
+        check(in.rename_mod("A", "A2", err), "rename a mod: " + err);
+        check(fs::exists(inst / "mods" / "A2" / "f.txt") && !fs::exists(inst / "mods" / "A"), "the folder moved");
+        Profile pp, ff;
+        pp.load(in, "P", err);
+        ff.load(in, "Fresh", err);
+        check(pp.find("A") < 0 && pp.find("A2") == at && pp.list.entries[size_t(at)].enabled() == was_on, "renamed in place in P");
+        check(ff.find("A") < 0 && ff.find("A2") >= 0, "renamed in the other profile too");
+        size_t dated = 0;
+        for (const auto &e : fs::directory_iterator(inst / "profiles" / "Fresh"))
+            dated += e.path().filename().string().rfind("modlist.txt.", 0) == 0;
+        check(dated == 1, "the list's dated backup is kept");
+        check(!in.rename_mod("A2", "B", err), "an existing name is refused");
+        check(!in.rename_mod("A2", "X_separator", err) && !in.rename_mod("Sep_separator", "Sep", err), "a mod and a separator stay what they are");
+        check(!in.rename_mod("A2", "a/b", err), "an invalid name is refused");
+        check(!in.rename_mod("Nothing", "N2", err), "a missing folder is refused");
+        // a list that cannot be read stops it before anything changes
+        put(inst / "profiles" / "Broken" / "modlist.txt", "+A2\r\ngarbage\r\n");
+        check(!in.rename_mod("A2", "A3", err) && fs::exists(inst / "mods" / "A2"), "an unreadable list changes nothing: " + err);
+        fs::remove_all(inst / "profiles" / "Broken");
+    }
+
+    // hidden files (MO2's .mohidden)
+    {
+        const fs::path m = inst / "mods" / "H";
+        put(m / "GameData" / "Configs" / "A.ltx", "a");
+        put(m / "gamedata" / "configs" / "b.ltx", "b"); // another spelling of the folder on a case-sensitive disk
+        put(m / "readme.txt", "r");
+        check(hide_file(m, "gamedata/configs/a.ltx", err) && fs::exists(m / "GameData" / "Configs" / "A.ltx.mohidden"),
+              "hidden in its real spelling: " + err);
+        check(!hide_file(m, "gamedata/configs/a.ltx", err), "a hidden file is not found again");
+        check(!hide_file(m, "../x", err) && !hide_file(m, "gamedata", err), "outside paths and folders refused");
+        check(hide_file(m, "readme.txt", err), "hide a second file");
+        put(m / "readme.txt", "new"); // the plain name taken again
+        auto h = hidden_files(m);
+        check(h.size() == 2 && h[0] == "GameData/Configs/A.ltx.mohidden" && h[1] == "readme.txt.mohidden", "hidden files listed");
+        size_t restored = 0, kept = 0;
+        check(unhide_all(m, restored, kept, err) && restored == 1 && kept == 1 && fs::exists(m / "GameData" / "Configs" / "A.ltx"),
+              "unhide gives names back, a taken one stays hidden");
+    }
+
     std::printf(fails == 0 ? "all checks passed\n" : "FAILED %d\n", fails);
     return fails ? 1 : 0;
 }

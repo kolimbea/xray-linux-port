@@ -57,11 +57,13 @@ Steam Runtime build.
 Works on the MO2 instance in MO2's formats (mo2.cpp); writes only on the player's actions.
 - List: separators (fold), tick, drag (several rows with Ctrl/Shift), search, filters, colours,
   comments, the overwrite row; row menu: enable/disable selection or group, move to top/bottom,
-  information, colour, new empty mod, reinstall, remove, open folder.
+  information, colour, new empty mod, reinstall, rename (the folder and its line in every profile,
+  after MO2's dated backup of each list), unhide files, remove, open folder.
 - Profiles: switch (the launcher's own choice, not `selected_profile`), new, copy, rename, remove (to the
   launcher's trash), restore a dated backup of the list.
 - Right pane: Conflicts of the selected mod (files it wins and loses, rows of the other mods tinted),
-  Data (every file the game gets and its layer, as the overlay is built), Saves (the native game's,
+  Data (every file the game gets and its layer, as the overlay is built; in both, a file's menu hides
+  it in its mod as MO2 does, renamed to `.mohidden`), Saves (the native game's,
   with their thumbnails; delete to the launcher's trash; import the Windows game's saves, from the
   profile when MO2's LocalSaves is on), Downloads (archives in the MO2 downloads folder, installed ones
   marked).
@@ -71,3 +73,5 @@ Works on the MO2 instance in MO2's formats (mo2.cpp); writes only on the player'
 - The index of files (mods_index.cpp, plan_overlay in core.cpp) is made on a background thread and keeps
   each folder's scan until it changes; Refresh reads everything again.
 - `mods.txt` (native-only changes) is shown folded at the bottom.
+- The overlay's stamp follows modlist.txt only, so changes to a mod's files that leave the list as it
+  was (an install over a mod, hidden or unhidden files) clear it: Play links the game again first.

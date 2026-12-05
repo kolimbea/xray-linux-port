@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <ctime>
 #include <fstream>
+#include <functional>
 #include <set>
 #include <sstream>
 
@@ -587,6 +588,169 @@ namespace launcher::mo2
         }
         if (selected_profile() == name)
             return select_profile(profiles().front(), error);
+        return true;
+    }
+
+    bool Instance::rename_mod(const std::string &from, const std::string &to, std::string &error)
+    {
+        if (from == to)
+            return true;
+        if (!valid_name(to))
+            return error = "not a valid mod name: \"" + to + "\"", false;
+        Entry old_entry{from, '+'}, new_entry{to, '+'};
+        if (old_entry.separator() != new_entry.separator())
+            return error = "a separator's name must end in _separator, a mod's must not", false;
+        std::error_code ec;
+        const fs::path src = mods_dir() / from, dst = mods_dir() / to;
+        if (!fs::is_directory(src, ec))
+            return error = "no mod folder " + src.string(), false;
+        // a name that differs only in case is the same folder on a case-insensitive file system
+        if (fs::exists(dst, ec) && !fs::equivalent(src, dst, ec))
+            return error = "a mod \"" + to + "\" exists already", false;
+
+        // read every list first: a list that cannot be read stops the rename before anything changes
+        struct List
+        {
+            fs::path file;
+            std::string before, after;
+        };
+        std::vector<List> lists;
+        for (const std::string &prof : profiles())
+        {
+            const fs::path file = profiles_dir() / prof / "modlist.txt";
+            ModList l;
+            if (!read_modlist(file, l, error))
+                return false;
+            bool changed = false;
+            for (Entry &e : l.entries)
+                if (e.name == from)
+                    e.name = to, changed = true;
+            if (!changed)
+                continue;
+            std::ifstream f(file, std::ios::binary);
+            std::ostringstream ss;
+            ss << f.rdbuf();
+            lists.push_back({file, ss.str(), format_modlist(l)});
+        }
+
+        fs::rename(src, dst, ec);
+        if (ec)
+            return error = "cannot rename " + src.string() + ": " + ec.message(), false;
+        // puts back the folder and the lists written before list `i`
+        auto undo = [&](size_t i) {
+            std::string undo_error;
+            for (size_t k = 0; k < i; ++k)
+                write_file_atomic(lists[k].file, lists[k].before, undo_error);
+            std::error_code undo_ec;
+            fs::rename(dst, src, undo_ec);
+            return false;
+        };
+        for (size_t i = 0; i < lists.size(); ++i)
+        {
+            // MO2's dated backup of the list (its Restore Backup menu lists it), then the new list
+            const fs::path backup = lists[i].file.string() + "." + timestamp();
+            if (!fs::exists(backup, ec) && !write_file_atomic(backup, lists[i].before, error))
+                return undo(i);
+            if (!write_file_atomic(lists[i].file, lists[i].after, error))
+                return undo(i);
+        }
+        return true;
+    }
+
+    namespace
+    {
+        const std::string kHidden = ".mohidden";
+        bool ends_hidden(const std::string &name)
+        {
+            return name.size() > kHidden.size() && name.compare(name.size() - kHidden.size(), kHidden.size(), kHidden) == 0;
+        }
+        std::string lower_ascii(std::string s)
+        {
+            for (char &c : s)
+                if (c >= 'A' && c <= 'Z')
+                    c = char(c - 'A' + 'a');
+            return s;
+        }
+    } // namespace
+
+    bool hide_file(const fs::path &mod_dir, const std::string &rel, std::string &error)
+    {
+        // the real spelling: a mod can hold one folder in several spellings (Windows saw them as one), so
+        // every component equal ignoring case is tried, the exact one first
+        std::vector<std::string> parts;
+        for (const fs::path &part : fs::path(rel).relative_path())
+        {
+            const std::string p = part.string();
+            if (p.empty() || p == "." || p == "..")
+                return error = "not a path inside the mod: " + rel, false;
+            parts.push_back(p);
+        }
+        std::error_code ec;
+        std::function<fs::path(const fs::path &, size_t)> find = [&](const fs::path &dir, size_t i) -> fs::path {
+            if (i == parts.size())
+                return fs::is_regular_file(dir, ec) ? dir : fs::path();
+            std::vector<fs::path> cands;
+            if (fs::exists(dir / parts[i], ec))
+                cands.push_back(dir / parts[i]);
+            for (const auto &e : fs::directory_iterator(dir, ec))
+                if (e.path().filename() != parts[i] && lower_ascii(e.path().filename().string()) == lower_ascii(parts[i]))
+                    cands.push_back(e.path());
+            for (const fs::path &c : cands)
+                if (fs::path r = find(c, i + 1); !r.empty())
+                    return r;
+            return {};
+        };
+        const fs::path at = parts.empty() ? fs::path() : find(mod_dir, 0);
+        if (at.empty())
+            return error = "no file " + rel + " in " + mod_dir.string(), false;
+        if (!fs::is_regular_file(at, ec))
+            return error = "not a file: " + at.string(), false;
+        const fs::path to = at.string() + kHidden;
+        if (fs::exists(to, ec))
+            return error = "already hidden once: " + to.string(), false;
+        fs::rename(at, to, ec);
+        if (ec)
+            return error = "cannot hide " + at.string() + ": " + ec.message(), false;
+        return true;
+    }
+
+    std::vector<std::string> hidden_files(const fs::path &mod_dir)
+    {
+        std::vector<std::string> out;
+        std::error_code ec;
+        for (auto it = fs::recursive_directory_iterator(mod_dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+            if (ends_hidden(it->path().filename().string()))
+            {
+                out.push_back(fs::relative(it->path(), mod_dir, ec).generic_string());
+                if (it->is_directory(ec))
+                    it.disable_recursion_pending(); // a hidden folder counts once
+            }
+        std::sort(out.begin(), out.end());
+        return out;
+    }
+
+    bool unhide_all(const fs::path &mod_dir, size_t &restored, size_t &kept, std::string &error)
+    {
+        restored = kept = 0;
+        // deepest first: a hidden file inside a hidden folder is renamed before its folder
+        auto list = hidden_files(mod_dir);
+        std::sort(list.begin(), list.end(), [](const std::string &a, const std::string &b) { return a.size() > b.size(); });
+        std::error_code ec;
+        for (const std::string &rel : list)
+        {
+            const fs::path from = mod_dir / rel;
+            const std::string name = from.filename().string();
+            const fs::path to = from.parent_path() / name.substr(0, name.size() - kHidden.size());
+            if (fs::exists(to, ec))
+            {
+                ++kept;
+                continue;
+            }
+            fs::rename(from, to, ec);
+            if (ec)
+                return error = "cannot unhide " + from.string() + ": " + ec.message(), false;
+            ++restored;
+        }
         return true;
     }
 

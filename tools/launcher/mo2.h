@@ -81,7 +81,21 @@ namespace launcher::mo2
         // moved into `trash` (a folder of the launcher), not deleted
         bool remove_profile(const std::string &name, const fs::path &trash, std::string &error);
         std::vector<std::string> mod_folders() const; // folders in mods/, sorted
+        // Renames mods/<from> and its line in the modlist.txt of every profile (enabled state and priority
+        // kept), as MO2's Rename Mod does. A separator's new name keeps the "_separator" suffix. All or
+        // nothing: when a list cannot be written, the folder and the lists written so far are put back.
+        bool rename_mod(const std::string &from, const std::string &to, std::string &error);
     };
+    // MO2's hidden files: a file of a mod renamed to <name>.mohidden is left out of the game.
+    // `rel` is a path inside the mod in any case (the index keeps them lower-case); its real spelling is
+    // looked up on disk.
+    bool hide_file(const fs::path &mod_dir, const std::string &rel, std::string &error);
+    // the mod's hidden files and folders (paths inside it, as on disk)
+    std::vector<std::string> hidden_files(const fs::path &mod_dir);
+    // gives every hidden file and folder of the mod its name back; one whose plain name is taken is left
+    // hidden and counted in `kept`
+    bool unhide_all(const fs::path &mod_dir, size_t &restored, size_t &kept, std::string &error);
+
     // A name MO2 accepts for a profile or a mod folder (no path separators or reserved characters).
     bool valid_name(const std::string &name);
 

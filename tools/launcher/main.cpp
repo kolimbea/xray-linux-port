@@ -1794,6 +1794,13 @@ int main(int argc, char **argv)
                     SDL_PushEvent(&k);
                 }
             }
+            else if (si.what == "text") // typed text (one word: the script's fields split on spaces)
+            {
+                ev.type = SDL_EVENT_TEXT_INPUT;
+                ev.text.windowID = SDL_GetWindowID(window);
+                ev.text.text = si.a.c_str(); // the script outlives the event
+                SDL_PushEvent(&ev);
+            }
             else if (si.what == "drop")
             {
                 app.page = App::Mods;

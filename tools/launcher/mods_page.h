@@ -92,6 +92,8 @@ namespace launcher
         std::vector<Download> downloads; // newest first
         char downloads_search[160] = {};
         std::string remove_mod; // the mod the remove confirmation is for
+        std::string rename_from; // the mod or separator the rename popup is for
+        char rename_buf[256] = {};
         // a new mod's name popup: 1 empty mod (placed after row new_mod_at), 2 from overwrite/
         int new_mod_action = 0;
         long new_mod_at = -1;
@@ -155,8 +157,12 @@ namespace launcher
     private:
         void request_index(const Config &cfg); // a new index of the list on disk
         void poll_index(const Config &cfg);    // takes a finished one
-        void draw_conflicts(float scale);
-        void draw_data(float scale);
+        // MO2's "Hide": the file of `layer` (an MO2 mod's folder only) renamed to .mohidden; the index is made again
+        void hide(uint32_t layer, const std::string &rel);
+        std::string hidden_in; // the mod a file was hidden in this frame
+        size_t hidden_count = 0; // hidden files of the mod whose row menu is open (counted when it opens)
+        void draw_conflicts(bool busy, float scale);
+        void draw_data(bool busy, float scale);
         void draw_downloads(float scale);
         void draw_install_dialog(const Config &cfg, float scale);
         bool draw_fomod(float scale); // the installer's current step; true on its last one
@@ -167,7 +173,10 @@ namespace launcher
         void set_color(size_t entry, const uint8_t *rgb); // nullptr: none
         void open_install(const fs::path &archive, const std::string &mod_name, bool reinstall);
         void start_install(const Config &cfg);
-        void poll_job(const Config &cfg);
+        void poll_job(Config &cfg);
+        // a mod's files changed without its list changing (an install over a mod, hidden files): the
+        // overlay's stamp only follows modlist.txt, so it is cleared and Play builds the overlay again
+        void files_changed(Config &cfg);
         void list_downloads();
     };
 } // namespace launcher

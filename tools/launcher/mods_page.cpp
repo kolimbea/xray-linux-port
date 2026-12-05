@@ -145,6 +145,13 @@ namespace launcher
                 {"reinstall_tip", {"The archive in meta.ini (installationFile) is not in the downloads folder.",
                                    "Архива из meta.ini (installationFile) нет в папке загрузок."}},
                 {"remove_mod", {"Remove mod...", "Удалить мод..."}},
+                {"rename_mod", {"Rename...", "Переименовать..."}},
+                {"hide_file", {"Hide the file in %s", "Скрыть файл в %s"}},
+                {"hide_tip", {"MO2's hiding: renamed to .mohidden, the game no longer gets it; \"Unhide files\" in the mod's menu gives it back.",
+                              "Скрытие как в MO2: файл переименовывается в .mohidden и больше не попадает в игру; «Вернуть скрытые файлы» в меню мода возвращает его."}},
+                {"unhide", {"Unhide files (%zu)", "Вернуть скрытые файлы (%zu)"}},
+                {"unhide_kept", {"%zu files stay hidden: a file with the plain name exists", "%zu файлов остались скрытыми: файл с обычным именем уже есть"}},
+                {"rename_in_local", {"mods.txt names this mod: change it there first", "mods.txt ссылается на этот мод: сначала измените его там"}},
                 {"confirm_remove_mod", {"Remove this mod? Its folder is moved to .launcher-trash in the MO2 folder.",
                                         "Удалить мод? Его папка будет перенесена в .launcher-trash в папке MO2."}},
                 {"downloads", {"Downloads", "Загрузки"}},
@@ -341,7 +348,15 @@ namespace launcher
         });
     }
 
-    void ModsPage::poll_job(const Config &cfg)
+    void ModsPage::files_changed(Config &cfg)
+    {
+        if (cfg.overlay_stamp.empty())
+            return;
+        cfg.overlay_stamp.clear();
+        save_config(cfg);
+    }
+
+    void ModsPage::poll_job(Config &cfg)
     {
         if (job_busy || !job.joinable())
             return;
@@ -352,6 +367,8 @@ namespace launcher
             error = job_error;
             return;
         }
+        if (!job_new) // replaced or merged: the game's links may point at files that are gone
+            files_changed(cfg);
         // a new mod: listed (disabled, highest priority, by load) and enabled, the player installed it to use it
         load(cfg, true);
         if (job_new)
@@ -939,6 +956,33 @@ namespace launcher
                             if (from.empty())
                                 ImGui::SetItemTooltip("%s", t("reinstall_tip"));
                         }
+                        if (!e.separator())
+                        {
+                            if (ImGui::IsWindowAppearing())
+                                hidden_count = mo2::hidden_files(instance.mods_dir() / e.name).size();
+                            char unhide_label[96];
+                            snprintf(unhide_label, sizeof unhide_label, t("unhide"), hidden_count);
+                            if (hidden_count && ImGui::MenuItem(unhide_label))
+                            {
+                                size_t restored = 0, kept = 0;
+                                std::string err;
+                                if (!mo2::unhide_all(instance.mods_dir() / e.name, restored, kept, err))
+                                    error = err;
+                                else if (kept)
+                                {
+                                    snprintf(unhide_label, sizeof unhide_label, t("unhide_kept"), kept);
+                                    notice = unhide_label;
+                                }
+                                stale_scans.push_back(e.name);
+                                files_changed(cfg);
+                                request_index(cfg);
+                            }
+                        }
+                        if (ImGui::MenuItem(t("rename_mod")))
+                        {
+                            rename_from = e.name;
+                            snprintf(rename_buf, sizeof rename_buf, "%s", e.display().c_str());
+                        }
                         if (ImGui::MenuItem(t("remove_mod")))
                             remove_mod = e.name;
                         ImGui::EndDisabled();
@@ -985,13 +1029,20 @@ namespace launcher
         {
             if (ImGui::BeginTabItem(t("conflicts")))
             {
-                draw_conflicts(scale);
+                draw_conflicts(busy, scale);
                 ImGui::EndTabItem();
             }
             if (ImGui::BeginTabItem(t("data")))
             {
-                draw_data(scale);
+                draw_data(busy, scale);
                 ImGui::EndTabItem();
+            }
+            if (!hidden_in.empty())
+            {
+                files_changed(cfg);
+                stale_scans.push_back(hidden_in);
+                hidden_in.clear();
+                request_index(cfg);
             }
             if (ImGui::BeginTabItem(t("saves")))
             {
@@ -1047,6 +1098,42 @@ namespace launcher
             ImGui::SameLine();
             if (ImGui::Button(t("cancel")))
                 new_mod_action = 0, ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
+        if (!rename_from.empty() && !ImGui::IsPopupOpen("###rename_mod"))
+            ImGui::OpenPopup("###rename_mod");
+        const std::string rename_title = std::string(t("rename_mod")) + "###rename_mod";
+        if (ImGui::BeginPopupModal(rename_title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            ImGui::SetNextItemWidth(400 * scale);
+            if (ImGui::IsWindowAppearing())
+                ImGui::SetKeyboardFocusHere();
+            const bool enter = ImGui::InputText(t("mod_name"), rename_buf, sizeof rename_buf, ImGuiInputTextFlags_EnterReturnsTrue);
+            if (ImGui::Button(t("ok")) || enter)
+            {
+                const bool sep = mo2::Entry{rename_from, '+'}.separator();
+                const std::string to = std::string(rename_buf) + (sep ? "_separator" : "");
+                std::string err;
+                // the native game's changes name MO2 mods: a rename would silently drop them
+                if (have_local && (local.replace.count(rename_from) || local.disable.count(rename_from)))
+                    error = std::string(t("rename_in_local")) + ": " + rename_from;
+                else if (commit(cfg); profile.dirty) // the list's pending change could not be written
+                    ;
+                else if (instance.rename_mod(rename_from, to, err))
+                {
+                    stale_scans.push_back(rename_from);
+                    if (collapsed.erase(rename_from))
+                        collapsed.insert(to);
+                    load(cfg, true);
+                }
+                else
+                    error = err;
+                rename_from.clear();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(t("cancel")))
+                rename_from.clear(), ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
         }
         if (!remove_mod.empty() && !ImGui::IsPopupOpen("###remove_mod"))
@@ -1158,7 +1245,34 @@ namespace launcher
         }
     } // namespace
 
-    void ModsPage::draw_conflicts(float scale)
+    void ModsPage::hide(uint32_t layer, const std::string &rel)
+    {
+        const auto &l = index->plan.layers[layer];
+        std::string err;
+        if (l.dir != instance.mods_dir() / l.name) // Anomaly, overwrite/, a mods.txt folder: not MO2's to hide
+            return;
+        if (mo2::hide_file(l.dir, rel, err))
+            hidden_in = l.name;
+        else
+            error = err;
+    }
+
+    // a row's menu in the Conflicts and Data tabs: hide the file in a layer that is an MO2 mod
+    static bool hide_menu_item(const ModsIndex &index, const mo2::Instance &instance, uint32_t layer, bool busy)
+    {
+        const auto &l = index.plan.layers[layer];
+        if (l.dir != instance.mods_dir() / l.name)
+            return false;
+        char label[512];
+        snprintf(label, sizeof label, t("hide_file"), l.name.c_str());
+        ImGui::BeginDisabled(busy);
+        const bool clicked = ImGui::MenuItem(label);
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("%s", t("hide_tip"));
+        return clicked;
+    }
+
+    void ModsPage::draw_conflicts(bool busy, float scale)
     {
         if (!index_ready(*this))
             return;
@@ -1188,8 +1302,16 @@ namespace launcher
                 const auto &row = win ? v.wins[size_t(r)] : v.loses[size_t(r) - v.wins.size()];
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(0);
-                ImGui::TextUnformatted(row.first.c_str());
+                ImGui::PushID(r);
+                ImGui::Selectable(row.first.c_str(), false, ImGuiSelectableFlags_SpanAllColumns);
                 ImGui::SetItemTooltip("%s", row.first.c_str());
+                if (ImGui::BeginPopupContextItem("##file"))
+                {
+                    if (hide_menu_item(*index, instance, li->second, busy))
+                        hide(li->second, row.first);
+                    ImGui::EndPopup();
+                }
+                ImGui::PopID();
                 ImGui::TableSetColumnIndex(1);
                 ImGui::TextColored(win ? kWins : kLoses, "%s", t(win ? "wins_over" : "loses_to"));
                 ImGui::TableSetColumnIndex(2);
@@ -1198,7 +1320,7 @@ namespace launcher
         ImGui::EndTable();
     }
 
-    void ModsPage::draw_data(float scale)
+    void ModsPage::draw_data(bool busy, float scale)
     {
         if (!index_ready(*this))
             return;
@@ -1238,8 +1360,16 @@ namespace launcher
                 const auto &[rel, from] = *data_view.rows[size_t(r)];
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(0);
-                ImGui::TextUnformatted(rel.c_str());
+                ImGui::PushID(r);
+                ImGui::Selectable(rel.c_str(), false, ImGuiSelectableFlags_SpanAllColumns);
                 ImGui::SetItemTooltip("%s", from.file.c_str());
+                if (ImGui::BeginPopupContextItem("##file"))
+                {
+                    if (hide_menu_item(*index, instance, from.layer, busy))
+                        hide(from.layer, rel);
+                    ImGui::EndPopup();
+                }
+                ImGui::PopID();
                 ImGui::TableSetColumnIndex(1);
                 const std::string &layer = plan.layers[from.layer].name;
                 const ImVec4 c = from.layer == 0                      ? ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)
