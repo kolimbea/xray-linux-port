@@ -19,6 +19,8 @@ Usage: make_fixture_gamma.py [--replace "MOD=DIR" ...] [--top DIR ...] [--disabl
   --top adds DIR above every mod and overwrite/ (a mod installed last). --drop-anomaly-gamedata leaves out
   Anomaly's loose gamedata except configs/, as SSS 24's GAMMA instructions have players delete it.
   --disable leaves out the enabled modlist entry MOD (a mod unticked in MO2).
+  --base DIR adds DIR (holding gamedata/) right above Anomaly, below every mod: the engine's own gamedata,
+  as the launcher's share/xray-native/base layer.
 """
 import os
 import shutil
@@ -28,6 +30,7 @@ REPLACE = {}
 TOP = []
 DISABLE = set()
 DROP_ANOMALY_GAMEDATA = False
+BASE = []
 _args = []
 _it = iter(sys.argv[1:])
 for _a in _it:
@@ -38,6 +41,8 @@ for _a in _it:
         DISABLE.add(next(_it))
     elif _a == '--top':
         TOP.append(os.path.abspath(next(_it)))
+    elif _a == '--base':
+        BASE.append(os.path.abspath(next(_it)))
     elif _a == '--drop-anomaly-gamedata':
         DROP_ANOMALY_GAMEDATA = True
     else:
@@ -85,6 +90,8 @@ def enabled_mods():
 
 def layers():
     yield 'anomaly', ANOMALY
+    for b in BASE:
+        yield 'base:' + os.path.basename(b), b
     for m in enabled_mods():
         path = REPLACE.get(m) or os.path.join(MO2, 'mods', m)
         if os.path.isdir(path):

@@ -451,6 +451,13 @@ namespace launcher
     {
         const fs::path mo2 = config.mo2_dir, profile = mo2 / "profiles" / config.profile;
         layers = {{"anomaly", config.anomaly_dir}};
+        // the gamedata of the engine's own repository (its scripts, option menus, configs and shaders) right
+        // above Anomaly and below every mod: on Windows an engine update unpacks it into Anomaly's folder, and
+        // mods written for the engine's newer callbacks and exports need it
+        std::error_code bec;
+        const fs::path base = versions_dir() / config.version / "share" / "xray-native" / "base";
+        if (fs::is_directory(base / "gamedata", bec))
+            layers.push_back({"engine:base", base});
         std::ifstream f(profile / "modlist.txt");
         if (!f)
             return error = "cannot read " + (profile / "modlist.txt").string(), false;

@@ -35,7 +35,11 @@ Steam Runtime build.
 - First run: pick the GAMMA folder (contains `anomaly/` and `gamma/profiles/G.A.M.M.A/modlist.txt`);
   the overlay is built as in tools/make_fixture_gamma.py (symlinks to the winning file of each path,
   lower-case, copies of writable files, appdata copied once and never overwritten afterwards).
-  Rebuild the overlay when modlist.txt changed.
+  Rebuild the overlay when modlist.txt changed. Layers, lowest first: Anomaly; the engine version's
+  own gamedata (`share/xray-native/base`, the engine repository's gamedata/: scripts such as axr_main
+  and pda_dynamic_tabs, option menus, configs, shaders; where an engine update puts it on Windows, so
+  mods override it and its files are no conflicts); the MO2 mods; overwrite; mods.txt's top folders;
+  the engine feature layers (`share/xray-native/gamedata/*`).
 - Play: starts `bin/xray_vk -nointro` in `game/` with LD_LIBRARY_PATH=<version>/lib; shows the last
   crash report (logs/crash_*.log) if the game ended with one.
 - Look (ui.h / ui.cpp, the design system): graphite backgrounds, one muted amber accent (#C49A62),

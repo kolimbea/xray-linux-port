@@ -1,7 +1,7 @@
 // Launcher overlay with mods.txt (tools/launcher core.cpp build_overlay): replace / disable / top /
 // drop-anomaly-gamedata over a stand-in Anomaly + MO2 instance, the rebuild stamp, and the errors; the
 // Mods page's conflicts over the same layers (mods_index.cpp).
-//   clang++ -std=c++20 -Itools/launcher tests/launcher_overlay.cpp tools/launcher/core.cpp tools/launcher/mods_index.cpp -o launcher_overlay
+//   clang++ -std=c++20 -Itools/launcher -Ibuild/launcher/gen tests/launcher_overlay.cpp tools/launcher/core.cpp tools/launcher/mods_index.cpp -o launcher_overlay
 //   ./launcher_overlay <empty scratch dir>   (exit code 0 = pass)
 #include "core.h"
 #include "mods_index.h"
@@ -54,6 +54,11 @@ int main(int argc, char **argv)
     put(mods / "B" / "gamedata" / "scripts" / "hid.script.mohidden", "B\n"); // hidden in MO2
     put(mods / "B" / "gamedata" / "sounds.mohidden" / "x.ogg", "B\n");
     fs::create_directories(mo2 / "overwrite");
+    // the engine version's own gamedata: above Anomaly, below the mods
+    const fs::path eb = dir / "data" / "xray-native" / "versions" / "vtest" / "share" / "xray-native" / "base";
+    put(eb / "gamedata" / "configs" / "system.ltx", "engine\n");
+    put(eb / "gamedata" / "scripts" / "a.script", "engine\n");
+    put(eb / "gamedata" / "scripts" / "engine.script", "engine\n");
 
     Config c;
     c.anomaly_dir = an.string();
@@ -70,6 +75,8 @@ int main(int argc, char **argv)
         check(from("gamedata/scripts/a.script", mods / "A"), "A's own file");
         check(!fs::exists(game_dir() / "gamedata/shaders/r3/old.ps"), "unticked Old left out");
         check(from("gamedata/shaders/r3/base.ps", an), "Anomaly's loose gamedata");
+        check(from("gamedata/configs/system.ltx", eb) && from("gamedata/scripts/engine.script", eb),
+              "the engine's gamedata over Anomaly's");
         check(!fs::exists(game_dir() / "gamedata/scripts/hid.script.mohidden") &&
                   !fs::exists(game_dir() / "gamedata/sounds.mohidden"),
               "files and folders MO2 hid left out");
@@ -88,6 +95,8 @@ int main(int argc, char **argv)
                   ix.providers.at("gamedata/shaders/r3/a.ps") == std::vector<uint32_t>{a, b},
               "one conflicted path, its layers lowest first");
         check(ix.files[0] == 0 && ix.won[0] == 0, "Anomaly is the base, not a conflict");
+        check(ix.plan.layers[1].name == "engine:base" && ix.won[1] == 0 && ix.lost[1] == 0,
+              "the engine's gamedata is base data too: A's a.script over it is no conflict");
         const size_t scans = cache.size();
         ModsIndex again;
         check(make_mods_index(c, again, err, &cache) && cache.size() == scans && again.plan.files[b] == ix.plan.files[b],
@@ -112,7 +121,8 @@ int main(int argc, char **argv)
         check(from("gamedata/shaders/r3/old.ps", local / "new"), "replacement used although unticked");
         check(from("gamedata/scripts/a.script", local / "topdir"), "top above every mod");
         check(!fs::exists(game_dir() / "gamedata/shaders/r3/base.ps"), "Anomaly's loose shaders dropped");
-        check(from("gamedata/configs/system.ltx", an), "Anomaly's configs kept");
+        check(from("gamedata/configs/system.ltx", eb), "the engine's configs over Anomaly's kept ones");
+        check(from("gamedata/scripts/engine.script", eb), "the engine's gamedata is not Anomaly's loose gamedata");
         check(!overlay_needed(c), "no rebuild after building with mods.txt");
 
         ModsIndex ix;

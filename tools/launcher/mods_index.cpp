@@ -19,10 +19,13 @@ namespace launcher
         out.won.assign(n, 0);
         out.lost.assign(n, 0);
         std::map<std::string, std::vector<uint32_t>> all;
-        // layer 0 is Anomaly: the base the mods change, like the game's own files in MO2
+        // layer 0 is Anomaly (and engine:base after it): the base the mods change, like the game's own files in MO2
         for (uint32_t li = 1; li < n; ++li)
         {
             out.files[li] = uint32_t(out.plan.files[li]->size());
+            // the engine's own gamedata is base data too: a mod changing it is not a conflict, like in Anomaly's files
+            if (layers[li].name == "engine:base")
+                continue;
             for (const auto &f : *out.plan.files[li])
                 all[f.first].push_back(li);
             const std::string &name = layers[li].name;
