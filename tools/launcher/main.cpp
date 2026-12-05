@@ -12,7 +12,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cmath>
+#include <fstream>
 #include <functional>
+#include <sstream>
 #include <mutex>
 #include <cstring>
 #include <ctime>
@@ -51,8 +54,12 @@ namespace
             {"play", {"PLAY", "ИГРАТЬ"}},
             {"last_save", {"Last save", "Последнее сохранение"}},
             {"no_save", {"No saves of the native game yet.", "У нативной игры пока нет сохранений."}},
-            {"mods_summary", {"Profile %s: %zu of %zu mods enabled", "Профиль %s: включено %zu из %zu модов"}},
-            {"to_mods", {"Mods...", "Моды..."}},
+            {"mods_on", {"%zu of %zu mods enabled", "включено %zu из %zu модов"}},
+            {"launcher", {"Launcher", "Лаунчер"}},
+            {"data_dir", {"Data folder", "Папка данных"}},
+            {"to_mods", {"Open the mod list", "Открыть список модов"}},
+            {"no_gamma_short", {"GAMMA folder not chosen (Settings).", "Папка GAMMA не выбрана (Настройки)."}},
+            {"overlay_need_short", {"Mods are rebuilt before the start.", "Перед запуском моды пересоберутся."}},
             {"playing", {"The game is running", "Игра запущена"}},
             {"updates", {"Updates", "Обновления"}},
             {"settings", {"Settings", "Настройки"}},
@@ -132,26 +139,68 @@ namespace
         ImGui::StyleColorsDark();
         s.WindowRounding = 0.f;
         s.FrameRounding = 6.f;
-        s.ChildRounding = 8.f;
+        s.ChildRounding = 10.f;
+        s.PopupRounding = 8.f;
         s.GrabRounding = 6.f;
+        s.TabRounding = 6.f;
+        s.ScrollbarRounding = 8.f;
+        s.ScrollbarSize = 12.f;
         s.FramePadding = ImVec2(14, 8);
         s.ItemSpacing = ImVec2(10, 10);
         s.WindowPadding = ImVec2(0, 0);
+        s.WindowBorderSize = 0.f;
+        s.ChildBorderSize = 1.f;
+        s.PopupBorderSize = 1.f;
+        s.FrameBorderSize = 0.f;
         ImVec4 *c = s.Colors;
-        const ImVec4 bg(0.075f, 0.078f, 0.07f, 1.f), panel(0.11f, 0.115f, 0.10f, 1.f), amber(0.82f, 0.55f, 0.16f, 1.f);
+        auto amber = [](float alpha) { return ImVec4(0.86f, 0.58f, 0.18f, alpha); };
+        const ImVec4 bg(0.067f, 0.071f, 0.063f, 1.f), panel(0.098f, 0.102f, 0.092f, 1.f), raised(0.145f, 0.145f, 0.130f, 1.f),
+            line(0.20f, 0.195f, 0.175f, 1.f);
         c[ImGuiCol_WindowBg] = bg;
         c[ImGuiCol_ChildBg] = panel;
-        c[ImGuiCol_PopupBg] = panel;
-        c[ImGuiCol_Text] = ImVec4(0.90f, 0.88f, 0.82f, 1.f);
-        c[ImGuiCol_TextDisabled] = ImVec4(0.55f, 0.53f, 0.48f, 1.f);
-        c[ImGuiCol_Button] = ImVec4(0.20f, 0.20f, 0.18f, 1.f);
-        c[ImGuiCol_ButtonHovered] = ImVec4(0.30f, 0.29f, 0.25f, 1.f);
-        c[ImGuiCol_ButtonActive] = amber;
-        c[ImGuiCol_FrameBg] = ImVec4(0.16f, 0.16f, 0.14f, 1.f);
-        c[ImGuiCol_PlotHistogram] = amber;
-        c[ImGuiCol_Header] = ImVec4(0.25f, 0.21f, 0.13f, 1.f);
-        c[ImGuiCol_HeaderHovered] = ImVec4(0.35f, 0.28f, 0.15f, 1.f);
-        c[ImGuiCol_Separator] = ImVec4(0.25f, 0.24f, 0.21f, 1.f);
+        c[ImGuiCol_PopupBg] = ImVec4(0.105f, 0.108f, 0.098f, 0.98f);
+        c[ImGuiCol_Border] = line;
+        c[ImGuiCol_Text] = ImVec4(0.91f, 0.89f, 0.83f, 1.f);
+        c[ImGuiCol_TextDisabled] = ImVec4(0.56f, 0.54f, 0.49f, 1.f);
+        c[ImGuiCol_Button] = raised;
+        c[ImGuiCol_ButtonHovered] = ImVec4(0.22f, 0.21f, 0.18f, 1.f);
+        c[ImGuiCol_ButtonActive] = amber(0.75f);
+        c[ImGuiCol_FrameBg] = raised;
+        c[ImGuiCol_FrameBgHovered] = ImVec4(0.19f, 0.19f, 0.17f, 1.f);
+        c[ImGuiCol_FrameBgActive] = ImVec4(0.22f, 0.21f, 0.18f, 1.f);
+        c[ImGuiCol_CheckMark] = amber(1.f);
+        c[ImGuiCol_SliderGrab] = amber(0.8f);
+        c[ImGuiCol_SliderGrabActive] = amber(1.f);
+        c[ImGuiCol_Header] = amber(0.20f);
+        c[ImGuiCol_HeaderHovered] = amber(0.30f);
+        c[ImGuiCol_HeaderActive] = amber(0.42f);
+        c[ImGuiCol_Separator] = line;
+        c[ImGuiCol_SeparatorHovered] = amber(0.6f);
+        c[ImGuiCol_SeparatorActive] = amber(1.f);
+        c[ImGuiCol_ResizeGrip] = amber(0.15f);
+        c[ImGuiCol_ResizeGripHovered] = amber(0.5f);
+        c[ImGuiCol_ResizeGripActive] = amber(0.8f);
+        c[ImGuiCol_Tab] = raised;
+        c[ImGuiCol_TabHovered] = amber(0.35f);
+        c[ImGuiCol_TabSelected] = ImVec4(0.27f, 0.20f, 0.10f, 1.f);
+        c[ImGuiCol_TabSelectedOverline] = amber(1.f);
+        c[ImGuiCol_TabDimmed] = raised;
+        c[ImGuiCol_TabDimmedSelected] = ImVec4(0.21f, 0.17f, 0.11f, 1.f);
+        c[ImGuiCol_TabDimmedSelectedOverline] = amber(0.5f);
+        c[ImGuiCol_TableHeaderBg] = ImVec4(0.125f, 0.125f, 0.113f, 1.f);
+        c[ImGuiCol_TableBorderStrong] = line;
+        c[ImGuiCol_TableBorderLight] = ImVec4(0.16f, 0.16f, 0.145f, 1.f);
+        c[ImGuiCol_TableRowBgAlt] = ImVec4(1.f, 1.f, 1.f, 0.025f);
+        c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
+        c[ImGuiCol_ScrollbarGrab] = ImVec4(0.22f, 0.215f, 0.19f, 1.f);
+        c[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.30f, 0.29f, 0.25f, 1.f);
+        c[ImGuiCol_ScrollbarGrabActive] = amber(0.7f);
+        c[ImGuiCol_PlotHistogram] = amber(1.f);
+        c[ImGuiCol_TextSelectedBg] = amber(0.35f);
+        c[ImGuiCol_TextLink] = amber(1.f);
+        c[ImGuiCol_DragDropTarget] = amber(1.f);
+        c[ImGuiCol_NavCursor] = amber(0.8f);
+        c[ImGuiCol_ModalWindowDimBg] = ImVec4(0.f, 0.f, 0.f, 0.55f);
     }
 
     bool big_button(const char *label, ImVec2 size, bool primary)
@@ -206,7 +255,7 @@ namespace
         saves::Save home_save;
         std::string home_profile;
         size_t home_mods = 0, home_on = 0;
-        SDL_Texture *home_thumb = nullptr;
+        SDL_Texture *home_thumb = nullptr, *home_banner = nullptr;
         std::string home_thumb_for; // name and time of the save the texture shows
 
         bool busy() const { return task.running || game_running; }
@@ -345,8 +394,74 @@ namespace
             ImGui::TextDisabled("%s", status.c_str());
     }
 
-    // the last save of the native game with its thumbnail, and the mod profile's counts
-    void home_summary(App &a, float scale)
+    // the launcher's colours (style() sets ImGui's from them)
+    const ImVec4 kAmber(0.86f, 0.58f, 0.18f, 1.f), kMute(0.56f, 0.54f, 0.49f, 1.f), kWarn(0.9f, 0.65f, 0.25f, 1.f);
+
+    // the banner's backdrop: the 128 px save thumbnail scaled up (bilinear) and blurred on the CPU, so it is
+    // soft whatever filtering the renderer does
+    SDL_Texture *banner_texture(SDL_Renderer *renderer, const fs::path &dds)
+    {
+        std::ifstream f(dds, std::ios::binary);
+        std::ostringstream ss;
+        ss << f.rdbuf();
+        int w = 0, h = 0;
+        std::vector<uint8_t> src;
+        std::string err;
+        if (!f || !saves::decode_dds(ss.str(), w, h, src, err))
+            return nullptr;
+        constexpr int N = 256;
+        std::vector<float> img(size_t(N) * N * 3), tmp(img.size());
+        for (int y = 0; y < N; ++y)
+            for (int x = 0; x < N; ++x)
+            {
+                const float fx = (float(x) + 0.5f) * float(w) / N - 0.5f, fy = (float(y) + 0.5f) * float(h) / N - 0.5f;
+                const int x0 = std::clamp(int(std::floor(fx)), 0, w - 1), y0 = std::clamp(int(std::floor(fy)), 0, h - 1);
+                const int x1 = std::min(x0 + 1, w - 1), y1 = std::min(y0 + 1, h - 1);
+                const float tx = std::clamp(fx - float(x0), 0.f, 1.f), ty = std::clamp(fy - float(y0), 0.f, 1.f);
+                for (int c = 0; c < 3; ++c)
+                {
+                    auto at = [&](int xx, int yy) { return float(src[(size_t(yy) * size_t(w) + size_t(xx)) * 4 + size_t(c)]); };
+                    img[(size_t(y) * N + size_t(x)) * 3 + size_t(c)] =
+                        (at(x0, y0) * (1 - tx) + at(x1, y0) * tx) * (1 - ty) + (at(x0, y1) * (1 - tx) + at(x1, y1) * tx) * ty;
+                }
+            }
+        // two passes of a separable box blur ~ a soft gaussian
+        constexpr int R = 3;
+        for (int pass = 0; pass < 2; ++pass)
+            for (int dir = 0; dir < 2; ++dir)
+            {
+                for (int y = 0; y < N; ++y)
+                    for (int x = 0; x < N; ++x)
+                        for (int c = 0; c < 3; ++c)
+                        {
+                            float sum = 0;
+                            for (int k = -R; k <= R; ++k)
+                            {
+                                const int xx = dir == 0 ? std::clamp(x + k, 0, N - 1) : x, yy = dir == 1 ? std::clamp(y + k, 0, N - 1) : y;
+                                sum += img[(size_t(yy) * N + size_t(xx)) * 3 + size_t(c)];
+                            }
+                            tmp[(size_t(y) * N + size_t(x)) * 3 + size_t(c)] = sum / (2 * R + 1);
+                        }
+                img.swap(tmp);
+            }
+        std::vector<uint8_t> out(size_t(N) * N * 4, 255);
+        for (size_t i = 0; i < size_t(N) * N; ++i)
+            for (size_t c = 0; c < 3; ++c)
+                out[i * 4 + c] = uint8_t(std::clamp(img[i * 3 + c], 0.f, 255.f));
+        SDL_Texture *tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, N, N);
+        if (tex && !SDL_UpdateTexture(tex, nullptr, out.data(), N * 4))
+        {
+            SDL_DestroyTexture(tex);
+            return nullptr;
+        }
+        if (tex)
+            SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
+        return tex;
+    }
+
+    // the home page's data: the native game's last save (and its thumbnail) and the profile's counts,
+    // read again every few seconds (the game writes saves while the launcher is open)
+    void read_home(App &a)
     {
         if (ImGui::GetTime() - a.home_read_at > 3.0)
         {
@@ -371,88 +486,206 @@ namespace
         const std::string key = a.home_have_save ? a.home_save.name + "@" + std::to_string(a.home_save.time) : "";
         if (a.renderer && key != a.home_thumb_for)
         {
-            if (a.home_thumb)
-                SDL_DestroyTexture(a.home_thumb);
-            a.home_thumb = nullptr;
+            for (SDL_Texture **t : {&a.home_thumb, &a.home_banner})
+                if (*t)
+                    SDL_DestroyTexture(*t), *t = nullptr;
             a.home_thumb_for = key;
             if (a.home_have_save)
             {
                 fs::path d = a.home_save.scop;
                 d.replace_extension(".dds");
                 a.home_thumb = dds_texture(a.renderer, d);
+                a.home_banner = banner_texture(a.renderer, d);
             }
         }
-        const float thumb = 128 * scale;
-        ImGui::BeginChild("##summary", ImVec2(std::min(ImGui::GetContentRegionAvail().x, 640 * scale), 0),
-                          ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-        if (a.home_thumb)
-            ImGui::Image(ImTextureID(intptr_t(a.home_thumb)), ImVec2(thumb, thumb));
-        else
-            ImGui::Dummy(ImVec2(thumb, thumb));
-        ImGui::SameLine();
-        ImGui::BeginGroup();
-        ImGui::TextDisabled("%s", tr("last_save"));
-        if (a.home_have_save)
-        {
-            const auto &s = a.home_save;
-            ImGui::TextUnformatted(s.character.empty() ? s.title.c_str() : (s.character + " - " + s.title).c_str());
-            const std::time_t tt = std::time_t(s.time);
-            std::tm tm{};
-            localtime_r(&tt, &tm);
-            char when[32];
-            std::strftime(when, sizeof when, "%Y-%m-%d %H:%M", &tm);
-            ImGui::TextDisabled("%s", when);
-        }
-        else
-            ImGui::TextDisabled("%s", tr("no_save"));
-        ImGui::Spacing();
-        if (!a.home_profile.empty())
-        {
-            char line[256];
-            snprintf(line, sizeof line, tr("mods_summary"), a.home_profile.c_str(), a.home_on, a.home_mods);
-            ImGui::TextUnformatted(line);
-            if (ImGui::SmallButton(tr("to_mods")))
-                a.page = App::Mods;
-        }
-        ImGui::EndGroup();
-        ImGui::EndChild();
+    }
+
+    bool newer_release(const App &a)
+    {
+        return a.releases_loaded && !a.releases.empty() && version_newer(a.releases.front().tag, a.cfg.version);
+    }
+
+    // a card: a bordered panel of the given width; it grows with its content unless a height is given
+    bool begin_card(const char *id, float width, float scale, float height = 0)
+    {
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18 * scale, 16 * scale));
+        const bool open = ImGui::BeginChild(id, ImVec2(width, height), ImGuiChildFlags_Borders | (height > 0 ? 0 : ImGuiChildFlags_AutoResizeY) |
+                                                                    ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::PopStyleVar();
+        return open;
+    }
+
+    void card_label(const char *text)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, kMute);
+        ImGui::TextUnformatted(text);
+        ImGui::PopStyleColor();
     }
 
     void page_home(App &a, float scale)
     {
+        read_home(a);
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        const ImVec2 p0 = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x - 24 * scale, h = 300 * scale, round = 10 * scale;
+        const ImVec2 p1(p0.x + w, p0.y + h);
+        // the banner: the last save's picture as a soft backdrop (a 128 px thumbnail stretched), darkened
+        // on the left where the text is
+        if (a.home_banner)
+        {
+            const float shown = std::min(1.f, h / w); // of the square picture's height
+            const float v0 = 0.5f - shown * 0.5f;
+            dl->AddImageRounded(ImTextureID(intptr_t(a.home_banner)), p0, p1, ImVec2(0, v0), ImVec2(1, v0 + shown), IM_COL32_WHITE, round);
+        }
+        else
+            dl->AddRectFilledMultiColor(p0, p1, IM_COL32(60, 44, 22, 255), IM_COL32(28, 27, 24, 255), IM_COL32(20, 20, 18, 255), IM_COL32(40, 32, 20, 255));
+        dl->AddRectFilledMultiColor(p0, p1, IM_COL32(17, 18, 16, 240), IM_COL32(17, 18, 16, 70), IM_COL32(17, 18, 16, 110), IM_COL32(17, 18, 16, 245));
+        dl->AddRect(p0, p1, IM_COL32(255, 255, 255, 20), round, 0, 1.f);
+
+        ImGui::SetCursorScreenPos(ImVec2(p0.x + 36 * scale, p0.y + 34 * scale));
+        ImGui::BeginGroup();
         ImGui::PushFont(ImGui::GetIO().Fonts->Fonts[1]);
         ImGui::TextUnformatted("S.T.A.L.K.E.R. GAMMA");
         ImGui::PopFont();
-        ImGui::TextDisabled("X-Ray Monolith · Linux · Vulkan 1.3");
-        ImGui::Spacing();
+        ImGui::TextColored(kMute, "X-Ray Monolith  ·  Linux  ·  Vulkan 1.3");
+        ImGui::Dummy(ImVec2(0, 26 * scale));
+        const bool can_play = !a.busy() && !a.cfg.version.empty() && !a.cfg.mo2_dir.empty() && !a.cfg.anomaly_dir.empty();
+        ImGui::BeginDisabled(!can_play);
+        ImGui::PushFont(ImGui::GetIO().Fonts->Fonts[2]);
+        if (big_button(a.game_running ? tr("playing") : tr("play"), ImVec2(260 * scale, 64 * scale), true))
+            a.play();
+        ImGui::PopFont();
+        ImGui::EndDisabled();
+        ImGui::SameLine(0, 22 * scale);
+        ImGui::BeginGroup();
+        ImGui::Dummy(ImVec2(0, 10 * scale));
         ImGui::Text("%s: %s", tr("version"), a.cfg.version.empty() ? tr("none") : a.cfg.version.c_str());
-        if (a.releases_loaded && !a.releases.empty() && version_newer(a.releases.front().tag, a.cfg.version))
+        if (newer_release(a))
         {
-            ImGui::TextColored(ImVec4(0.9f, 0.65f, 0.25f, 1.f), "%s%s", tr("newer"), a.releases.front().tag.c_str());
+            ImGui::TextColored(kAmber, "%s%s", tr("newer"), a.releases.front().tag.c_str());
             ImGui::SameLine();
             if (!a.busy() && ImGui::SmallButton(tr("install")))
                 a.install(a.releases.front());
         }
+        else if (overlay_needed(a.cfg) && !a.cfg.mo2_dir.empty())
+            ImGui::TextColored(kMute, "%s", tr("overlay_need_short"));
+        ImGui::EndGroup();
+        ImGui::EndGroup();
+
+        ImGui::SetCursorScreenPos(ImVec2(p0.x, p1.y + 18 * scale));
         if (a.cfg.mo2_dir.empty() || a.cfg.anomaly_dir.empty())
         {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.9f, 0.65f, 0.25f, 1.f));
+            ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
             ImGui::TextWrapped("%s", tr("need_gamma"));
             ImGui::PopStyleColor();
         }
-        else if (overlay_needed(a.cfg))
-            ImGui::TextDisabled("%s", tr("overlay_need"));
-        ImGui::Spacing();
-        const bool can_play = !a.busy() && !a.cfg.version.empty() && !a.cfg.mo2_dir.empty() && !a.cfg.anomaly_dir.empty();
-        ImGui::BeginDisabled(!can_play);
-        if (big_button(a.game_running ? tr("playing") : tr("play"), ImVec2(260, 64), true))
-            a.play();
-        ImGui::EndDisabled();
-        ImGui::Spacing();
         progress_line(a.task);
+
+        // the cards
+        const float gap = 16 * scale, cw = (w - gap) / 2;
+        if (begin_card("##save", cw, scale, 180 * scale))
+        {
+            card_label(tr("last_save"));
+            const float thumb = 84 * scale;
+            if (a.home_thumb)
+            {
+                ImGui::Image(ImTextureID(intptr_t(a.home_thumb)), ImVec2(thumb, thumb));
+                ImGui::SameLine(0, 14 * scale);
+            }
+            ImGui::BeginGroup();
+            if (a.home_have_save)
+            {
+                const auto &s = a.home_save;
+                ImGui::PushFont(ImGui::GetIO().Fonts->Fonts[2]);
+                ImGui::TextUnformatted(s.title.c_str());
+                ImGui::PopFont();
+                if (!s.character.empty())
+                    ImGui::TextUnformatted(s.character.c_str());
+                const std::time_t tt = std::time_t(s.time);
+                std::tm tm{};
+                localtime_r(&tt, &tm);
+                char when[32];
+                std::strftime(when, sizeof when, "%Y-%m-%d  %H:%M", &tm);
+                ImGui::TextColored(kMute, "%s", when);
+            }
+            else
+                ImGui::TextColored(kMute, "%s", tr("no_save"));
+            ImGui::EndGroup();
+        }
+        ImGui::EndChild();
+        ImGui::SameLine(0, gap);
+        if (begin_card("##modscard", cw, scale, 180 * scale))
+        {
+            card_label(tr("mods"));
+            if (!a.home_profile.empty())
+            {
+                ImGui::PushFont(ImGui::GetIO().Fonts->Fonts[2]);
+                ImGui::TextUnformatted(a.home_profile.c_str());
+                ImGui::PopFont();
+                char line[160];
+                snprintf(line, sizeof line, tr("mods_on"), a.home_on, a.home_mods);
+                ImGui::TextUnformatted(line);
+                // the share of enabled mods as a thin bar
+                const ImVec2 b0 = ImGui::GetCursorScreenPos();
+                const float bw = ImGui::GetContentRegionAvail().x, bh = 4 * scale;
+                ImDrawList *cl = ImGui::GetWindowDrawList();
+                cl->AddRectFilled(b0, ImVec2(b0.x + bw, b0.y + bh), IM_COL32(255, 255, 255, 22), bh);
+                if (a.home_mods)
+                    cl->AddRectFilled(b0, ImVec2(b0.x + bw * float(a.home_on) / float(a.home_mods), b0.y + bh), ImGui::GetColorU32(kAmber), bh);
+                ImGui::Dummy(ImVec2(bw, bh + 6 * scale));
+                if (ImGui::Button(tr("to_mods")))
+                    a.page = App::Mods;
+            }
+            else
+                ImGui::TextColored(kMute, "%s", tr("no_gamma_short"));
+        }
+        ImGui::EndChild();
         ImGui::Spacing();
-        home_summary(a, scale);
-        ImGui::Spacing();
-        ImGui::TextDisabled("%s", tr("alpha"));
+        ImGui::TextColored(kMute, "%s", tr("alpha"));
+    }
+
+    // the navigation column: the name, the pages (the active one marked), the version at the bottom
+    void draw_nav(App &a, float scale)
+    {
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.050f, 0.052f, 0.047f, 1.f));
+        ImGui::BeginChild("##nav", ImVec2(220 * scale, 0), ImGuiChildFlags_None);
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+        dl->AddLine(ImVec2(wp.x + ws.x - 1, wp.y), ImVec2(wp.x + ws.x - 1, wp.y + ws.y), IM_COL32(255, 255, 255, 14));
+        ImGui::SetCursorPos(ImVec2(26 * scale, 28 * scale));
+        ImGui::PushFont(ImGui::GetIO().Fonts->Fonts[2]);
+        ImGui::TextColored(kAmber, "GAMMA");
+        ImGui::PopFont();
+        ImGui::SetCursorPosX(26 * scale);
+        ImGui::TextColored(kMute, "native  ·  Linux");
+        ImGui::Dummy(ImVec2(0, 22 * scale));
+        for (auto [p, key] : {std::pair{App::Home, "home"}, {App::Mods, "mods"}, {App::Updates, "updates"}, {App::Settings, "settings"}})
+        {
+            const ImVec2 pos = ImGui::GetCursorScreenPos(), size(220 * scale - 1, 46 * scale);
+            ImGui::PushID(key);
+            if (ImGui::InvisibleButton("##item", size))
+                a.page = p;
+            const bool hovered = ImGui::IsItemHovered(), active = a.page == p;
+            ImGui::PopID();
+            const ImVec2 end(pos.x + size.x, pos.y + size.y);
+            if (active)
+            {
+                dl->AddRectFilledMultiColor(pos, end, IM_COL32(220, 150, 45, 40), IM_COL32(220, 150, 45, 0), IM_COL32(220, 150, 45, 0), IM_COL32(220, 150, 45, 40));
+                dl->AddRectFilled(pos, ImVec2(pos.x + 3 * scale, end.y), ImGui::GetColorU32(kAmber));
+            }
+            else if (hovered)
+                dl->AddRectFilled(pos, end, IM_COL32(255, 255, 255, 10));
+            const float fy = pos.y + (size.y - ImGui::GetFontSize()) / 2;
+            dl->AddText(ImVec2(pos.x + 26 * scale, fy), active ? ImGui::GetColorU32(ImGuiCol_Text) : ImGui::GetColorU32(ImVec4(0.72f, 0.70f, 0.64f, 1.f)), tr(key));
+            if (p == App::Updates && newer_release(a)) // an update waits
+                dl->AddCircleFilled(ImVec2(end.x - 26 * scale, pos.y + size.y / 2), 4 * scale, ImGui::GetColorU32(kAmber));
+            if (p == App::Home && a.game_running)
+                dl->AddCircleFilled(ImVec2(end.x - 26 * scale, pos.y + size.y / 2), 4 * scale, IM_COL32(110, 200, 90, 255));
+        }
+        ImGui::SetCursorPos(ImVec2(26 * scale, ws.y - 46 * scale));
+        ImGui::TextColored(kMute, "%s", a.cfg.version.empty() ? tr("none") : a.cfg.version.c_str());
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
     }
 
     // GitHub release notes: Markdown headings, bullets, **bold** and [links](url) shown as plain text
@@ -551,68 +784,105 @@ namespace
         }
     }
 
-    void page_settings(App &a, SDL_Window *window)
+    void card_heading(const char *text)
     {
-        ImGui::Text("%s", tr("gamma"));
-        ImGui::TextDisabled("Anomaly: %s", a.cfg.anomaly_dir.empty() ? "-" : a.cfg.anomaly_dir.c_str());
-        ImGui::TextDisabled("MO2: %s", a.cfg.mo2_dir.empty() ? "-" : a.cfg.mo2_dir.c_str());
-        ImGui::TextDisabled("%s: %s", tr("profile"), a.cfg.profile.c_str());
-        ImGui::BeginDisabled(a.busy());
-        if (ImGui::Button(tr("choose")))
-            SDL_ShowOpenFolderDialog(on_folder, &a, window, nullptr, false);
-        ImGui::SameLine();
-        if (ImGui::Button(tr("overlay")) && !a.cfg.mo2_dir.empty() && !a.cfg.anomaly_dir.empty())
-            a.overlay(false);
-        ImGui::EndDisabled();
-        if (!a.gamma_error.empty())
+        ImGui::PushFont(ImGui::GetIO().Fonts->Fonts[2]);
+        ImGui::TextUnformatted(text);
+        ImGui::PopFont();
+        ImGui::Spacing();
+    }
+
+    // a label and its value in two columns (inside a card)
+    void field(const char *label, const std::string &value, float label_width)
+    {
+        ImGui::TextColored(kMute, "%s", label);
+        ImGui::SameLine(label_width);
+        ImGui::TextUnformatted(value.empty() ? "-" : value.c_str());
+    }
+
+    void page_settings(App &a, SDL_Window *window, float scale)
+    {
+        const float w = ImGui::GetContentRegionAvail().x - 24 * scale, lw = 140 * scale;
+        if (begin_card("##gamma", w, scale))
         {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.45f, 0.35f, 1.f));
-            ImGui::TextWrapped("%s", a.gamma_error.c_str());
-            ImGui::PopStyleColor();
+            card_heading(tr("gamma"));
+            field("Anomaly", a.cfg.anomaly_dir, lw);
+            field("MO2", a.cfg.mo2_dir, lw);
+            field(tr("profile"), a.cfg.profile, lw);
+            ImGui::Spacing();
+            ImGui::BeginDisabled(a.busy());
+            if (ImGui::Button(tr("choose")))
+                SDL_ShowOpenFolderDialog(on_folder, &a, window, nullptr, false);
+            ImGui::SameLine();
+            if (ImGui::Button(tr("overlay")) && !a.cfg.mo2_dir.empty() && !a.cfg.anomaly_dir.empty())
+                a.overlay(false);
+            ImGui::EndDisabled();
+            if (!a.gamma_error.empty())
+            {
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.45f, 0.35f, 1.f));
+                ImGui::TextWrapped("%s", a.gamma_error.c_str());
+                ImGui::PopStyleColor();
+            }
+            progress_line(a.task);
         }
-        progress_line(a.task);
-        ImGui::Separator();
-        if (ImGui::Button(tr("saves")))
-            open_folder(game_dir() / "appdata" / "savedgames");
-        ImGui::SameLine();
-        if (ImGui::Button(tr("logs")))
-            open_folder(game_dir() / "appdata" / "logs");
-        ImGui::SameLine();
-        if (ImGui::Button(tr("desktop")))
-            install_desktop_entry();
-        ImGui::TextDisabled("%s", data_dir().c_str());
-        ImGui::Separator();
-        // the language names stay in their own language, so the switch is readable in either UI
-        static const char *const codes[] = {"auto", "en", "ru"};
-        const char *names[] = {tr("lang_auto"), "English", g_cyrillic ? "Русский" : "Russian (no Cyrillic font)"};
-        int cur = 0;
-        for (int i = 0; i < 3; ++i)
-            if (a.cfg.lang == codes[i])
-                cur = i;
-        ImGui::SetNextItemWidth(260);
-        if (ImGui::Combo(tr("lang"), &cur, names, 3))
+        ImGui::EndChild();
+        ImGui::Dummy(ImVec2(0, 4 * scale));
+        if (begin_card("##game", w, scale))
         {
-            a.cfg.lang = codes[cur];
-            save_config(a.cfg);
-            apply_lang(a.cfg.lang);
+            card_heading(tr("home"));
+            static char args_buf[1024];
+            static bool args_loaded = false;
+            if (!args_loaded)
+            {
+                snprintf(args_buf, sizeof args_buf, "%s", a.cfg.game_args.c_str());
+                args_loaded = true;
+            }
+            ImGui::TextColored(kMute, "%s", tr("game_args"));
+            ImGui::SameLine(lw);
+            ImGui::SetNextItemWidth(std::min(420 * scale, ImGui::GetContentRegionAvail().x));
+            ImGui::InputTextWithHint("##args", "-dbg", args_buf, sizeof args_buf);
+            // saved when the field is left, not on every key press
+            if (ImGui::IsItemDeactivatedAfterEdit())
+            {
+                a.cfg.game_args = args_buf;
+                save_config(a.cfg);
+            }
+            ImGui::SetCursorPosX(lw);
+            ImGui::TextColored(kMute, "%s", tr("game_args_hint"));
+            ImGui::Spacing();
+            if (ImGui::Button(tr("saves")))
+                open_folder(game_dir() / "appdata" / "savedgames");
+            ImGui::SameLine();
+            if (ImGui::Button(tr("logs")))
+                open_folder(game_dir() / "appdata" / "logs");
         }
-        ImGui::Separator();
-        static char args_buf[1024];
-        static bool args_loaded = false;
-        if (!args_loaded)
+        ImGui::EndChild();
+        ImGui::Dummy(ImVec2(0, 4 * scale));
+        if (begin_card("##launcher", w, scale))
         {
-            snprintf(args_buf, sizeof args_buf, "%s", a.cfg.game_args.c_str());
-            args_loaded = true;
+            card_heading(tr("launcher"));
+            // the language names stay in their own language, so the switch is readable in either UI
+            static const char *const codes[] = {"auto", "en", "ru"};
+            const char *names[] = {tr("lang_auto"), "English", g_cyrillic ? "Русский" : "Russian (no Cyrillic font)"};
+            int cur = 0;
+            for (int i = 0; i < 3; ++i)
+                if (a.cfg.lang == codes[i])
+                    cur = i;
+            ImGui::TextColored(kMute, "%s", tr("lang"));
+            ImGui::SameLine(lw);
+            ImGui::SetNextItemWidth(260 * scale);
+            if (ImGui::Combo("##lang", &cur, names, 3))
+            {
+                a.cfg.lang = codes[cur];
+                save_config(a.cfg);
+                apply_lang(a.cfg.lang);
+            }
+            field(tr("data_dir"), data_dir().string(), lw);
+            ImGui::Spacing();
+            if (ImGui::Button(tr("desktop")))
+                install_desktop_entry();
         }
-        ImGui::SetNextItemWidth(420);
-        ImGui::InputTextWithHint(tr("game_args"), "-dbg", args_buf, sizeof args_buf);
-        // saved when the field is left, not on every key press
-        if (ImGui::IsItemDeactivatedAfterEdit())
-        {
-            a.cfg.game_args = args_buf;
-            save_config(a.cfg);
-        }
-        ImGui::TextDisabled("%s", tr("game_args_hint"));
+        ImGui::EndChild();
     }
 } // namespace
 
@@ -812,6 +1082,7 @@ int main(int argc, char **argv)
         static const ImWchar ranges[] = {0x0020, 0x00FF, 0x0400, 0x04FF, 0x2010, 0x205E, 0};
         io.Fonts->AddFontFromFileTTF(font.c_str(), 18.f * scale, nullptr, ranges);
         io.Fonts->AddFontFromFileTTF(font.c_str(), 34.f * scale, nullptr, ranges);
+        io.Fonts->AddFontFromFileTTF(font.c_str(), 23.f * scale, nullptr, ranges); // headings, the Play button
     }
     style();
     ImGui::GetStyle().ScaleAllSizes(scale);
@@ -976,17 +1247,11 @@ int main(int argc, char **argv)
         ImGui::SetNextWindowSize(io.DisplaySize);
         ImGui::Begin("##root", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus);
         // navigation column
-        ImGui::BeginChild("##nav", ImVec2(200 * scale, 0), ImGuiChildFlags_None);
-        ImGui::Dummy(ImVec2(0, 16 * scale));
-        for (auto [p, key] : {std::pair{App::Home, "home"}, {App::Mods, "mods"}, {App::Updates, "updates"}, {App::Settings, "settings"}})
-        {
-            ImGui::SetCursorPosX(12 * scale);
-            if (ImGui::Selectable(tr(key), app.page == p, 0, ImVec2(176 * scale, 34 * scale)))
-                app.page = p;
-        }
-        ImGui::EndChild();
+        draw_nav(app, scale);
         ImGui::SameLine(0, 0);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_WindowBg));
         ImGui::BeginChild("##page", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::PopStyleColor();
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(28 * scale, 24 * scale));
         ImGui::Dummy(ImVec2(0, 8 * scale));
         ImGui::Indent(24 * scale);
@@ -998,7 +1263,7 @@ int main(int argc, char **argv)
         else if (app.page == App::Updates)
             page_updates(app);
         else
-            page_settings(app, window);
+            page_settings(app, window, scale);
         ImGui::PopTextWrapPos();
         ImGui::Unindent();
         ImGui::PopStyleVar();
@@ -1061,8 +1326,9 @@ int main(int argc, char **argv)
         app.worker.join();
     if (app.check_worker.joinable())
         app.check_worker.join();
-    if (app.home_thumb)
-        SDL_DestroyTexture(app.home_thumb);
+    for (SDL_Texture *t : {app.home_thumb, app.home_banner})
+        if (t)
+            SDL_DestroyTexture(t);
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();

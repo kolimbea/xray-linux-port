@@ -1467,6 +1467,8 @@ namespace launcher
         if (!f || !saves::decode_dds(ss.str(), w, h, px, err))
             return nullptr;
         SDL_Texture *tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h);
+        if (tex) // the home page stretches it into a banner: smooth, not blocky
+            SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
         if (tex && !SDL_UpdateTexture(tex, nullptr, px.data(), w * 4))
         {
             SDL_DestroyTexture(tex);
