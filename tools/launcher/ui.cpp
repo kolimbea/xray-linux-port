@@ -452,13 +452,23 @@ namespace launcher::ui
                     dl->AddRect(P(x, y), P(x + 0.7f, y + 0.7f), col, s * 0.06f, 0, t);
             break;
         case Icon::Game: // a sight: ring, ticks, a centre dot
-            dl->AddCircle(c, h * 0.58f, col, 24, t);
-            dl->AddLine(P(0, -1.f), P(0, -0.32f), col, t);
-            dl->AddLine(P(0, 0.32f), P(0, 1.f), col, t);
-            dl->AddLine(P(-1.f, 0), P(-0.32f, 0), col, t);
-            dl->AddLine(P(0.32f, 0), P(1.f, 0), col, t);
-            dl->AddCircleFilled(c, t * 0.9f, col);
+        {
+            // symmetric only on the pixel grid: the centre on a pixel's centre, whole-pixel strokes, and the
+            // ticks as paths (AddLine shifts its ends by half a pixel, AddCircle does not)
+            const ImVec2 m(std::floor(c.x) + 0.5f, std::floor(c.y) + 0.5f);
+            const float w = std::max(1.f, std::round(t)), r = std::round(h * 0.58f), in = std::round(h * 0.32f) + 0.5f;
+            const float out = std::round(h) + 0.5f;
+            dl->AddCircle(m, r, col, 32, w);
+            for (const ImVec2 d : {ImVec2(0, -1), ImVec2(0, 1), ImVec2(-1, 0), ImVec2(1, 0)})
+            {
+                dl->PathLineTo(ImVec2(m.x + d.x * in, m.y + d.y * in));
+                dl->PathLineTo(ImVec2(m.x + d.x * out, m.y + d.y * out));
+                dl->PathStroke(col, 0, w);
+            }
+            const float dot = w * 1.5f; // an odd number of pixels around the centre pixel
+            dl->AddRectFilled(ImVec2(m.x - dot, m.y - dot), ImVec2(m.x + dot, m.y + dot), col);
             break;
+        }
         case Icon::Mods: // stacked layers: a diamond and two edges under it
         {
             const ImVec2 top[4] = {P(-0.9f, -0.35f), P(0, -0.8f), P(0.9f, -0.35f), P(0, 0.1f)};
