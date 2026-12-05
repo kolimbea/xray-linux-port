@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
@@ -114,6 +115,27 @@ namespace launcher
     void scan_layer(const fs::path &base, bool drop_loose_gamedata,
                     const std::function<void(const std::string &rel, const fs::path &file, bool appdata)> &visit);
     bool hidden_path(const std::string &rel); // a component of the path ends in ".mohidden"
+
+    // What the overlay is made of: every file of every layer and which layer gives the game each path
+    // (the engine layers' overrides.sha256 rule applied). build_overlay links it; the Mods page shows it.
+    using LayerFiles = std::vector<std::pair<std::string, fs::path>>; // lower-case relative path, file
+    struct OverlayFile
+    {
+        fs::path file;
+        uint32_t layer; // index into OverlayPlan::layers
+    };
+    struct OverlayPlan
+    {
+        LocalMods local;
+        std::vector<Layer> layers;
+        std::vector<std::shared_ptr<const LayerFiles>> files; // per layer, everything scan_layer gives
+        std::map<std::string, OverlayFile> winners, appdata;   // appdata/ files apart: copied once, not linked
+        std::vector<std::string> skipped;                      // engine overrides left out: "layer: path (reason)"
+    };
+    // scans of layer folders kept between plans: the order of the mods changes far more often than their files
+    using ScanCache = std::map<std::string, std::shared_ptr<const LayerFiles>>;
+    bool plan_overlay(const Config &config, OverlayPlan &plan, std::string &error, ScanCache *cache = nullptr,
+                      const std::function<void(float)> &progress = {});
 
     // Splits game arguments at spaces; "double quotes" keep spaces inside one argument (no escapes).
     std::vector<std::string> split_args(const std::string &text);

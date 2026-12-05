@@ -23,7 +23,8 @@ Last results (2026-11-23): all compat tests pass; smoke test mounts 68 archives 
 - `launcher_args.cpp` — launcher game arguments: split_args, launcher.ini round trip, run_game passes
   `-nointro` then the arguments to a stand-in game; build line in the file, run with an empty directory.
 - `launcher_overlay.cpp` — launcher overlay with `mods.txt` (replace / disable / top /
-  drop-anomaly-gamedata), the rebuild stamp (profile included), and mods.txt errors with line numbers.
+  drop-anomaly-gamedata), files MO2 hid (`.mohidden`), the rebuild stamp (profile included), mods.txt
+  errors with line numbers, and the Mods page's conflict index (`mods_index.cpp`) over the same layers.
 - `launcher_mo2.cpp` — Mod Organizer 2 formats of the launcher's Mods page: `modlist.txt`, `ModOrganizer.ini`
   and `meta.ini` written back byte for byte (also a real instance, read only, as a second argument), Qt ini
   escaping, ordering, enabling, profiles, MO2's dated backups.

@@ -17,7 +17,7 @@ if(NOT EXISTS "${IMGUI_SDL3_DIR}/imgui_impl_sdl3.cpp")
 endif()
 find_package(SDL3 REQUIRED CONFIG)
 
-add_executable(xray-launcher main.cpp core.cpp mo2.cpp mods_page.cpp
+add_executable(xray-launcher main.cpp core.cpp mo2.cpp mods_index.cpp mods_page.cpp
     ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_custom.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp ${IMGUI_DIR}/imgui_widgets.cpp
     ${IMGUI_SDL3_DIR}/imgui_impl_sdl3.cpp ${IMGUI_SDL3_DIR}/imgui_impl_sdlrenderer3.cpp)
 target_include_directories(xray-launcher PRIVATE ${IMGUI_DIR} ${IMGUI_SDL3_DIR})

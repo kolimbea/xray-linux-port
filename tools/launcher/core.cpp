@@ -560,31 +560,41 @@ namespace launcher
         }
     }
 
-    void build_overlay(Task &task, Config &config)
+    bool plan_overlay(const Config &config, OverlayPlan &plan, std::string &error, ScanCache *cache,
+                      const std::function<void(float)> &progress)
     {
-        task.set_status("reading the mod list");
-        task.progress = -1.f;
-        LocalMods local;
-        if (std::string err; !read_local_mods(local, err))
-            return task.fail(err), task.running = false, void();
-        std::vector<Layer> layers;
-        if (std::string err; !overlay_layers(config, local, layers, err))
-            return task.fail(err), task.running = false, void();
-        task.set_status("scanning " + std::to_string(layers.size()) + " layers");
-        std::map<std::string, fs::path> winners, appdata; // lower-case relative path -> source
-        std::vector<std::string> skipped;                 // engine overrides left out: "layer: path (reason)"
-        std::error_code ec;
-        for (size_t li = 0; li < layers.size(); ++li)
+        plan = {};
+        if (!read_local_mods(plan.local, error) || !overlay_layers(config, plan.local, plan.layers, error))
+            return false;
+        plan.files.resize(plan.layers.size());
+        for (size_t li = 0; li < plan.layers.size(); ++li)
         {
-            task.progress = 0.5f * float(li) / float(layers.size());
-            const fs::path &base = layers[li].dir;
+            if (progress)
+                progress(float(li) / float(plan.layers.size()));
+            const fs::path &base = plan.layers[li].dir;
+            const bool drop = plan.local.drop_anomaly_gamedata && li == 0;
+            const std::string key = (drop ? "drop:" : "") + base.string();
+            if (cache)
+                if (const auto c = cache->find(key); c != cache->end())
+                {
+                    plan.files[li] = c->second;
+                    continue;
+                }
+            auto files = std::make_shared<LayerFiles>();
+            scan_layer(base, drop, [&](const std::string &rel, const fs::path &file, bool) { files->push_back({rel, file}); });
+            plan.files[li] = files;
+            if (cache)
+                (*cache)[key] = files;
+        }
+        for (size_t li = 0; li < plan.layers.size(); ++li)
+        {
             // "<sha256>  <path>": the replacement applies only over that exact file, so a different version of
             // the mod (SSS 24 instead of 23) or another mod's copy keeps its own file instead of losing its
             // changes; "-" = over the base game's packed file, i.e. only while no mod has a loose copy
             std::map<std::string, std::string> made_from;
-            if (layers[li].name.rfind("engine:", 0) == 0)
+            if (plan.layers[li].name.rfind("engine:", 0) == 0)
             {
-                std::ifstream mf(base / "overrides.sha256");
+                std::ifstream mf(plan.layers[li].dir / "overrides.sha256");
                 for (std::string line; std::getline(mf, line);)
                 {
                     if (line.empty() || line[0] == '#')
@@ -594,46 +604,65 @@ namespace launcher
                         made_from[lower(line.substr(sp + 2))] = line.substr(0, sp);
                 }
             }
-            scan_layer(base, local.drop_anomaly_gamedata && li == 0, [&](const std::string &rel, const fs::path &file, bool is_appdata) {
+            for (const auto &[rel, file] : *plan.files[li])
+            {
                 if (const auto m = made_from.find(rel); m != made_from.end())
                 {
-                    const auto below = winners.find(rel);
+                    const auto below = plan.winners.find(rel);
                     std::string why;
                     if (m->second == "-")
                     {
-                        if (below != winners.end())
+                        if (below != plan.winners.end())
                             why = "a mod replaces it";
                     }
-                    else if (below == winners.end())
+                    else if (below == plan.winners.end())
                         why = "the mod it changes is not installed";
                     else
                     {
                         std::string sum;
-                        if (!run("sha256sum " + sh(below->second.string()), &sum) || sum.compare(0, 64, m->second) != 0)
+                        if (!run("sha256sum " + sh(below->second.file.string()), &sum) || sum.compare(0, 64, m->second) != 0)
                             why = "the installed version differs";
                     }
                     if (!why.empty())
                     {
-                        skipped.push_back(layers[li].name + ": " + rel + " (" + why + ")");
-                        return;
+                        plan.skipped.push_back(plan.layers[li].name + ": " + rel + " (" + why + ")");
+                        continue;
                     }
                 }
-                (is_appdata ? appdata : winners)[rel] = file;
-            });
+                (rel.rfind("appdata/", 0) == 0 ? plan.appdata : plan.winners)[rel] = {file, uint32_t(li)};
+            }
         }
+        return true;
+    }
+
+    void build_overlay(Task &task, Config &config)
+    {
+        task.set_status("reading the mod list");
+        task.progress = -1.f;
+        OverlayPlan plan;
+        if (std::string err; !plan_overlay(config, plan, err, nullptr, [&](float f) {
+                if (f == 0.f)
+                    task.set_status("scanning " + std::to_string(plan.layers.size()) + " layers");
+                task.progress = 0.5f * f;
+            }))
+            return task.fail(err), task.running = false, void();
+        const auto &layers = plan.layers;
+        const auto &skipped = plan.skipped;
+        std::error_code ec;
         const fs::path game = game_dir();
         fs::create_directories(game);
-        task.set_status("linking " + std::to_string(winners.size()) + " files");
+        task.set_status("linking " + std::to_string(plan.winners.size()) + " files");
         for (const char *d : {"db", "gamedata"})
             fs::remove_all(game / d, ec);
         // files the game writes inside gamedata (MO2 sends those writes to overwrite/): copies, kept
         static const char *const writable[] = {"gamedata/configs/axr_options.ltx"};
         const fs::path keep = data_dir() / "kept";
         size_t done = 0;
-        for (const auto &[rel, src] : winners)
+        for (const auto &[rel, from] : plan.winners)
         {
+            const fs::path &src = from.file;
             if (++done % 2000 == 0)
-                task.progress = 0.5f + 0.45f * float(done) / float(winners.size());
+                task.progress = 0.5f + 0.45f * float(done) / float(plan.winners.size());
             const fs::path dst = game / rel;
             fs::create_directories(dst.parent_path(), ec);
             if (std::find(std::begin(writable), std::end(writable), rel) != std::end(writable))
@@ -647,13 +676,13 @@ namespace launcher
             else
                 fs::create_symlink(src, dst, ec);
         }
-        for (const auto &[rel, src] : appdata) // copied once; the player's settings are never overwritten
+        for (const auto &[rel, from] : plan.appdata) // copied once; the player's settings are never overwritten
         {
             const fs::path dst = game / rel;
             if (fs::exists(dst, ec))
                 continue;
             fs::create_directories(dst.parent_path(), ec);
-            fs::copy_file(src, dst, ec);
+            fs::copy_file(from.file, dst, ec);
         }
         for (const char *d : {"appdata/logs", "appdata/savedgames", "appdata/screenshots"})
             fs::create_directories(game / d, ec);
@@ -668,7 +697,7 @@ namespace launcher
             for (const auto &l : skipped)
                 lf << "skipped " << l << "\n";
         }
-        task.set_status("ready: " + std::to_string(winners.size()) + " files from " + std::to_string(layers.size()) + " layers" +
+        task.set_status("ready: " + std::to_string(plan.winners.size()) + " files from " + std::to_string(layers.size()) + " layers" +
                         (skipped.empty() ? std::string() : ", " + std::to_string(skipped.size()) + " engine overrides skipped (overlay.log)"));
         task.ok = true;
         task.running = false;
