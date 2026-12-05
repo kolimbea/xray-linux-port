@@ -4,6 +4,7 @@
 #include "mods_page.h"
 #include "probe.h"
 #include "ui.h"
+#include "xray_icon.h"
 
 #include <SDL3/SDL.h>
 
@@ -82,7 +83,7 @@ namespace
             {"modpack", {"Modpack", "Модпак"}},
             {"save_folder", {"Open the saves folder", "Открыть папку сохранений"}},
             {"ov_need_title", {"The mod list changed", "Список модов изменился"}},
-            {"game_sub", {"Engine versions, GAMMA folders, modpack and start options.", "Версии движка, папки GAMMA, модпак и параметры запуска."}},
+            {"game_sub", {"Engine versions, GAMMA folders and start options.", "Версии движка, папки GAMMA и параметры запуска."}},
             {"versions", {"Engine versions", "Версии движка"}},
             {"built", {"built", "собрана"}},
             {"switched", {"Now running: ", "Теперь запускается: "}},
@@ -91,8 +92,6 @@ namespace
             {"game_folder_tip", {"The linked game: links to the winning file of every path, your saves and settings.",
                                  "Собранная игра: ссылки на итоговый файл каждого пути, ваши сохранения и настройки."}},
             {"open_game", {"Open the game folder", "Открыть папку игры"}},
-            {"modpack_hint", {"The Mod Organizer 2 profile the game is built from. The mod list is edited on the Mods page.",
-                              "Профиль Mod Organizer 2, из которого собирается игра. Список модов меняется на странице «Моды»."}},
             {"install_state", {"Installation", "Установка"}},
             {"st_engine", {"Engine", "Движок"}},
             {"st_overlay", {"Mod build", "Сборка модов"}},
@@ -302,6 +301,8 @@ namespace
         int backdrop_w = 0, backdrop_h = 0;
         std::string backdrop_name;
         SDL_Texture *backdrop = nullptr;
+        SDL_Texture *logo = nullptr; // the application icon (xray_icon.h); nullptr until the first frame or if it fails
+        bool logo_tried = false;
 
         // the dashboard's data, read again every few seconds (the game writes saves while the launcher is open)
         double home_read_at = -100.0;
@@ -309,7 +310,6 @@ namespace
         bool home_have_save = false;
         saves::Save home_save;
         std::string home_profile;
-        std::vector<std::string> profiles;
         size_t home_mods = 0, home_on = 0;
         SDL_Texture *home_thumb = nullptr, *home_banner = nullptr;
         std::string home_thumb_for; // name and time of the save the textures show
@@ -617,13 +617,11 @@ namespace
                 a.home_save = list.front();
             a.home_mods = a.home_on = 0;
             a.home_profile.clear();
-            a.profiles.clear();
             mo2::Instance inst;
             mo2::Profile prof;
             std::string err;
             if (!a.cfg.mo2_dir.empty() && inst.open(a.cfg.mo2_dir, err))
             {
-                a.profiles = inst.profiles();
                 if (prof.load(inst, a.cfg.profile, err))
                 {
                     a.home_profile = a.cfg.profile;
@@ -696,13 +694,36 @@ namespace
         const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
         dl->AddLine(ImVec2(wp.x + ws.x - 1, wp.y), ImVec2(wp.x + ws.x - 1, wp.y + ws.y), ui::u32(ui::rgb(0x24292C)));
 
-        // the mark: a bracketed X in amber, then the name and the version line
+        // the mark: the application icon (a bracketed X in amber if it cannot be loaded), then the name and the
+        // version line
         const float m = 30 * sc();
         const ImVec2 mk(wp.x + 24 * sc(), wp.y + 26 * sc());
-        dl->AddRect(mk, ImVec2(mk.x + m, mk.y + m), ui::u32(ui::kAmber), 3 * sc(), 0, 1.5f * sc());
-        const float in = 9 * sc();
-        dl->AddLine(ImVec2(mk.x + in, mk.y + in), ImVec2(mk.x + m - in, mk.y + m - in), ui::u32(ui::kAmber), 2.f * sc());
-        dl->AddLine(ImVec2(mk.x + m - in, mk.y + in), ImVec2(mk.x + in, mk.y + m - in), ui::u32(ui::kAmber), 2.f * sc());
+        if (!a.logo_tried && a.renderer)
+        {
+            a.logo_tried = true;
+            if (SDL_Surface *png = SDL_LoadPNG_IO(SDL_IOFromConstMem(kIconPng, sizeof kIconPng), true))
+            {
+                a.logo = SDL_CreateTextureFromSurface(a.renderer, png);
+                SDL_DestroySurface(png);
+            }
+            if (a.logo)
+                SDL_SetTextureScaleMode(a.logo, SDL_SCALEMODE_LINEAR);
+            else
+                fprintf(stderr, "launcher icon: %s\n", SDL_GetError());
+        }
+        if (a.logo)
+        {
+            // the icon's tile leaves 8 of its 256 pixels transparent on each side
+            const float pad = m * 8 / 240;
+            dl->AddImage(ImTextureID(intptr_t(a.logo)), ImVec2(mk.x - pad, mk.y - pad), ImVec2(mk.x + m + pad, mk.y + m + pad));
+        }
+        else
+        {
+            dl->AddRect(mk, ImVec2(mk.x + m, mk.y + m), ui::u32(ui::kAmber), 3 * sc(), 0, 1.5f * sc());
+            const float in = 9 * sc();
+            dl->AddLine(ImVec2(mk.x + in, mk.y + in), ImVec2(mk.x + m - in, mk.y + m - in), ui::u32(ui::kAmber), 2.f * sc());
+            dl->AddLine(ImVec2(mk.x + m - in, mk.y + in), ImVec2(mk.x + in, mk.y + m - in), ui::u32(ui::kAmber), 2.f * sc());
+        }
         ImGui::SetCursorScreenPos(ImVec2(mk.x + m + 12 * sc(), mk.y - 1 * sc()));
         ImGui::BeginGroup();
         ImGui::PushFont(ui::font(ui::Font::Strong));
@@ -1008,7 +1029,7 @@ namespace
         read_home(a);
         ui::page_header(tr("nav_game"), tr("game_sub"));
         const float w = ImGui::GetContentRegionAvail().x, gap = ui::kGap * sc();
-        const float lw = label_width({"GAMMA (MO2)", tr("game_folder"), tr("profile"), tr("mods"), tr("st_engine"), tr("st_overlay"), tr("links"),
+        const float lw = label_width({"GAMMA (MO2)", tr("game_folder"), tr("st_engine"), tr("st_overlay"), tr("links"),
                                       tr("game_args")}) + 14 * sc();
         const bool two = w > 900 * sc();
         const float cw = two ? (w - gap) / 2 : w;
@@ -1087,37 +1108,6 @@ namespace
             ImGui::SameLine();
             if (ui::button(tr("open_game"), ui::Kind::Secondary))
                 open_folder(game_dir());
-        }
-        ui::card_end();
-        ImGui::Dummy(ImVec2(0, gap / 2));
-        if (ui::card_begin("##modpack", cw, 0, tr("modpack")))
-        {
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(ui::kText2, "%s", tr("profile"));
-            ImGui::SameLine(ImGui::GetCursorStartPos().x + lw);
-            ImGui::SetNextItemWidth(std::min(280 * sc(), ImGui::GetContentRegionAvail().x));
-            ImGui::BeginDisabled(a.busy() || a.profiles.empty());
-            if (ImGui::BeginCombo("##profile", a.cfg.profile.c_str()))
-            {
-                for (const auto &n : a.profiles)
-                    if (ImGui::Selectable(n.c_str(), n == a.cfg.profile) && n != a.cfg.profile)
-                    {
-                        a.cfg.profile = n;
-                        save_config(a.cfg);
-                        a.home_read_at = -100;
-                    }
-                ImGui::EndCombo();
-            }
-            ImGui::EndDisabled();
-            if (a.home_mods)
-            {
-                char line[96];
-                snprintf(line, sizeof line, tr("mods_on"), a.home_on, a.home_mods);
-                ui::field(tr("mods"), line, lw);
-            }
-            ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
-            ImGui::TextWrapped("%s", tr("modpack_hint"));
-            ImGui::PopStyleColor();
         }
         ui::card_end();
         ImGui::EndGroup();
@@ -1640,12 +1630,25 @@ int main(int argc, char **argv)
 {
     if (argc > 1)
         return command_line(argc, argv);
+    // the app id names the menu entry (xray-native.desktop, or the Flatpak's) whose icon the desktop shows;
+    // the game's window carries the same one
+    const char *flatpak = getenv("FLATPAK_ID");
+    SDL_SetHint(SDL_HINT_APP_ID, flatpak && *flatpak ? flatpak : "xray-native");
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
     SDL_Window *window = SDL_CreateWindow("X-Ray Native", 1280, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    // the window's own icon, for desktops without the menu entry (a portable archive, X11 task bars)
+    if (SDL_Surface *icon = window ? SDL_LoadPNG_IO(SDL_IOFromConstMem(kIconPng, sizeof kIconPng), true) : nullptr)
+    {
+        if (!SDL_SetWindowIcon(window, icon))
+            fprintf(stderr, "window icon: %s\n", SDL_GetError());
+        SDL_DestroySurface(icon);
+    }
+    else if (window)
+        fprintf(stderr, "window icon: %s\n", SDL_GetError());
     SDL_Renderer *renderer = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
     if (!renderer)
     {

@@ -26,7 +26,7 @@ modules:
       - cp -a . /app/opt/xray-native
       - ln -s /app/opt/xray-native/bin/xray-launcher /app/bin/xray-launcher
       - install -Dm644 share/applications/xray-native.desktop /app/share/applications/io.github.kolimbea.XrayNative.desktop
-      - sed -i 's/^Icon=.*/Icon=io.github.kolimbea.XrayNative/' /app/share/applications/io.github.kolimbea.XrayNative.desktop
+      - sed -i 's/^Icon=.*/Icon=io.github.kolimbea.XrayNative/; s/^StartupWMClass=.*/StartupWMClass=io.github.kolimbea.XrayNative/' /app/share/applications/io.github.kolimbea.XrayNative.desktop
       - install -Dm644 share/icons/hicolor/scalable/apps/xray-native.svg /app/share/icons/hicolor/scalable/apps/io.github.kolimbea.XrayNative.svg
     sources:
       - type: archive

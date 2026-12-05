@@ -46,6 +46,14 @@ endif()
 add_executable(xray-launcher main.cpp core.cpp mo2.cpp mods_index.cpp mods_page.cpp mod_archive.cpp install.cpp fomod.cpp saves.cpp ui.cpp probe.cpp ${PUGIXML_DIR}/src/pugixml.cpp
     ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_custom.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp ${IMGUI_DIR}/imgui_widgets.cpp
     ${IMGUI_SDL3_DIR}/imgui_impl_sdl3.cpp ${IMGUI_SDL3_DIR}/imgui_impl_sdlrenderer3.cpp)
-target_include_directories(xray-launcher PRIVATE ${IMGUI_DIR} ${IMGUI_SDL3_DIR})
+# the application icon, built in: the window's icon and the one the menu entry installs (core.cpp)
+set(ICON_PNG ${ROOT}/tools/packaging/xray-native-256.png)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ICON_PNG})
+file(READ ${ICON_PNG} ICON_HEX HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," ICON_BYTES "${ICON_HEX}")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gen/xray_icon.h.tmp
+    "#pragma once\n// generated from tools/packaging/xray-native-256.png\ninline constexpr unsigned char kIconPng[] = {${ICON_BYTES}};\n")
+file(COPY_FILE ${CMAKE_CURRENT_BINARY_DIR}/gen/xray_icon.h.tmp ${CMAKE_CURRENT_BINARY_DIR}/gen/xray_icon.h ONLY_IF_DIFFERENT)
+target_include_directories(xray-launcher PRIVATE ${IMGUI_DIR} ${IMGUI_SDL3_DIR} ${CMAKE_CURRENT_BINARY_DIR}/gen)
 target_include_directories(xray-launcher SYSTEM PRIVATE ${LIBARCHIVE_DIR}/libarchive ${PUGIXML_DIR}/src)
 target_link_libraries(xray-launcher PRIVATE SDL3::SDL3 archive_static ${CMAKE_DL_LIBS}) # probe.cpp dlopens the Vulkan loader

@@ -41,13 +41,17 @@ Steam Runtime build.
 - Look (ui.h / ui.cpp, the design system): graphite backgrounds, one muted amber accent (#C49A62),
   copper for warnings, silver for technical values; regular and bold faces of the system font;
   buttons, cards, status rows, badges, line icons drawn with ImDrawList, page fades, toasts.
+  The icon (tools/packaging/xray-native.svg: a bolt's nut in an anomaly; xray-native-256.png rendered
+  from it with Inkscape, built into the launcher and the engine) is the windows' icon and the mark in
+  the navigation; both windows carry the app id `xray-native` ($FLATPAK_ID in a Flatpak) so the desktop
+  matches them to the menu entry. The MO2 profile is chosen on the Mods page only.
   The window's minimum is 960x620; `XR_LAUNCHER_SIZE=WxH` sets its size for layout tests.
 - Facts come from the system (probe.h / probe.cpp, on a thread): the Vulkan loader (dlopen, an
   instance and its devices with the driver string), /proc/cpuinfo, /proc/meminfo, os-release,
   Anomaly's changes*.txt, GAMMA's version.txt, the engine binary's date. Nothing is hardcoded.
 - Screens: Dashboard (a banner with one of the game's loading screens, the Play and Configure
   buttons, engine and channel; System, Game and Last save cards), Game (engine versions with their
-  build dates, folders, the MO2 profile, install state, a file check that looks for links of the
+  build dates, folders, install state, a file check that looks for links of the
   game folder whose file is gone, game arguments such as `-dbg`), Mods (below), Updates (release
   cards with their notes; the check runs on its own thread, so it never holds up Play), About
   (project, licenses, language, menu entry). Ends of jobs (install, overlay, update check, file

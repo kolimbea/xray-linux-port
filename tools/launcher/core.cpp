@@ -1,4 +1,5 @@
 #include "core.h"
+#include "xray_icon.h"
 
 #include <functional>
 
@@ -792,9 +793,18 @@ namespace launcher
             return false;
         const fs::path apps = fs::path(home) / ".local" / "share" / "applications";
         fs::create_directories(apps, ec);
+        // the icon under the name the windows carry as their app id (main.cpp, the engine's Device_Initialize.cpp),
+        // so the desktop shows it for the launcher and the game
+        const fs::path icons = fs::path(home) / ".local" / "share" / "icons" / "hicolor" / "256x256" / "apps";
+        fs::create_directories(icons, ec);
+        std::ofstream icon(icons / "xray-native.png", std::ios::binary);
+        icon.write(reinterpret_cast<const char *>(kIconPng), sizeof kIconPng);
+        if (!icon.good())
+            return false;
         std::ofstream f(apps / "xray-native.desktop");
         f << "[Desktop Entry]\nType=Application\nName=S.T.A.L.K.E.R. GAMMA (native Linux)\nComment=X-Ray engine on Vulkan: "
-             "launcher and updates\nExec=" << self.string() << "\nIcon=applications-games\nTerminal=false\nCategories=Game;\n";
+             "launcher and updates\nExec=" << self.string() << "\nIcon=xray-native\nTerminal=false\nCategories=Game;\n"
+             "StartupWMClass=xray-native\n";
         return f.good();
     }
 } // namespace launcher

@@ -103,6 +103,7 @@ Exec=xray-launcher
 Icon=xray-native
 Terminal=false
 Categories=Game;
+StartupWMClass=xray-native
 EOF
 cat > $P/README.txt <<EOF
 S.T.A.L.K.E.R. GAMMA — native Linux build of the X-Ray Monolith engine with a Vulkan renderer ($TAG).
