@@ -248,6 +248,64 @@ namespace launcher::mo2
         return qt_ini_decode(trim(l.substr(l.find('=') + 1)));
     }
 
+    std::string QtIni::get_raw(const std::string &section, const std::string &key) const
+    {
+        const long i = find(section, key);
+        if (i < 0)
+            return {};
+        const std::string &l = lines_[size_t(i)];
+        return trim(l.substr(l.find('=') + 1));
+    }
+
+    bool read_color(const std::string &raw, uint8_t rgb[3])
+    {
+        // @Variant(<QDataStream of a QVariant>): quint32 type 67 (QColor), then the QColor: qint8 spec
+        // (0 invalid, 1 rgb), quint16 alpha, red, green, blue, pad; Qt's ini escapes: \0, \xHH..., octal
+        static const std::string pre = "@Variant(";
+        if (raw.compare(0, pre.size(), pre) != 0 || raw.back() != ')')
+            return false;
+        std::vector<uint8_t> b;
+        for (size_t i = pre.size(); i + 1 < raw.size();)
+        {
+            if (raw[i] != '\\')
+            {
+                b.push_back(uint8_t(raw[i++]));
+                continue;
+            }
+            ++i;
+            int base = 8;
+            if (raw[i] == 'x')
+                base = 16, ++i;
+            size_t n = 0;
+            unsigned v = 0;
+            while (i < raw.size() - 1 && isxdigit((unsigned char)raw[i]) && (base == 16 || (raw[i] >= '0' && raw[i] <= '7')) &&
+                   (base == 16 || n < 3))
+                v = v * unsigned(base) + unsigned(isdigit((unsigned char)raw[i]) ? raw[i] - '0' : (tolower(raw[i]) - 'a' + 10)), ++i, ++n;
+            if (n == 0) // \\, \" and the like
+                b.push_back(uint8_t(raw[i++]));
+            else
+                b.push_back(uint8_t(v));
+        }
+        if (b.size() < 15 || b[0] || b[1] || b[2] || b[3] != 0x43 || b[4] != 1)
+            return false;
+        for (int c = 0; c < 3; ++c)
+            rgb[c] = b[size_t(7 + 2 * c)]; // the high byte of red, green, blue
+        return true;
+    }
+
+    std::string color_raw(const uint8_t *rgb)
+    {
+        std::vector<uint8_t> b = {0, 0, 0, 0x43, uint8_t(rgb ? 1 : 0), 0xff, 0xff};
+        for (int c = 0; c < 3; ++c)
+            b.push_back(rgb ? rgb[c] : 0), b.push_back(rgb ? rgb[c] : 0); // 16 bit: c * 257
+        b.push_back(0), b.push_back(0);
+        std::string out = "@Variant(";
+        char buf[8];
+        for (uint8_t v : b) // every byte escaped: no ambiguity with a following hex digit
+            snprintf(buf, sizeof buf, v ? "\\x%x" : "\\0", v), out += buf;
+        return out + ")";
+    }
+
     void QtIni::set(const std::string &section, const std::string &key, const std::string &value)
     {
         set_raw(section, key, qt_ini_encode(value));

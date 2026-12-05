@@ -40,6 +40,8 @@ namespace launcher::mo2
     bool install_fomod(const Instance &instance, const fs::path &archive, const std::string &base,
                        const std::vector<fomod::FileOp> &ops, const std::string &name, IfExists if_exists, std::string &error,
                        const std::function<bool(uint64_t, uint64_t)> &progress = {});
+    // a new mod: empty, or with everything in overwrite/ moved into it (MO2's "Create mod" of the overwrite)
+    bool create_mod(const Instance &instance, const std::string &name, bool from_overwrite, std::string &error);
     // moves mods/<name> into the trash; profiles drop it from their lists on their next save, as in MO2
     bool remove_mod(const Instance &instance, const std::string &name, std::string &error);
     // <instance>/.launcher-trash: removed and replaced mods (same disk as mods/, so moving is instant)

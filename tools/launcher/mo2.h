@@ -1,6 +1,7 @@
 // Mod Organizer 2 instance in MO2's own file formats, so the real MO2 and stalker-gamma-cli keep working on
 // what the launcher's Mods page changes (docs/adr/0003-mod-manager-in-the-launcher.md). No UI here.
 #pragma once
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -18,6 +19,7 @@ namespace launcher::mo2
         bool save(const fs::path &file, std::string &error) const;
         // the value decoded: @ByteArray(..) unwrapped, "quotes" and \ escapes resolved; `def` if absent
         std::string get(const std::string &section, const std::string &key, const std::string &def = {}) const;
+        std::string get_raw(const std::string &section, const std::string &key) const; // as written
         bool has(const std::string &section, const std::string &key) const;
         void set(const std::string &section, const std::string &key, const std::string &value); // as a string
         void set_raw(const std::string &section, const std::string &key, const std::string &raw);
@@ -32,6 +34,10 @@ namespace launcher::mo2
     // Qt's ini string escaping (write) and its reverse (read)
     std::string qt_ini_encode(const std::string &value);
     std::string qt_ini_decode(const std::string &raw);
+
+    // meta.ini color=@Variant(...) (a QColor as MO2 stores it): rgb of a set colour; false for none
+    bool read_color(const std::string &raw, uint8_t rgb[3]);
+    std::string color_raw(const uint8_t *rgb); // nullptr: no colour, as MO2 writes it
 
     // One line of modlist.txt.
     struct Entry

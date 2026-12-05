@@ -177,6 +177,15 @@ int main(int argc, char **argv)
     check(remove_mod(in, "Opt", err) && !fs::exists(inst / "mods" / "Opt"), "removed: " + err);
     check(!remove_mod(in, "Opt", err), "removing a missing mod fails");
 
+    // new mods: empty, and from overwrite/
+    check(create_mod(in, "Empty", false, err) && fs::exists(inst / "mods" / "Empty" / "meta.ini"), "empty mod: " + err);
+    check(!create_mod(in, "Empty", false, err), "an existing name refused");
+    put(inst / "overwrite" / "gamedata" / "configs" / "o.ltx", "o");
+    put(inst / "overwrite" / "top.txt", "t");
+    check(create_mod(in, "From Overwrite", true, err) && get(inst / "mods" / "From Overwrite" / "gamedata" / "configs" / "o.ltx") == "o" &&
+              get(inst / "mods" / "From Overwrite" / "top.txt") == "t" && fs::is_empty(inst / "overwrite"),
+          "overwrite moved into a mod: " + err);
+
     // real archives, read only: listed and extracted into the scratch dir
     for (int i = 2; i < argc; ++i)
     {

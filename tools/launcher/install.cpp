@@ -232,6 +232,53 @@ namespace launcher::mo2
             error);
     }
 
+    bool create_mod(const Instance &instance, const std::string &name, bool from_overwrite, std::string &error)
+    {
+        error.clear();
+        if (!valid_name(name))
+            return error = "not a valid mod name: \"" + name + "\"", false;
+        std::error_code ec;
+        const fs::path dst = instance.mods_dir() / name;
+        if (fs::exists(dst, ec))
+            return error = "a mod \"" + name + "\" exists already", false;
+        QtIni meta;
+        meta.set("General", "gameName", game_short_name(instance));
+        meta.set("General", "modid", "0");
+        meta.set("General", "version", "");
+        meta.set("General", "newestVersion", "");
+        meta.set("General", "category", "-1,");
+        const fs::path work = instance.mods_dir() / ".launcher-install", tmp = work / name;
+        fs::remove_all(tmp, ec);
+        fs::create_directories(tmp, ec);
+        bool ok = !ec && meta.save(tmp / "meta.ini", error);
+        if (ec)
+            error = "cannot create " + tmp.string() + ": " + ec.message();
+        // overwrite/ is on the same disk: its files move, they are not copied
+        if (ok && from_overwrite)
+            for (const auto &e : fs::directory_iterator(instance.overwrite_dir(), ec))
+            {
+                fs::rename(e.path(), tmp / e.path().filename(), ec);
+                if (ec)
+                {
+                    error = "cannot move " + e.path().string() + ": " + ec.message(), ok = false;
+                    break;
+                }
+            }
+        if (ok)
+        {
+            fs::rename(tmp, dst, ec);
+            if (ec)
+                error = "cannot create " + dst.string() + ": " + ec.message(), ok = false;
+        }
+        if (!ok && from_overwrite) // what was moved goes back
+            for (const auto &e : fs::directory_iterator(tmp, ec))
+                if (e.path().filename() != "meta.ini")
+                    fs::rename(e.path(), instance.overwrite_dir() / e.path().filename(), ec);
+        fs::remove_all(tmp, ec);
+        fs::remove(work, ec);
+        return ok;
+    }
+
     bool remove_mod(const Instance &instance, const std::string &name, std::string &error)
     {
         std::error_code ec;

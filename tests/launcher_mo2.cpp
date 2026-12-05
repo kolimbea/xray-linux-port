@@ -74,6 +74,17 @@ int main(int argc, char **argv)
     check(qt_ini_decode("\"-1,\"") == "-1,", "quoted list kept as text");
     check(qt_ini_decode("caf\\xe9") == "caf\xC3\xA9", "\\x escape to UTF-8");
 
+    // colours as MO2 stores them
+    {
+        uint8_t rgb[3];
+        check(!read_color("@Variant(\\0\\0\\0\\x43\\0\\xff\\xff\\0\\0\\0\\0\\0\\0\\0\\0)", rgb), "GAMMA's invalid colour = none");
+        check(read_color("@Variant(\\0\\0\\0\\x43\\x1\\xff\\xff\\xff\\xff\\x80\\x80\\0\\0\\0\\0)", rgb) && rgb[0] == 255 && rgb[1] == 128 && rgb[2] == 0,
+              "Qt's short escapes read");
+        const uint8_t c[3] = {10, 200, 0};
+        check(read_color(color_raw(c), rgb) && rgb[0] == 10 && rgb[1] == 200 && rgb[2] == 0, "colour round trip: " + color_raw(c));
+        check(color_raw(nullptr) == "@Variant(\\0\\0\\0\\x43\\0\\xff\\xff\\0\\0\\0\\0\\0\\0\\0\\0)", "no colour written as MO2: " + color_raw(nullptr));
+    }
+
     // an instance like GAMMA's: CRLF, a header, separators, a BOM meta.ini
     const fs::path inst = dir / "mo2";
     put(inst / "ModOrganizer.ini", "[General]\r\ngameName=STALKER Anomaly\r\nselected_profile=@ByteArray(P)\r\nversion=2.5.2\r\n\r\n"

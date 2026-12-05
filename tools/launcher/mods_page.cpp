@@ -6,7 +6,9 @@
 
 #include <algorithm>
 #include <cstring>
+#include <fstream>
 #include <map>
+#include <sstream>
 
 namespace launcher
 {
@@ -92,6 +94,23 @@ namespace launcher
                                   "Папок gamedata, db или appdata не найдено: выберите папку с файлами мода."}},
                 {"no_data_in", {"This folder has no gamedata, db or appdata: the game would not see its files.",
                                 "В этой папке нет gamedata, db или appdata: игра не увидит эти файлы."}},
+                {"information", {"Information...", "Информация..."}},
+                {"info_texts", {"Text files", "Текстовые файлы"}},
+                {"info_notes", {"Notes", "Заметки"}},
+                {"info_details", {"Details", "Подробности"}},
+                {"no_texts", {"The mod has no text files.", "В моде нет текстовых файлов."}},
+                {"comment", {"Comment (shown in the list)", "Комментарий (виден в списке)"}},
+                {"save", {"Save", "Сохранить"}},
+                {"close", {"Close", "Закрыть"}},
+                {"url", {"Web page", "Страница"}},
+                {"archive", {"Archive", "Архив"}},
+                {"folder", {"Folder", "Папка"}},
+                {"colour", {"Colour", "Цвет"}},
+                {"no_colour", {"No colour", "Без цвета"}},
+                {"create_empty", {"Create empty mod after this one...", "Создать пустой мод после этого..."}},
+                {"overwrite_row", {"Overwrite", "Overwrite"}},
+                {"overwrite_files", {"%zu files written by the game or tools", "файлов, записанных игрой или программами: %zu"}},
+                {"from_overwrite", {"Create mod from overwrite...", "Создать мод из overwrite..."}},
                 {"use_fomod", {"Use the mod's installer (FOMOD)", "Использовать установщик мода (FOMOD)"}},
                 {"fomod_bad", {"The mod's installer (FOMOD) cannot be read; choose the folder by hand:", "Установщик мода (FOMOD) не читается; выберите папку вручную:"}},
                 {"fomod_none", {"The installer asks nothing: it installs its required files.", "Установщик ничего не спрашивает: ставит обязательные файлы."}},
@@ -389,6 +408,8 @@ namespace launcher
         selected.clear();
         versions.clear();
         installed_from.clear();
+        colors.clear();
+        comments.clear();
         if (cfg.mo2_dir.empty())
             return;
         if (!instance.open(cfg.mo2_dir, error))
@@ -402,6 +423,14 @@ namespace launcher
         request_index(cfg);
         selected.assign(profile.list.entries.size(), 0);
         versions.assign(profile.list.entries.size(), {});
+        colors.assign(profile.list.entries.size(), -1);
+        comments.assign(profile.list.entries.size(), {});
+        overwrite_files = 0;
+        {
+            std::error_code ec;
+            for (auto it = fs::recursive_directory_iterator(instance.overwrite_dir(), ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+                overwrite_files += it->is_regular_file(ec);
+        }
         for (size_t i = 0; i < profile.list.entries.size(); ++i)
         {
             mo2::QtIni meta;
@@ -409,6 +438,10 @@ namespace launcher
             if (meta.load(instance.mods_dir() / profile.list.entries[i].name / "meta.ini", ignored))
             {
                 versions[i] = meta.get("General", "version");
+                comments[i] = meta.get("General", "comments");
+                uint8_t rgb[3];
+                if (mo2::read_color(meta.get_raw("General", "color"), rgb))
+                    colors[i] = rgb[0] << 16 | rgb[1] << 8 | rgb[2];
                 const std::string f = meta.get("General", "installationFile");
                 if (!f.empty())
                     installed_from.insert(f.substr(f.find_last_of("/\\") == std::string::npos ? 0 : f.find_last_of("/\\") + 1));
@@ -737,6 +770,8 @@ namespace launcher
                     continue; // a flat list while searching
                 ImGui::PushID(int(i));
                 ImGui::TableNextRow();
+                if (i < colors.size() && colors[i] >= 0)
+                    ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, IM_COL32(colors[i] >> 16, (colors[i] >> 8) & 255, colors[i] & 255, 60));
                 if (conflict_view.beats.count(e.name))
                     ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(70, 140, 60, 70));
                 else if (conflict_view.beaten_by.count(e.name))
@@ -797,6 +832,11 @@ namespace launcher
                     }
                 }
                 ImGui::PopStyleColor(e.separator() || profile.missing[i] || !e.enabled() ? 1 : 0);
+                if (!e.separator() && !profile.missing[i] && e.state != '*' && ImGui::IsItemHovered() &&
+                    ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                    open_info(e.name);
+                if (i < comments.size() && !comments[i].empty())
+                    ImGui::SetItemTooltip("%s", comments[i].c_str());
                 if (!busy && e.state != '*' && ImGui::BeginDragDropSource())
                 {
                     if (!selected[i])
@@ -850,10 +890,34 @@ namespace launcher
                     ImGui::EndDisabled();
                     if (!e.separator() && e.state != '*' && ImGui::MenuItem(t("open_folder")))
                         SDL_OpenURL(("file://" + (instance.mods_dir() / e.name).string()).c_str());
+                    if (!e.separator() && e.state != '*' && !profile.missing[i] && ImGui::MenuItem(t("information")))
+                        open_info(e.name);
+                    if (e.state != '*' && !profile.missing[i] && ImGui::BeginMenu(t("colour")))
+                    {
+                        static const uint8_t palette[][3] = {{200, 60, 50},  {220, 140, 40}, {210, 200, 60}, {80, 170, 70},
+                                                             {60, 160, 170}, {70, 110, 210}, {150, 90, 200}, {200, 90, 150}};
+                        for (const auto &c : palette)
+                        {
+                            ImGui::PushID(&c);
+                            if (ImGui::ColorButton("##c", ImVec4(c[0] / 255.f, c[1] / 255.f, c[2] / 255.f, 1.f), ImGuiColorEditFlags_NoTooltip,
+                                                   ImVec2(22 * scale, 22 * scale)))
+                                for (size_t r : sel_rows)
+                                    set_color(r, c);
+                            ImGui::PopID();
+                            ImGui::SameLine();
+                        }
+                        ImGui::NewLine();
+                        if (ImGui::MenuItem(t("no_colour")))
+                            for (size_t r : sel_rows)
+                                set_color(r, nullptr);
+                        ImGui::EndMenu();
+                    }
                     if (e.state != '*' && !profile.missing[i])
                     {
                         ImGui::Separator();
                         ImGui::BeginDisabled(busy);
+                        if (ImGui::MenuItem(t("create_empty")))
+                            new_mod_action = 1, new_mod_at = long(i), new_mod_name[0] = 0;
                         if (!e.separator())
                         {
                             const fs::path from = mo2::installation_archive(instance, e.name);
@@ -881,6 +945,25 @@ namespace launcher
                 if (!e.separator())
                     ImGui::TextDisabled("%zu", i);
                 ImGui::PopID();
+            }
+            if (!searching) // MO2's last row: what the game and tools wrote, above every mod
+            {
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(1);
+                ImGui::PushStyleColor(ImGuiCol_Text, overwrite_files ? kSepColor : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::Selectable(t("overwrite_row"), false, ImGuiSelectableFlags_SpanAllColumns);
+                ImGui::PopStyleColor();
+                ImGui::SetItemTooltip(t("overwrite_files"), overwrite_files);
+                if (ImGui::BeginPopupContextItem("##overwrite"))
+                {
+                    ImGui::BeginDisabled(busy || overwrite_files == 0);
+                    if (ImGui::MenuItem(t("from_overwrite")))
+                        new_mod_action = 2, new_mod_name[0] = 0;
+                    ImGui::EndDisabled();
+                    if (ImGui::MenuItem(t("open_folder")))
+                        SDL_OpenURL(("file://" + instance.overwrite_dir().string()).c_str());
+                    ImGui::EndPopup();
+                }
             }
             ImGui::EndTable();
         }
@@ -911,6 +994,45 @@ namespace launcher
         ImGui::EndChild();
 
         draw_install_dialog(cfg, scale);
+        draw_info_dialog(scale);
+        if (new_mod_action && !ImGui::IsPopupOpen("###new_mod"))
+            ImGui::OpenPopup("###new_mod");
+        const std::string new_title = std::string(t(new_mod_action == 2 ? "from_overwrite" : "create_empty")) + "###new_mod";
+        if (ImGui::BeginPopupModal(new_title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            ImGui::SetNextItemWidth(400 * scale);
+            if (ImGui::IsWindowAppearing())
+                ImGui::SetKeyboardFocusHere();
+            const bool enter = ImGui::InputText(t("mod_name"), new_mod_name, sizeof new_mod_name, ImGuiInputTextFlags_EnterReturnsTrue);
+            if (ImGui::Button(t("ok")) || enter)
+            {
+                std::string err;
+                const std::string n = new_mod_name;
+                if (mo2::create_mod(instance, n, new_mod_action == 2, err))
+                {
+                    const long after = new_mod_action == 1 ? new_mod_at : -1;
+                    const std::string after_name = after >= 0 && size_t(after) < entries.size() ? entries[size_t(after)].name : "";
+                    load(cfg, true); // lists the new mod (highest priority, disabled)
+                    const long at = profile.find(n);
+                    if (at >= 0)
+                    {
+                        profile.set_enabled(size_t(at), true);
+                        if (const long a = after_name.empty() ? -1 : profile.find(after_name); a >= 0)
+                            profile.move({size_t(at)}, size_t(a) + 1);
+                        commit(cfg);
+                        load(cfg, true);
+                    }
+                }
+                else
+                    error = err;
+                new_mod_action = 0;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(t("cancel")))
+                new_mod_action = 0, ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
         if (!remove_mod.empty() && !ImGui::IsPopupOpen("###remove_mod"))
             ImGui::OpenPopup("###remove_mod");
         const std::string remove_title = std::string(t("remove_mod")) + "###remove_mod";
@@ -1164,6 +1286,146 @@ namespace launcher
             ImGui::PopID();
         }
         ImGui::EndTable();
+    }
+
+    void ModsPage::set_color(size_t entry, const uint8_t *rgb)
+    {
+        if (entry >= profile.list.entries.size())
+            return;
+        const fs::path m = instance.mods_dir() / profile.list.entries[entry].name / "meta.ini";
+        mo2::QtIni meta;
+        std::string err;
+        if (!meta.load(m, err))
+            return void(error = err);
+        meta.set_raw("General", "color", mo2::color_raw(rgb));
+        if (!meta.save(m, err))
+            return void(error = err);
+        colors[entry] = rgb ? rgb[0] << 16 | rgb[1] << 8 | rgb[2] : -1;
+    }
+
+    void ModsPage::open_info(const std::string &mod)
+    {
+        info = {};
+        info.open = true;
+        info.mod = mod;
+        const fs::path dir = instance.mods_dir() / mod;
+        std::error_code ec;
+        for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+        {
+            if (it.depth() > 3)
+            {
+                it.disable_recursion_pending();
+                continue;
+            }
+            const std::string n = lower(it->path().filename().string());
+            const std::string ext = lower(it->path().extension().string());
+            if (it->is_regular_file(ec) && n != "meta.ini" &&
+                (ext == ".txt" || ext == ".md" || n.rfind("readme", 0) == 0 || n.rfind("changelog", 0) == 0))
+                info.texts.push_back(it->path());
+        }
+        std::sort(info.texts.begin(), info.texts.end());
+        mo2::QtIni meta;
+        std::string err;
+        meta.load(dir / "meta.ini", err);
+        snprintf(info.comments, sizeof info.comments, "%s", meta.get("General", "comments").c_str());
+        snprintf(info.notes.data(), info.notes.size(), "%s", meta.get("General", "notes").c_str());
+        info.version = meta.get("General", "version");
+        info.url = meta.get("General", "url");
+        info.installation_file = meta.get("General", "installationFile");
+    }
+
+    void ModsPage::draw_info_dialog(float scale)
+    {
+        if (info.open && !ImGui::IsPopupOpen("###info"))
+            ImGui::OpenPopup("###info");
+        ImGui::SetNextWindowSize(ImVec2(820 * scale, 560 * scale), ImGuiCond_Appearing);
+        const std::string title = info.mod + "###info";
+        if (!ImGui::BeginPopupModal(title.c_str(), nullptr))
+            return;
+        const fs::path dir = instance.mods_dir() / info.mod;
+        const float bottom = ImGui::GetFrameHeightWithSpacing() * 1.5f;
+        if (ImGui::BeginTabBar("##info_tabs"))
+        {
+            if (ImGui::BeginTabItem(t("info_texts")))
+            {
+                if (info.texts.empty())
+                    ImGui::TextDisabled("%s", t("no_texts"));
+                else
+                {
+                    ImGui::BeginChild("##texts", ImVec2(220 * scale, -bottom), ImGuiChildFlags_Borders);
+                    for (size_t i = 0; i < info.texts.size(); ++i)
+                        if (ImGui::Selectable(info.texts[i].lexically_relative(dir).c_str(), info.text == int(i)))
+                        {
+                            info.text = int(i);
+                            std::ifstream f(info.texts[i], std::ios::binary);
+                            std::ostringstream ss;
+                            ss << f.rdbuf();
+                            info.body = ss.str().substr(0, 1 << 20);
+                        }
+                    ImGui::EndChild();
+                    ImGui::SameLine();
+                    // read only: the text is the mod's own file
+                    ImGui::InputTextMultiline("##body", info.body.data(), info.body.size() + 1, ImVec2(-1, -bottom),
+                                              ImGuiInputTextFlags_ReadOnly);
+                }
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem(t("info_notes")))
+            {
+                ImGui::TextUnformatted(t("comment"));
+                ImGui::SetNextItemWidth(-1);
+                ImGui::InputText("##comments", info.comments, sizeof info.comments);
+                ImGui::InputTextMultiline("##notes", info.notes.data(), info.notes.size(), ImVec2(-1, -bottom * 1.8f));
+                if (ImGui::Button(t("save")))
+                {
+                    mo2::QtIni meta;
+                    std::string err;
+                    if (meta.load(dir / "meta.ini", err))
+                    {
+                        meta.set("General", "comments", info.comments);
+                        meta.set("General", "notes", info.notes.data());
+                        if (meta.save(dir / "meta.ini", err))
+                        {
+                            info.saved = t("saved");
+                            if (const long i = profile.find(info.mod); i >= 0 && size_t(i) < comments.size())
+                                comments[size_t(i)] = info.comments;
+                        }
+                    }
+                    if (!err.empty())
+                        info.saved = err;
+                }
+                ImGui::SameLine();
+                ImGui::TextDisabled("%s", info.saved.c_str());
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem(t("info_details")))
+            {
+                ImGui::TextDisabled("%s", t("version"));
+                ImGui::TextUnformatted(info.version.empty() ? "-" : info.version.c_str());
+                ImGui::TextDisabled("%s", t("url"));
+                if (info.url.rfind("http://", 0) == 0 || info.url.rfind("https://", 0) == 0)
+                {
+                    if (ImGui::TextLink(info.url.c_str()))
+                        SDL_OpenURL(info.url.c_str());
+                }
+                else
+                    ImGui::TextUnformatted("-");
+                ImGui::TextDisabled("%s", t("archive"));
+                ImGui::TextUnformatted(info.installation_file.empty() ? "-" : info.installation_file.c_str());
+                ImGui::TextDisabled("%s", t("folder"));
+                if (ImGui::TextLink(dir.c_str()))
+                    SDL_OpenURL(("file://" + dir.string()).c_str());
+                ImGui::EndTabItem();
+            }
+            ImGui::EndTabBar();
+        }
+        ImGui::SetCursorPosY(ImGui::GetWindowHeight() - ImGui::GetFrameHeightWithSpacing() - ImGui::GetStyle().WindowPadding.y);
+        if (ImGui::Button(t("close")))
+        {
+            info.open = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
     }
 
     bool ModsPage::draw_fomod(float scale)

@@ -25,6 +25,9 @@ namespace launcher
         std::vector<char> selected;             // per entry
         std::vector<std::string> versions;      // per entry: meta.ini version
         std::set<std::string> installed_from;   // meta.ini installationFile of every mod (file names)
+        std::vector<int> colors;                // per entry: meta.ini color as 0xRRGGBB, -1 none
+        std::vector<std::string> comments;      // per entry: meta.ini comments (MO2's Notes column)
+        size_t overwrite_files = 0;             // files in overwrite/
         std::set<std::string> collapsed;        // separators folded
         long anchor = -1;                       // shift-click range start
         char search[160] = {};
@@ -83,6 +86,23 @@ namespace launcher
         std::vector<Download> downloads; // newest first
         char downloads_search[160] = {};
         std::string remove_mod; // the mod the remove confirmation is for
+        // a new mod's name popup: 1 empty mod (placed after row new_mod_at), 2 from overwrite/
+        int new_mod_action = 0;
+        long new_mod_at = -1;
+        char new_mod_name[256] = {};
+
+        // the mod information window
+        struct InfoDialog
+        {
+            bool open = false;
+            std::string mod;
+            std::vector<fs::path> texts; // readme and other text files of the mod
+            int text = -1;
+            std::string body; // the chosen text file
+            char comments[512] = {};
+            std::vector<char> notes = std::vector<char>(64 * 1024, 0);
+            std::string version, url, installation_file, saved;
+        } info;
 
         // the right pane
         struct ConflictView
@@ -125,6 +145,9 @@ namespace launcher
         void draw_downloads(float scale);
         void draw_install_dialog(const Config &cfg, float scale);
         bool draw_fomod(float scale); // the installer's current step; true on its last one
+        void open_info(const std::string &mod);
+        void draw_info_dialog(float scale);
+        void set_color(size_t entry, const uint8_t *rgb); // nullptr: none
         void open_install(const fs::path &archive, const std::string &mod_name, bool reinstall);
         void start_install(const Config &cfg);
         void poll_job(const Config &cfg);
