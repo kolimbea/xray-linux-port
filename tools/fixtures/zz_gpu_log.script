@@ -1,0 +1,22 @@
+-- GPU timeline log (test fixture only, not part of GAMMA). Active only while appdata\gpu_log.txt exists:
+-- in the level, records the engine's gpu_timeline and logs its per-scope GPU times every 20 seconds.
+local t0, last
+local function update()
+	local now = time_global()
+	if not t0 then
+		t0 = now
+		get_console():execute("r__gpu_timeline 1")
+		return
+	end
+	if now - t0 > 15000 and (not last or now - last > 20000) then
+		last = now
+		get_console():execute("gpu_timeline log")
+	end
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "gpu_log.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end
