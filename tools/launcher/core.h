@@ -152,5 +152,8 @@ namespace launcher
     std::string crash_report_since(int64_t since);
     // ~/.local/share/applications entry that starts the installed launcher.
     bool install_desktop_entry();
+    // Rewrites that entry if the player made one with an earlier version (its icon, Exec and window class
+    // change between versions); does nothing in a Flatpak or when there is none. False if rewriting failed.
+    bool refresh_desktop_entry();
     bool version_newer(const std::string &a, const std::string &b); // a > b, "v0.2.1" style tags
 } // namespace launcher

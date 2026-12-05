@@ -1633,6 +1633,9 @@ int main(int argc, char **argv)
     launcher::mo2::set_write_root(launcher::data_dir());
     if (argc > 1)
         return command_line(argc, argv);
+    // an entry made by an older launcher keeps its old icon (the desktop shows the entry's, not the window's)
+    if (!launcher::refresh_desktop_entry())
+        fprintf(stderr, "launcher: could not update ~/.local/share/applications/xray-native.desktop\n");
     // the app id names the menu entry (xray-native.desktop, or the Flatpak's) whose icon the desktop shows;
     // the game's window carries the same one
     const char *flatpak = getenv("FLATPAK_ID");

@@ -829,4 +829,15 @@ namespace launcher
              "StartupWMClass=xray-native\n";
         return f.good();
     }
+
+    bool refresh_desktop_entry()
+    {
+        const char *home = getenv("HOME");
+        const char *flatpak = getenv("FLATPAK_ID");
+        std::error_code ec;
+        if (!home || (flatpak && *flatpak) ||
+            !fs::exists(fs::path(home) / ".local" / "share" / "applications" / "xray-native.desktop", ec))
+            return true;
+        return install_desktop_entry();
+    }
 } // namespace launcher
