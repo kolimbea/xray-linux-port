@@ -49,6 +49,8 @@ int main(int argc, char **argv)
     put(mods / "A" / "gamedata" / "scripts" / "a.script", "A\n");
     put(mods / "Old" / "gamedata" / "shaders" / "r3" / "old.ps", "Old\n");
     put(mods / "B" / "gamedata" / "shaders" / "r3" / "a.ps", "B\n");
+    put(mods / "B" / "gamedata" / "scripts" / "hid.script.mohidden", "B\n"); // hidden in MO2
+    put(mods / "B" / "gamedata" / "sounds.mohidden" / "x.ogg", "B\n");
     fs::create_directories(mo2 / "overwrite");
 
     Config c;
@@ -66,6 +68,10 @@ int main(int argc, char **argv)
         check(from("gamedata/scripts/a.script", mods / "A"), "A's own file");
         check(!fs::exists(game_dir() / "gamedata/shaders/r3/old.ps"), "unticked Old left out");
         check(from("gamedata/shaders/r3/base.ps", an), "Anomaly's loose gamedata");
+        check(!fs::exists(game_dir() / "gamedata/scripts/hid.script.mohidden") &&
+                  !fs::exists(game_dir() / "gamedata/sounds.mohidden"),
+              "files and folders MO2 hid left out");
+        check(hidden_path("a/b.mohidden/c") && !hidden_path("a/.mohidden") && !hidden_path("a/b.mohiddenx"), "hidden_path");
         check(!overlay_needed(c), "no rebuild right after building");
     }
 

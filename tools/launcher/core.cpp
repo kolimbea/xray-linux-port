@@ -1,5 +1,7 @@
 #include "core.h"
 
+#include <functional>
+
 #include "json.h"
 
 #include <algorithm>
@@ -444,6 +446,120 @@ namespace launcher
         return true;
     }
 
+    bool overlay_layers(const Config &config, const LocalMods &local, std::vector<Layer> &layers, std::string &error)
+    {
+        const fs::path mo2 = config.mo2_dir, profile = mo2 / "profiles" / config.profile;
+        layers = {{"anomaly", config.anomaly_dir}};
+        std::ifstream f(profile / "modlist.txt");
+        if (!f)
+            return error = "cannot read " + (profile / "modlist.txt").string(), false;
+        std::vector<std::string> mods;
+        std::set<std::string> listed; // every mod of the profile, ticked or not
+        std::string line;
+        while (std::getline(f, line))
+        {
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            if (line.size() < 2 || (line.size() >= 10 && line.compare(line.size() - 10, 10, "_separator") == 0))
+                continue;
+            const std::string name = line.substr(1);
+            listed.insert(name);
+            // mods.txt: a replaced mod is used at its priority even when unticked in MO2
+            if (!local.disable.count(name) && (line[0] == '+' || (line[0] == '-' && local.replace.count(name))))
+                mods.push_back(name);
+        }
+        // a misspelt name in mods.txt would silently change nothing
+        for (const auto &[m, p] : local.replace)
+            if (!listed.count(m))
+                return error = "mods.txt: no mod \"" + m + "\" in profile " + config.profile, false;
+        for (const auto &m : local.disable)
+            if (!listed.count(m))
+                return error = "mods.txt: no mod \"" + m + "\" in profile " + config.profile, false;
+        std::reverse(mods.begin(), mods.end()); // modlist.txt: highest priority first
+        for (const auto &m : mods)
+        {
+            const auto r = local.replace.find(m);
+            layers.push_back({r == local.replace.end() ? m : "mods.txt:" + m, r == local.replace.end() ? mo2 / "mods" / m : r->second});
+        }
+        layers.push_back({"overwrite", mo2 / "overwrite"});
+        for (const auto &t : local.top)
+            layers.push_back({"mods.txt:top " + t.filename().string(), t});
+        // gamedata the engine version ships (menus and shaders for its features), above every mod:
+        // share/xray-native/gamedata/<layer>/gamedata/..., layers in name order
+        std::vector<fs::path> engine_layers;
+        std::error_code lec;
+        for (const auto &e : fs::directory_iterator(versions_dir() / config.version / "share" / "xray-native" / "gamedata", lec))
+            if (e.is_directory(lec))
+                engine_layers.push_back(e.path());
+        std::sort(engine_layers.begin(), engine_layers.end());
+        // An engine layer may replace mod files (dlss_gamma: the upscaler's motion vectors and jitter in
+        // SSS 23 shaders). Its overrides.sha256 names the file each replacement was made from; see build_overlay.
+        for (const auto &l : engine_layers)
+            layers.push_back({"engine:" + l.filename().string(), l});
+        return true;
+    }
+
+    bool hidden_path(const std::string &rel)
+    {
+        // MO2 hides a file or a folder by appending ".mohidden" to its name
+        static const std::string suffix = ".mohidden";
+        size_t b = 0;
+        while (b <= rel.size())
+        {
+            const size_t e = std::min(rel.find('/', b), rel.size());
+            if (e - b > suffix.size() && rel.compare(e - suffix.size(), suffix.size(), suffix) == 0)
+                return true;
+            b = e + 1;
+        }
+        return false;
+    }
+
+    void scan_layer(const fs::path &base, bool drop_loose_gamedata,
+                    const std::function<void(const std::string &rel, const fs::path &file, bool appdata)> &visit)
+    {
+        std::error_code ec;
+        for (const auto &top : fs::directory_iterator(base, ec))
+        {
+            const std::string t = lower(top.path().filename().string());
+            const bool is_appdata = t == "appdata";
+            if (t != "db" && t != "gamedata" && !is_appdata)
+                continue;
+            for (auto it = fs::recursive_directory_iterator(top.path(), fs::directory_options::follow_directory_symlink, ec);
+                 it != fs::recursive_directory_iterator(); it.increment(ec))
+            {
+                if (ec)
+                    break;
+                // lexical: fs::relative resolves symlinks, so a file that is a link into another folder got a "../" path
+                const std::string rel = lower(it->path().lexically_relative(base).string());
+                // SSS 24's GAMMA instructions have players delete Anomaly's loose gamedata except configs/
+                if (drop_loose_gamedata && t == "gamedata" && rel.rfind("gamedata/configs/", 0) != 0)
+                {
+                    if (it->is_directory(ec) && rel != "gamedata/configs")
+                        it.disable_recursion_pending();
+                    continue;
+                }
+                if (is_appdata && it.depth() == 0 && it->is_directory(ec))
+                {
+                    const std::string sub = lower(it->path().filename().string());
+                    if (sub == "savedgames" || sub == "logs" || sub == "shaders_cache" || sub == "screenshots" || sub == "reshade-shaders")
+                    {
+                        it.disable_recursion_pending();
+                        continue;
+                    }
+                }
+                if (hidden_path(rel))
+                {
+                    if (it->is_directory(ec))
+                        it.disable_recursion_pending();
+                    continue;
+                }
+                if (!it->is_regular_file(ec))
+                    continue;
+                visit(rel, it->path(), is_appdata);
+            }
+        }
+    }
+
     void build_overlay(Task &task, Config &config)
     {
         task.set_status("reading the mod list");
@@ -451,54 +567,9 @@ namespace launcher
         LocalMods local;
         if (std::string err; !read_local_mods(local, err))
             return task.fail(err), task.running = false, void();
-        const fs::path mo2 = config.mo2_dir, profile = mo2 / "profiles" / config.profile;
-        std::vector<std::pair<std::string, fs::path>> layers{{"anomaly", config.anomaly_dir}};
-        {
-            std::ifstream f(profile / "modlist.txt");
-            std::vector<std::string> mods;
-            std::set<std::string> listed; // every mod of the profile, ticked or not
-            std::string line;
-            while (std::getline(f, line))
-            {
-                if (!line.empty() && line.back() == '\r')
-                    line.pop_back();
-                if (line.size() < 2 || (line.size() >= 10 && line.compare(line.size() - 10, 10, "_separator") == 0))
-                    continue;
-                const std::string name = line.substr(1);
-                listed.insert(name);
-                // mods.txt: a replaced mod is used at its priority even when unticked in MO2
-                if (!local.disable.count(name) && (line[0] == '+' || (line[0] == '-' && local.replace.count(name))))
-                    mods.push_back(name);
-            }
-            // a misspelt name in mods.txt would silently change nothing
-            for (const auto &[m, p] : local.replace)
-                if (!listed.count(m))
-                    return task.fail("mods.txt: no mod \"" + m + "\" in profile " + config.profile), task.running = false, void();
-            for (const auto &m : local.disable)
-                if (!listed.count(m))
-                    return task.fail("mods.txt: no mod \"" + m + "\" in profile " + config.profile), task.running = false, void();
-            std::reverse(mods.begin(), mods.end()); // modlist.txt: highest priority first
-            for (const auto &m : mods)
-            {
-                const auto r = local.replace.find(m);
-                layers.emplace_back(r == local.replace.end() ? m : "mods.txt:" + m, r == local.replace.end() ? mo2 / "mods" / m : r->second);
-            }
-            layers.emplace_back("overwrite", mo2 / "overwrite");
-            for (const auto &t : local.top)
-                layers.emplace_back("mods.txt:top " + t.filename().string(), t);
-            // gamedata the engine version ships (menus and shaders for its features), above every mod:
-            // share/xray-native/gamedata/<layer>/gamedata/..., layers in name order
-            std::vector<fs::path> engine_layers;
-            std::error_code lec;
-            for (const auto &e : fs::directory_iterator(versions_dir() / config.version / "share" / "xray-native" / "gamedata", lec))
-                if (e.is_directory(lec))
-                    engine_layers.push_back(e.path());
-            std::sort(engine_layers.begin(), engine_layers.end());
-            // An engine layer may replace mod files (dlss_gamma: the upscaler's motion vectors and jitter in
-            // SSS 23 shaders). Its overrides.sha256 names the file each replacement was made from; see below.
-            for (const auto &l : engine_layers)
-                layers.emplace_back("engine:" + l.filename().string(), l);
-        }
+        std::vector<Layer> layers;
+        if (std::string err; !overlay_layers(config, local, layers, err))
+            return task.fail(err), task.running = false, void();
         task.set_status("scanning " + std::to_string(layers.size()) + " layers");
         std::map<std::string, fs::path> winners, appdata; // lower-case relative path -> source
         std::vector<std::string> skipped;                 // engine overrides left out: "layer: path (reason)"
@@ -506,12 +577,12 @@ namespace launcher
         for (size_t li = 0; li < layers.size(); ++li)
         {
             task.progress = 0.5f * float(li) / float(layers.size());
-            const fs::path &base = layers[li].second;
+            const fs::path &base = layers[li].dir;
             // "<sha256>  <path>": the replacement applies only over that exact file, so a different version of
             // the mod (SSS 24 instead of 23) or another mod's copy keeps its own file instead of losing its
             // changes; "-" = over the base game's packed file, i.e. only while no mod has a loose copy
             std::map<std::string, std::string> made_from;
-            if (layers[li].first.rfind("engine:", 0) == 0)
+            if (layers[li].name.rfind("engine:", 0) == 0)
             {
                 std::ifstream mf(base / "overrides.sha256");
                 for (std::string line; std::getline(mf, line);)
@@ -523,63 +594,32 @@ namespace launcher
                         made_from[lower(line.substr(sp + 2))] = line.substr(0, sp);
                 }
             }
-            for (const auto &top : fs::directory_iterator(base, ec))
-            {
-                const std::string t = lower(top.path().filename().string());
-                const bool is_appdata = t == "appdata";
-                if (t != "db" && t != "gamedata" && !is_appdata)
-                    continue;
-                for (auto it = fs::recursive_directory_iterator(top.path(), fs::directory_options::follow_directory_symlink, ec);
-                     it != fs::recursive_directory_iterator(); it.increment(ec))
+            scan_layer(base, local.drop_anomaly_gamedata && li == 0, [&](const std::string &rel, const fs::path &file, bool is_appdata) {
+                if (const auto m = made_from.find(rel); m != made_from.end())
                 {
-                    if (ec)
-                        break;
-                    // lexical: fs::relative resolves symlinks, so a file that is a link into another folder got a "../" path
-                    const std::string rel = lower(it->path().lexically_relative(base).string());
-                    // SSS 24's GAMMA instructions have players delete Anomaly's loose gamedata except configs/
-                    if (local.drop_anomaly_gamedata && li == 0 && t == "gamedata" && rel.rfind("gamedata/configs/", 0) != 0)
+                    const auto below = winners.find(rel);
+                    std::string why;
+                    if (m->second == "-")
                     {
-                        if (it->is_directory(ec) && rel != "gamedata/configs")
-                            it.disable_recursion_pending();
-                        continue;
+                        if (below != winners.end())
+                            why = "a mod replaces it";
                     }
-                    if (is_appdata && it.depth() == 0 && it->is_directory(ec))
+                    else if (below == winners.end())
+                        why = "the mod it changes is not installed";
+                    else
                     {
-                        const std::string sub = lower(it->path().filename().string());
-                        if (sub == "savedgames" || sub == "logs" || sub == "shaders_cache" || sub == "screenshots" || sub == "reshade-shaders")
-                        {
-                            it.disable_recursion_pending();
-                            continue;
-                        }
+                        std::string sum;
+                        if (!run("sha256sum " + sh(below->second.string()), &sum) || sum.compare(0, 64, m->second) != 0)
+                            why = "the installed version differs";
                     }
-                    if (!it->is_regular_file(ec))
-                        continue;
-                    if (const auto m = made_from.find(rel); m != made_from.end())
+                    if (!why.empty())
                     {
-                        const auto below = winners.find(rel);
-                        std::string why;
-                        if (m->second == "-")
-                        {
-                            if (below != winners.end())
-                                why = "a mod replaces it";
-                        }
-                        else if (below == winners.end())
-                            why = "the mod it changes is not installed";
-                        else
-                        {
-                            std::string sum;
-                            if (!run("sha256sum " + sh(below->second.string()), &sum) || sum.compare(0, 64, m->second) != 0)
-                                why = "the installed version differs";
-                        }
-                        if (!why.empty())
-                        {
-                            skipped.push_back(layers[li].first + ": " + rel + " (" + why + ")");
-                            continue;
-                        }
+                        skipped.push_back(layers[li].name + ": " + rel + " (" + why + ")");
+                        return;
                     }
-                    (is_appdata ? appdata : winners)[rel] = it->path();
                 }
-            }
+                (is_appdata ? appdata : winners)[rel] = file;
+            });
         }
         const fs::path game = game_dir();
         fs::create_directories(game);
