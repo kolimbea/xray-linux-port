@@ -1,4 +1,5 @@
 #include "mods_page.h"
+#include "ui.h"
 
 #include "imgui.h"
 
@@ -156,7 +157,8 @@ namespace launcher
             return it == s.end() ? key : (ui_russian() ? it->second.second : it->second.first);
         }
 
-        const ImVec4 kSepColor(0.82f, 0.62f, 0.30f, 1.f), kMissing(0.95f, 0.45f, 0.35f, 1.f), kNative(0.45f, 0.75f, 0.95f, 1.f);
+        // the launcher's tokens (ui.h): separators in the accent, missing mods as failures, native-only layers neutral
+        const ImVec4 kSepColor = ui::kAmber, kMissing = ui::kError, kNative = ui::kSilver;
 
         std::string lower(std::string s)
         {
@@ -796,7 +798,7 @@ namespace launcher
                 {
                     bool on = e.enabled();
                     ImGui::BeginDisabled(busy || e.state == '*');
-                    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.27f, 0.26f, 0.23f, 1.f)); // an empty box stays visible
+                    ImGui::PushStyleColor(ImGuiCol_FrameBg, ui::rgb(0x343B3E)); // an empty box stays visible
                     const bool clicked = ImGui::Checkbox("##on", &on);
                     ImGui::PopStyleColor();
                     if (clicked)
@@ -1113,7 +1115,10 @@ namespace launcher
         const std::string native_label = std::string(t("native")) + (have_local ? ": " + std::to_string(local_lines) : std::string()) + "###native";
         if (!have_local)
             ImGui::SetNextItemOpen(true); // a mistake in mods.txt stops the game: shown, not folded away
+        ImGui::PushStyleColor(ImGuiCol_Header, ui::kRaised);
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ui::rgb(0x343B3E));
         native_open = ImGui::CollapsingHeader(native_label.c_str());
+        ImGui::PopStyleColor(2);
         if (!native_open)
             return;
         if (!have_local)
@@ -1586,7 +1591,7 @@ namespace launcher
         }
         else
         {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.18f, 0.15f, 1.f));
+            ImGui::PushStyleColor(ImGuiCol_Button, ui::rgb(0xB8734E, 0.55f));
             if (ImGui::Button(t("confirm_delete")))
             {
                 std::string err;

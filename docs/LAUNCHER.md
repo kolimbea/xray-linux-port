@@ -38,12 +38,20 @@ Steam Runtime build.
   Rebuild the overlay when modlist.txt changed.
 - Play: starts `bin/xray_vk -nointro` in `game/` with LD_LIBRARY_PATH=<version>/lib; shows the last
   crash report (logs/crash_*.log) if the game ended with one.
-- Look: one amber palette for every ImGui colour (no default blue left), a navigation column with the
-  active page marked and a dot when an update waits, cards for grouped content.
-- Screens: Play (a banner with the last save's picture, scaled up and blurred on the CPU so it is soft
-  with any renderer, the Play button and version; cards with the last save and the mod profile's
-  counts), Mods (below), Updates (release notes with their Markdown shown as text,
-  install / roll back; the check runs on a thread of its own, so it never holds up Play), Settings (GAMMA folder, open logs folder, game arguments such as `-dbg`).
+- Look (ui.h / ui.cpp, the design system): graphite backgrounds, one muted amber accent (#C49A62),
+  copper for warnings, silver for technical values; regular and bold faces of the system font;
+  buttons, cards, status rows, badges, line icons drawn with ImDrawList, page fades, toasts.
+  The window's minimum is 960x620; `XR_LAUNCHER_SIZE=WxH` sets its size for layout tests.
+- Facts come from the system (probe.h / probe.cpp, on a thread): the Vulkan loader (dlopen, an
+  instance and its devices with the driver string), /proc/cpuinfo, /proc/meminfo, os-release,
+  Anomaly's changes*.txt, GAMMA's version.txt, the engine binary's date. Nothing is hardcoded.
+- Screens: Dashboard (a banner with one of the game's loading screens, the Play and Configure
+  buttons, engine and channel; System, Game and Last save cards), Game (engine versions with their
+  build dates, folders, the MO2 profile, install state, a file check that looks for links of the
+  game folder whose file is gone, game arguments such as `-dbg`), Mods (below), Updates (release
+  cards with their notes; the check runs on its own thread, so it never holds up Play), About
+  (project, licenses, language, menu entry). Ends of jobs (install, overlay, update check, file
+  check) are reported as toasts.
 
 ## Mods page (ADR 0003: the launcher replaces MO2 for the native game)
 Works on the MO2 instance in MO2's formats (mo2.cpp); writes only on the player's actions.
