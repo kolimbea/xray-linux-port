@@ -1,5 +1,7 @@
 # xray-linux-port
 
+![X-Ray Native](docs/images/logo.png)
+
 A native Linux port of the X-Ray Monolith engine (the engine of S.T.A.L.K.E.R. Anomaly and the GAMMA
 modpack) with its own Vulkan 1.3 renderer — no Wine, Proton or DXVK at run time.
 
