@@ -17,8 +17,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   measurements with the display on (OPEN_QUESTIONS Q18), CI activation (branch ci-workflow).
 - 2026-12-04/05: the launcher's Mods page replaces MO2 (ADR 0003, docs/LAUNCHER.md; branch mod-manager,
   worktree build/mm-wt): list, profiles, conflicts and Data, archive installs (libarchive), FOMOD
-  (pugixml), mod info, colours, overwrite, saves (with Proton import). Next: a check with the real MO2
-  through Wine on a copy, then merge into main and a release.
+  (pugixml), mod info, colours, overwrite, saves (with Proton import), rename a mod (every profile),
+  hide/unhide files (.mohidden). 2026-12-05: launcher redesign (ui.h design system, probe.h system
+  facts; pages Dashboard, Game, Mods, Updates, About; toasts; file check of the game folder).
+  Next: a check with the real MO2 through Wine on a copy (formats are tested byte for byte against the
+  real instance), then merge into main and a release.
 - 2026-12-03/04: release work moved to monolith branch `stage-4-upscale` (worktree build/mt-wt, build dir
   build/monolith-mt; `monolith/` is checked out detached at the same commit for tools/package.sh).
   Merged demonized's MT branch of 2026-11-27 (94 commits). Own JPEG/PNG/BMP decoder (D3DX-compatible,
