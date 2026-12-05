@@ -15,6 +15,10 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 - Current work (2026-11-27): roadmap of docs/technical-audit/ROADMAP.md — phase 1 and most of phase 2
   done (status table at its end). Next: packaging, Tracy, AMD/Intel tests, SSFX AO, full-screen
   measurements with the display on (OPEN_QUESTIONS Q18), CI activation (branch ci-workflow).
+- 2026-12-05 (monolith b17b20cb, branch stage-4-upscale): tessellation works (r4_enable_tessellation):
+  patch constants get Vulkan locations, patch size as dynamic state, hull next stage fixed. GAMMA bench
+  save renders on NVIDIA (23.7 ms/frame, same as without) and RADV with no "! vk" lines; NPCs with
+  model_pn get PN-triangle smoothing. tests/vk_shaders covers the VS+HS+DS+PS program.
 - 2026-12-03/04: release work moved to monolith branch `stage-4-upscale` (worktree build/mt-wt, build dir
   build/monolith-mt; `monolith/` is checked out detached at the same commit for tools/package.sh).
   Merged demonized's MT branch of 2026-11-27 (94 commits). Own JPEG/PNG/BMP decoder (D3DX-compatible,
