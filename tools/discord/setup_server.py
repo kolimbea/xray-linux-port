@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Sets up the project's Discord server from tools/discord/server.json through the Discord bot API (v10).
 
-Creates what is missing (roles, categories, channels, the pinned info messages, the release webhook) and
-leaves what exists alone, so it can be run again after server.json changes. The bot must be on the server
+Creates what is missing (roles, categories, channels, the pinned info messages, the release webhook),
+brings what exists to the layout (names with emoji, role colours, the bot's pinned messages, the icon)
+and leaves everything else alone, so it can be run again after server.json changes. The bot must be on the server
 with the Administrator permission. Standard library only.
 
-  tools/discord/setup_server.py [--guild ID] [--dry-run]
+  tools/discord/setup_server.py [--guild ID] [--dry-run] [--icon]
 
 The bot token is read from ~/.config/xray-native/discord-bot.token (never printed); the release webhook's
 URL, a secret, goes to ~/.config/xray-native/discord-releases.webhook (mode 600).
 """
 import argparse
+import base64
 import json
 import os
 import sys
@@ -88,17 +90,44 @@ def channel_payload(spec, kind, parent, everyone, readonly):
     return p
 
 
-def mention_channels(text, ids):
-    # server.json writes <#name>; Discord needs <#id>
-    for name, cid in ids.items():
-        text = text.replace(f"<#{name}>", f"<#{cid}>")
-    return text
+def mention_channels(value, ids):
+    # server.json writes <#name>; Discord needs <#id> (in every string of an embed)
+    if isinstance(value, str):
+        for name, cid in ids.items():
+            value = value.replace(f"<#{name}>", f"<#{cid}>")
+        return value
+    if isinstance(value, list):
+        return [mention_channels(v, ids) for v in value]
+    if isinstance(value, dict):
+        return {k: mention_channels(v, ids) for k, v in value.items()}
+    return value
+
+
+def full_name(spec, sep):
+    return f"{spec['emoji']}{sep}{spec['name']}" if spec.get("emoji") else spec["name"]
+
+
+def base_name(name, sep):
+    # "📦・releases" -> "releases", "📌 INFO" -> "info": matches channels made before the emoji were added
+    return name.split(sep, 1)[-1].lower()
+
+
+def embed_of(msg, accent):
+    e = {"color": accent, "title": msg["title"], "description": msg["description"]}
+    if msg.get("url"):
+        e["url"] = msg["url"]
+    if msg.get("thumbnail"):
+        e["thumbnail"] = {"url": msg["thumbnail"]}
+    if msg.get("fields"):
+        e["fields"] = [{"name": f["name"], "value": f["value"], "inline": False} for f in msg["fields"]]
+    return e
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--guild", help="server id (needed when the bot is on more than one server)")
     ap.add_argument("--dry-run", action="store_true", help="only print what would be created")
+    ap.add_argument("--icon", action="store_true", help="set the icon even when the server has one")
     args = ap.parse_args()
 
     try:
@@ -106,6 +135,7 @@ def main():
     except OSError as e:
         sys.exit(f"no bot token: {e}")
     layout = json.load(open(LAYOUT, encoding="utf-8"))
+    accent = layout.get("accent", 0)
     api = Api(token, args.dry_run)
     me = api.call("GET", "/users/@me")
     guild = pick_guild(api, args.guild)
@@ -114,32 +144,49 @@ def main():
     if layout.get("name") and guild["name"] != layout["name"]:
         print(f"rename the server to {layout['name']}")
         api.call("PATCH", f"/guilds/{gid}", {"name": layout["name"]})
+    if layout.get("icon") and (args.icon or not guild.get("icon")):
+        path = os.path.normpath(os.path.join(os.path.dirname(LAYOUT), layout["icon"]))
+        print(f"server icon from {path}")
+        with open(path, "rb") as f:
+            api.call("PATCH", f"/guilds/{gid}", {"icon": "data:image/png;base64," + base64.b64encode(f.read()).decode()})
 
     roles = {r["name"]: r for r in api.call("GET", f"/guilds/{gid}/roles")}
     everyone = gid  # the @everyone role has the server's id
     for spec in layout["roles"]:
-        if spec["name"] in roles:
-            continue
-        print(f"role {spec['name']}")
-        api.call("POST", f"/guilds/{gid}/roles", {"name": spec["name"], "color": spec.get("color", 0),
-                                                 "hoist": spec.get("hoist", False), "mentionable": False})
+        body = {"name": spec["name"], "color": spec.get("color", 0), "hoist": spec.get("hoist", False)}
+        r = roles.get(spec["name"])
+        if not r:
+            print(f"role {spec['name']}")
+            api.call("POST", f"/guilds/{gid}/roles", dict(body, mentionable=False))
+        elif r["color"] != body["color"] or r["hoist"] != body["hoist"]:
+            print(f"role {spec['name']}: colour")
+            api.call("PATCH", f"/guilds/{gid}/roles/{r['id']}", body)
 
     existing = api.call("GET", f"/guilds/{gid}/channels")
-    by_key = {(c["name"], c.get("parent_id"), c["type"] == CATEGORY): c for c in existing}
     ids = {}
     made = []  # (channel spec, channel id) in layout order
     for cat in layout["categories"]:
-        c = next((x for x in existing if x["type"] == CATEGORY and x["name"].lower() == cat["name"].lower()), None)
+        cname = full_name(cat, " ")
+        c = next((x for x in existing
+                  if x["type"] == CATEGORY and base_name(x["name"], " ") == cat["name"].lower()), None)
         if not c:
-            print(f"category {cat['name']}")
+            print(f"category {cname}")
             c = api.call("POST", f"/guilds/{gid}/channels",
-                         channel_payload({"name": cat["name"]}, CATEGORY, None, everyone, cat.get("readonly")))
+                         channel_payload({"name": cname}, CATEGORY, None, everyone, cat.get("readonly")))
+        elif c["name"] != cname:
+            print(f"category {c['name']} -> {cname}")
+            api.call("PATCH", f"/channels/{c['id']}", {"name": cname})
         for spec in cat["channels"]:
             kind = FORUM if spec.get("type") == "forum" else TEXT
-            ch = by_key.get((spec["name"], c["id"], False))
+            name = full_name(spec, "・")
+            ch = next((x for x in existing if x.get("parent_id") == c["id"] and x["type"] != CATEGORY
+                       and base_name(x["name"], "・") == spec["name"]), None)
+            if ch and (ch["name"] != name or (ch.get("topic") or "") != spec.get("topic", "")):
+                print(f"channel #{ch['name']} -> #{name}")
+                api.call("PATCH", f"/channels/{ch['id']}", {"name": name, "topic": spec.get("topic", "")})
             if not ch:
-                print(f"channel #{spec['name']}" + (" (forum)" if kind == FORUM else ""))
-                payload = channel_payload(spec, kind, c["id"], everyone, cat.get("readonly"))
+                print(f"channel #{name}" + (" (forum)" if kind == FORUM else ""))
+                payload = channel_payload(dict(spec, name=name), kind, c["id"], everyone, cat.get("readonly"))
                 try:
                     ch = api.call("POST", f"/guilds/{gid}/channels", payload)
                 except ApiError as e:
@@ -152,16 +199,29 @@ def main():
             ids[spec["name"]] = ch["id"]
             made.append((spec, ch["id"]))
 
+    settings = layout.get("settings", {})
+    patch = {}
+    if settings.get("system_channel") in ids:
+        patch["system_channel_id"] = ids[settings["system_channel"]]
+    if "default_message_notifications" in settings:
+        patch["default_message_notifications"] = settings["default_message_notifications"]
+    if patch:
+        print("server settings: " + ", ".join(patch))
+        api.call("PATCH", f"/guilds/{gid}", patch)
+
     for spec, cid in made:
         key = spec.get("message")
         if key and not args.dry_run:
+            body = {"content": "", "embeds": [mention_channels(embed_of(layout["messages"][key], accent), ids)]}
             pins = api.call("GET", f"/channels/{cid}/pins")
-            if any(m["author"]["id"] == me["id"] for m in pins):
-                continue
-            print(f"message in #{spec['name']}")
-            m = api.call("POST", f"/channels/{cid}/messages",
-                         {"content": mention_channels(layout["messages"][key], ids)})
-            api.call("PUT", f"/channels/{cid}/pins/{m['id']}")
+            mine = next((m for m in pins if m["author"]["id"] == me["id"]), None)
+            if mine:
+                print(f"message in #{spec['name']} updated")
+                api.call("PATCH", f"/channels/{cid}/messages/{mine['id']}", body)
+            else:
+                print(f"message in #{spec['name']}")
+                m = api.call("POST", f"/channels/{cid}/messages", body)
+                api.call("PUT", f"/channels/{cid}/pins/{m['id']}")
         hook = spec.get("webhook")
         if hook and not args.dry_run:
             hooks = api.call("GET", f"/channels/{cid}/webhooks")

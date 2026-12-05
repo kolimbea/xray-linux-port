@@ -1,48 +1,79 @@
 {
   "name": "X-Ray Native",
+  "icon": "../packaging/xray-native-256.png",
+  "accent": 12884578,
+  "settings": {"system_channel": "general", "default_message_notifications": 1},
   "roles": [
-    {"name": "Developer", "color": 13146722, "hoist": true},
+    {"name": "Developer", "color": 12884578, "hoist": true},
     {"name": "Tester", "color": 12088142, "hoist": true}
   ],
   "categories": [
     {
       "name": "INFO",
+      "emoji": "📌",
       "readonly": true,
       "channels": [
-        {"name": "welcome", "topic": "What this is and where to start", "message": "welcome"},
-        {"name": "rules", "topic": "Server rules", "message": "rules"},
-        {"name": "releases", "topic": "New versions (posted automatically from GitHub releases)", "webhook": "GitHub releases"},
-        {"name": "install", "topic": "How to install and update", "message": "install"}
+        {"name": "welcome", "emoji": "👋", "topic": "What this is and where to start", "message": "welcome"},
+        {"name": "rules", "emoji": "📜", "topic": "Server rules", "message": "rules"},
+        {"name": "releases", "emoji": "📦", "topic": "New versions (posted with every GitHub release)", "webhook": "GitHub releases"},
+        {"name": "install", "emoji": "🛠", "topic": "How to install and update", "message": "install"}
       ]
     },
     {
       "name": "SUPPORT",
+      "emoji": "🩺",
       "channels": [
-        {"name": "help", "type": "forum", "topic": "One post per problem. Attach xray_*.log and crash_*.log, your distro, GPU and driver."},
-        {"name": "bug-reports", "topic": "Reproducible bugs. Read the pinned message first.", "message": "bugs"},
-        {"name": "mods-compat", "topic": "Which mods work, which do not, and what they need"}
+        {"name": "help", "emoji": "❓", "type": "forum", "topic": "One post per problem. Attach xray_*.log and crash_*.log, your distro, GPU and driver."},
+        {"name": "bug-reports", "emoji": "🐞", "topic": "Reproducible bugs. Read the pinned message first.", "message": "bugs"},
+        {"name": "mods-compat", "emoji": "🧩", "topic": "Which mods work, which do not, and what they need"}
       ]
     },
     {
       "name": "COMMUNITY",
+      "emoji": "☢",
       "channels": [
-        {"name": "general", "topic": "Anything about the port, Anomaly and GAMMA on Linux"},
-        {"name": "screenshots", "topic": "Show the Zone running natively"},
-        {"name": "ru-ua", "topic": "Русский / українська"}
+        {"name": "general", "emoji": "💬", "topic": "Anything about the port, Anomaly and GAMMA on Linux"},
+        {"name": "screenshots", "emoji": "📸", "topic": "Show the Zone running natively"},
+        {"name": "ru-ua", "emoji": "🌍", "topic": "Русский / українська"}
       ]
     },
     {
       "name": "DEV",
+      "emoji": "⚙",
       "channels": [
-        {"name": "dev", "topic": "Engine, Vulkan renderer and launcher development"},
-        {"name": "benchmarks", "topic": "Frame times, GPU breakdowns, comparisons with Proton"}
+        {"name": "dev", "emoji": "🔧", "topic": "Engine, Vulkan renderer and launcher development"},
+        {"name": "benchmarks", "emoji": "📊", "topic": "Frame times, GPU breakdowns, comparisons with Proton"}
       ]
     }
   ],
   "messages": {
-    "welcome": "**X-Ray Native**: a native Linux port of the X-Ray Monolith engine (S.T.A.L.K.E.R. Anomaly / G.A.M.M.A.) with its own Vulkan renderer and a launcher that manages your mods.\n\n**Unofficial and in alpha.** This is not the Anomaly or GAMMA team: please do not ask their support about this port; report problems here or on GitHub.\n\n- Code and releases: https://github.com/kolimbea/xray-linux-port\n- Install: <#install>\n- Problems: <#help> · bugs: <#bug-reports>\n- Русский / українська: <#ru-ua>",
-    "rules": "1. Be decent. No harassment, hate or personal attacks.\n2. No piracy: you need your own copy of the game data (Anomaly, and GAMMA if you play it). Do not share game files.\n3. No ads or unrelated self-promotion.\n4. Support questions go to <#help>, one post per problem.\n5. Do not ask the Anomaly or GAMMA teams for help with this port.\n6. Do not run files from strangers; releases come only from the GitHub page.",
-    "install": "**Install** — full guide: https://github.com/kolimbea/xray-linux-port/blob/main/docs/INSTALL.md\n\n1. Download the latest release (AppImage, .deb or .tar.gz): https://github.com/kolimbea/xray-linux-port/releases\n2. Start the launcher and point it at your Anomaly folder (and your GAMMA / MO2 instance, if you play GAMMA). Your files are only read; the launcher works on its own copy of the MO2 instance.\n3. Press Play.\n\n**Update**: the launcher's Updates page installs new versions.\nRequirements: x86-64 Linux with glibc 2.41 or newer and a Vulkan 1.3 GPU driver.",
-    "bugs": "**How to report a bug**\n\n- What happened and what you expected; steps to get there (a save helps).\n- Logs: `xray_*.log` and `crash_*.log` from `~/.local/share/xray-native/game/appdata/logs/`\n- Distro, kernel, GPU and driver version, CPU, RAM (`inxi -GSC` or `vulkaninfo --summary`).\n- The port version (launcher → Updates) and your mod list if you use mods.\n\nYou can also open an issue: https://github.com/kolimbea/xray-linux-port/issues"
+    "welcome": {
+      "title": "Welcome to X-Ray Native",
+      "thumbnail": "https://raw.githubusercontent.com/kolimbea/xray-linux-port/main/tools/packaging/xray-native-256.png",
+      "description": "A **native Linux port** of the X-Ray Monolith engine — S.T.A.L.K.E.R. Anomaly and G.A.M.M.A. — with its own **Vulkan renderer** and a launcher that manages your mods. No Wine, Proton or DXVK.\n\n⚠️ **Unofficial, in alpha.** This is not the Anomaly or GAMMA team: please do not ask their support about this port.",
+      "fields": [
+        {"name": "Get it", "value": "[GitHub releases](https://github.com/kolimbea/xray-linux-port/releases) · <#install>"},
+        {"name": "Need help?", "value": "<#help> · bugs: <#bug-reports>"},
+        {"name": "Русский / українська", "value": "<#ru-ua>"}
+      ],
+      "url": "https://github.com/kolimbea/xray-linux-port"
+    },
+    "rules": {
+      "title": "Rules",
+      "description": "**1.** Be decent. No harassment, hate or personal attacks.\n**2.** No piracy: you need your own copy of the game data (Anomaly, and GAMMA if you play it). Do not share game files.\n**3.** No ads or unrelated self-promotion.\n**4.** Support questions go to <#help>, one post per problem.\n**5.** Do not ask the Anomaly or GAMMA teams for help with this port.\n**6.** Do not run files from strangers: releases come only from the GitHub page."
+    },
+    "install": {
+      "title": "Install and update",
+      "url": "https://github.com/kolimbea/xray-linux-port/blob/main/docs/INSTALL.md",
+      "description": "**1.** Download the latest release — AppImage, .deb or .tar.gz — from [GitHub](https://github.com/kolimbea/xray-linux-port/releases).\n**2.** Start the launcher and point it at your Anomaly folder, and at your GAMMA / MO2 instance if you play GAMMA. Your files are only read: the launcher works on its own copy of the MO2 instance.\n**3.** Press **Play**.\n\nNew versions install from the launcher's **Updates** page.",
+      "fields": [
+        {"name": "Requirements", "value": "x86-64 Linux with glibc 2.41+ (Debian 13, Ubuntu 25.04, Fedora 42, Arch) · a Vulkan 1.3 driver with `VK_EXT_shader_object`"},
+        {"name": "Full guide", "value": "[English](https://github.com/kolimbea/xray-linux-port/blob/main/docs/INSTALL.md) · [по-русски](https://github.com/kolimbea/xray-linux-port/blob/main/docs/INSTALL.ru.md)"}
+      ]
+    },
+    "bugs": {
+      "title": "How to report a bug",
+      "description": "• What happened and what you expected; steps to get there (a save helps).\n• Logs: `xray_*.log` and `crash_*.log` from `~/.local/share/xray-native/game/appdata/logs/`\n• Distro, kernel, GPU and driver version, CPU, RAM (`inxi -GSC` or `vulkaninfo --summary`).\n• The port version (launcher → Updates) and your mod list if you use mods.\n\nOr open an [issue on GitHub](https://github.com/kolimbea/xray-linux-port/issues)."
+    }
   }
 }
