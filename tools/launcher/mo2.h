@@ -99,6 +99,30 @@ namespace launcher::mo2
     // A name MO2 accepts for a profile or a mod folder (no path separators or reserved characters).
     bool valid_name(const std::string &name);
 
+    // ---- the launcher's copy of the player's instance ----
+    // The launcher never changes the player's MO2 instance. It works on a copy: ModOrganizer.ini,
+    // profiles/ and overwrite/ copied, mods/<name> a symbolic link to the original mod folder until the
+    // launcher changes that mod (own_mod then copies it, as reflinks where the file system can).
+    // With a write root set, the writes of this module refuse a folder outside it (a link to the original
+    // included): a missed own_mod fails instead of changing the player's files.
+    void set_write_root(const fs::path &root);
+    bool writable(const fs::path &target, std::string &error); // may `target` (a file to write or rename) change
+    bool own_mod(const fs::path &mod_dir, std::string &error);  // a linked mod becomes the copy's own folder
+    struct CopyState
+    {
+        bool imported = false;      // the copy was made now (first use, or another original instance)
+        size_t added = 0, dropped = 0; // mods new in the original linked; links to mods gone from it removed
+        bool lists_changed = false; // a modlist.txt of the original changed since the copy took its lists
+    };
+    // Makes the copy of `origin` at `copy`, or brings an existing one up to date with the original's mod
+    // folders (its lists stay the copy's). A copy of another instance is moved aside, not deleted.
+    bool sync_copy(const fs::path &origin, const fs::path &copy, CopyState &state, std::string &error);
+    // the original's profiles replace the copy's (the copy's old ones go to its trash)
+    bool take_lists(const fs::path &origin, const fs::path &copy, std::string &error);
+    // the copy keeps its lists; the original's present ones count as seen (lists_changed false until the
+    // next change in MO2)
+    bool keep_lists(const fs::path &origin, const fs::path &copy, std::string &error);
+
     struct Profile
     {
         std::string name;

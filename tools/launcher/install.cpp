@@ -151,7 +151,7 @@ namespace launcher::mo2
             meta.set("General", "installationFile", archive.filename().string());
 
             if (exists && if_exists == IfExists::Merge)
-                return fill(dst, error) && meta.save(dst / "meta.ini", error);
+                return own_mod(dst, error) && fill(dst, error) && meta.save(dst / "meta.ini", error);
             const fs::path work = instance.mods_dir() / ".launcher-install", tmp = work / name;
             fs::remove_all(tmp, ec); // a leftover of an install that crashed
             const bool ok = fill(tmp, error) && meta.save(tmp / "meta.ini", error) && (!exists || to_trash(instance, dst, error));

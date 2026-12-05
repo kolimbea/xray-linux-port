@@ -15,6 +15,9 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 - Current work (2026-11-27): roadmap of docs/technical-audit/ROADMAP.md — phase 1 and most of phase 2
   done (status table at its end). Next: packaging, Tracy, AMD/Intel tests, SSFX AO, full-screen
   measurements with the display on (OPEN_QUESTIONS Q18), CI activation (branch ci-workflow).
+- 2026-12-05: the launcher works on its own copy of the MO2 instance (ADR 0004, mo2 sync_copy / own_mod /
+  write root); the player's instance is only read. Tests: launcher_mo2, launcher_install, launcher_overlay,
+  launcher_args pass; real GAMMA read-only: copy 2 s / 520 KB, overlay 61369 files, level loads.
 - 2026-12-05 mod support, phase 2: the release ships the engine repository's gamedata (42 scripts and
   configs newer than GAMMA's loose copy in anomaly/gamedata, 23 files it lacks) as a layer right above
   Anomaly, below the mods (launcher overlay_layers, make_packages.sh, make_fixture_gamma.py --base). GAMMA

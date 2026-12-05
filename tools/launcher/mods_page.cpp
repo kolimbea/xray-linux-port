@@ -19,6 +19,12 @@ namespace launcher
         {
             static const std::map<std::string, std::pair<const char *, const char *>> s = {
                 {"no_gamma", {"Choose the GAMMA folder in Settings first.", "Сначала выберите папку GAMMA в настройках."}},
+                {"lists_changed", {"The mod lists in MO2 changed after the launcher made its copy (a GAMMA update?).",
+                                   "Списки модов в MO2 изменились после того, как лаунчер сделал свою копию (обновление GAMMA?)."}},
+                {"take_lists", {"Take MO2's lists", "Взять списки из MO2"}},
+                {"take_lists_tip", {"The launcher's lists are replaced by MO2's (the old ones go to the launcher's trash). Your MO2 is not changed.",
+                                    "Списки лаунчера заменяются списками MO2 (старые уходят в корзину лаунчера). Ваш MO2 не меняется."}},
+                {"keep_lists", {"Keep the launcher's", "Оставить свои"}},
                 {"profile", {"Profile", "Профиль"}},
                 {"new", {"New", "Новый"}},
                 {"copy", {"Copy", "Копия"}},
@@ -440,7 +446,8 @@ namespace launcher
         comments.clear();
         if (cfg.mo2_dir.empty())
             return;
-        if (!instance.open(cfg.mo2_dir, error))
+        // the launcher's copy of the instance; the player's MO2 instance is only read
+        if (!prepare_mo2(cfg, &lists_changed, error) || !instance.open(mo2_copy_dir(), error))
             return;
         if (!profile.load(instance, cfg.profile, error))
             return;
@@ -669,6 +676,35 @@ namespace launcher
 
         if (!error.empty())
             ImGui::TextColored(kMissing, "%s", error.c_str());
+        if (lists_changed)
+        {
+            // a GAMMA update or a change in MO2 itself: the copy's lists are the launcher's until asked
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(kSepColor, "%s", t("lists_changed"));
+            ImGui::SameLine();
+            ImGui::BeginDisabled(busy);
+            std::string err;
+            if (ImGui::SmallButton(t("take_lists")))
+            {
+                if (mo2::take_lists(cfg.mo2_dir, mo2_copy_dir(), err))
+                {
+                    files_changed(cfg);
+                    load(cfg, true);
+                }
+                else
+                    error = err;
+            }
+            ImGui::SetItemTooltip("%s", t("take_lists_tip"));
+            ImGui::SameLine();
+            if (ImGui::SmallButton(t("keep_lists")))
+            {
+                if (mo2::keep_lists(cfg.mo2_dir, mo2_copy_dir(), err))
+                    lists_changed = false;
+                else
+                    error = err;
+            }
+            ImGui::EndDisabled();
+        }
         if (!profile.dir.empty() && entries.empty() && error.empty())
             return;
 
@@ -1447,7 +1483,7 @@ namespace launcher
         if (!meta.load(m, err))
             return void(error = err);
         meta.set_raw("General", "color", mo2::color_raw(rgb));
-        if (!meta.save(m, err))
+        if (!mo2::own_mod(m.parent_path(), err) || !meta.save(m, err))
             return void(error = err);
         colors[entry] = rgb ? rgb[0] << 16 | rgb[1] << 8 | rgb[2] : -1;
     }
@@ -1533,7 +1569,7 @@ namespace launcher
                     {
                         meta.set("General", "comments", info.comments);
                         meta.set("General", "notes", info.notes.data());
-                        if (meta.save(dir / "meta.ini", err))
+                        if (mo2::own_mod(dir, err) && meta.save(dir / "meta.ini", err))
                         {
                             info.saved = t("saved");
                             if (const long i = profile.find(info.mod); i >= 0 && size_t(i) < comments.size())

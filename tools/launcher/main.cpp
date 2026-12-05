@@ -620,7 +620,7 @@ namespace
             mo2::Instance inst;
             mo2::Profile prof;
             std::string err;
-            if (!a.cfg.mo2_dir.empty() && inst.open(a.cfg.mo2_dir, err))
+            if (!a.cfg.mo2_dir.empty() && prepare_mo2(a.cfg, nullptr, err) && inst.open(mo2_copy_dir(), err))
             {
                 if (prof.load(inst, a.cfg.profile, err))
                 {
@@ -1628,6 +1628,9 @@ static int command_line(int argc, char **argv)
 
 int main(int argc, char **argv)
 {
+    // the launcher writes only into its own data folder: never into the player's MO2 instance (it works on
+    // a copy, mo2_copy_dir) nor through a link of that copy into the original
+    launcher::mo2::set_write_root(launcher::data_dir());
     if (argc > 1)
         return command_line(argc, argv);
     // the app id names the menu entry (xray-native.desktop, or the Flatpak's) whose icon the desktop shows;

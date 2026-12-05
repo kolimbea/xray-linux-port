@@ -152,6 +152,27 @@ int main(int argc, char **argv)
           "merged");
     check(meta.load(w / "meta.ini", err) && meta.get("General", "installationFile") == "flat.tar.gz", "merge names the new archive");
 
+    // the launcher's copy of an instance: a mod still linked to the player's original is copied before a
+    // merge writes into it, and a replace moves only the link away; the original stays as it was
+    {
+        const fs::path orig = dir / "orig-mod";
+        put(orig / "mine.txt", "original");
+        put(orig / "meta.ini", "[General]\r\nversion=7\r\n");
+        fs::create_directory_symlink(orig, inst / "mods" / "Linked");
+        set_write_root(dir / "mo2");
+        check(install_mod(in, a3, "", "Linked", IfExists::Merge, err) && !fs::is_symlink(inst / "mods" / "Linked") &&
+                  get(inst / "mods" / "Linked" / "mine.txt") == "original" && get(inst / "mods" / "Linked" / "db" / "mods" / "z.db0") == "db",
+              "merge into a linked mod copies it first: " + err);
+        fs::remove_all(inst / "mods" / "Linked");
+        fs::create_directory_symlink(orig, inst / "mods" / "Linked");
+        check(install_mod(in, a3, "", "Linked", IfExists::Replace, err) && !fs::is_symlink(inst / "mods" / "Linked"),
+              "replace of a linked mod: " + err);
+        check(get(orig / "mine.txt") == "original" && get(orig / "meta.ini") == "[General]\r\nversion=7\r\n" && !fs::exists(orig / "db"),
+              "the original mod unchanged");
+        set_write_root({});
+        fs::remove_all(inst / "mods" / "Linked");
+    }
+
     // an option of a 7z
     check(install_mod(in, a2, "2 - Option", "Opt", IfExists::Replace, err) && get(inst / "mods" / "Opt" / "gamedata" / "sub" / "x.ltx") == "x",
           "7z option installed: " + err);

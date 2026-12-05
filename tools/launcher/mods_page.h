@@ -28,6 +28,7 @@ namespace launcher
         mo2::Profile profile;
         std::string loaded_dir, loaded_profile; // what `profile` was read from
         std::string error, notice;
+        bool lists_changed = false; // MO2's own lists changed since the launcher's copy took them
         std::vector<char> selected;             // per entry
         std::vector<std::string> versions;      // per entry: meta.ini version
         std::set<std::string> installed_from;   // meta.ini installationFile of every mod (file names)

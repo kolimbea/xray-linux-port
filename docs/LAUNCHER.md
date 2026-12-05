@@ -62,7 +62,10 @@ Steam Runtime build.
   check) are reported as toasts.
 
 ## Mods page (ADR 0003: the launcher replaces MO2 for the native game)
-Works on the MO2 instance in MO2's formats (mo2.cpp); writes only on the player's actions.
+Works on the launcher's own copy of the MO2 instance (ADR 0004: `~/.local/share/xray-native/mo2`, mods
+linked to the original until changed, then copied as reflinks), in MO2's formats (mo2.cpp); writes only on
+the player's actions and never into the player's instance. When MO2's lists change (a GAMMA update), the
+page offers to take them or keep the launcher's.
 - List: separators (fold), tick, drag (several rows with Ctrl/Shift), search, filters, colours,
   comments, the overwrite row; row menu: enable/disable selection or group, move to top/bottom,
   information, colour, new empty mod, reinstall, rename (the folder and its line in every profile,

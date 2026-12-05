@@ -218,6 +218,73 @@ int main(int argc, char **argv)
               "unhide gives names back, a taken one stays hidden");
     }
 
+    // the launcher's copy of an instance: the original is only read
+    {
+        const fs::path orig = dir / "orig", copy = dir / "data" / "mo2";
+        put(orig / "ModOrganizer.ini", "[General]\r\nselected_profile=@ByteArray(P)\r\n");
+        put(orig / "profiles" / "P" / "modlist.txt", "+M\r\n+N\r\n");
+        put(orig / "mods" / "M" / "meta.ini", "[General]\r\nversion=1\r\n");
+        put(orig / "mods" / "M" / "gamedata" / "a.ltx", "a");
+        put(orig / "mods" / "N" / "gamedata" / "n.ltx", "n");
+        put(orig / "overwrite" / "o.txt", "o");
+        put(orig / "downloads" / "M.zip", "zip");
+        auto snapshot = [&] {
+            std::string out;
+            for (auto it = fs::recursive_directory_iterator(orig); it != fs::recursive_directory_iterator(); ++it)
+                out += it->path().string() + "=" + (it->is_regular_file() ? get(it->path()) : "dir") + "\n";
+            return out;
+        };
+        const std::string before = snapshot();
+        set_write_root(dir / "data");
+        CopyState st;
+        check(sync_copy(orig, copy, st, err) && st.imported, "copy made: " + err);
+        check(fs::is_symlink(copy / "mods" / "M") && get(copy / "mods" / "M" / "gamedata" / "a.ltx") == "a" &&
+                  get(copy / "profiles" / "P" / "modlist.txt") == "+M\r\n+N\r\n" && !fs::is_symlink(copy / "overwrite") &&
+                  get(copy / "overwrite" / "o.txt") == "o" && fs::is_symlink(copy / "downloads"),
+              "mods linked, lists, ini and overwrite copied, downloads linked");
+        // a write through a linked mod is refused; own_mod makes it the copy's
+        check(!write_file_atomic(copy / "mods" / "M" / "meta.ini", "x", err), "a write through a link to the original is refused");
+        check(!write_file_atomic(orig / "profiles" / "P" / "x.txt", "x", err), "a write into the original is refused");
+        check(hide_file(copy / "mods" / "M", "gamedata/a.ltx", err) && !fs::is_symlink(copy / "mods" / "M") &&
+                  fs::exists(copy / "mods" / "M" / "gamedata" / "a.ltx.mohidden") && get(copy / "mods" / "M" / "meta.ini") == "[General]\r\nversion=1\r\n",
+              "hiding a file copies the mod first: " + err);
+        check(write_file_atomic(copy / "mods" / "M" / "meta.ini", "changed", err), "the copy's own mod is written: " + err);
+        Instance ci;
+        check(ci.open(copy, err) && ci.rename_mod("N", "N2", err) && fs::is_symlink(copy / "mods" / "N2") &&
+                  get(copy / "profiles" / "P" / "modlist.txt").find("+N2") != std::string::npos,
+              "renaming a linked mod renames the link and the copy's list: " + err);
+        check(snapshot() == before, "the original instance is unchanged");
+        // the original changes: a mod added, one removed, its list rewritten
+        set_write_root({});
+        put(orig / "mods" / "New" / "gamedata" / "new.ltx", "new");
+        fs::rename(orig / "mods" / "N", dir / "N-gone");
+        put(orig / "profiles" / "P" / "modlist.txt", "+New\r\n+M\r\n");
+        set_write_root(dir / "data");
+        check(sync_copy(orig, copy, st, err) && !st.imported && st.added == 1 && st.dropped == 1 && st.lists_changed,
+              "a new mod linked, a gone one's link dropped, the changed list noticed: " + err + " " + std::to_string(st.added) +
+                  " " + std::to_string(st.dropped));
+        check(fs::is_symlink(copy / "mods" / "New") && !fs::exists(fs::symlink_status(copy / "mods" / "N2")),
+              "links follow the original's folders");
+        check(sync_copy(orig, copy, st, err) && st.added == 0 && !fs::exists(fs::symlink_status(copy / "mods" / "N")),
+              "a mod the copy renamed is not linked again under its old name");
+        check(keep_lists(orig, copy, err) && sync_copy(orig, copy, st, err) && !st.lists_changed, "keeping the copy's lists: " + err);
+        check(take_lists(orig, copy, err) && get(copy / "profiles" / "P" / "modlist.txt") == "+New\r\n+M\r\n" &&
+                  sync_copy(orig, copy, st, err) && !st.lists_changed,
+              "taking MO2's lists: " + err);
+        check(get(orig / "mods" / "M" / "meta.ini") == "[General]\r\nversion=1\r\n" && fs::exists(orig / "mods" / "M" / "gamedata" / "a.ltx"),
+              "the original mod kept its files and meta.ini");
+        // another instance chosen: the old copy is set aside, not deleted
+        const fs::path other = dir / "other";
+        put(other / "profiles" / "Q" / "modlist.txt", "");
+        fs::create_directories(other / "mods");
+        check(sync_copy(other, copy, st, err) && st.imported && !fs::exists(copy / "mods" / "M"), "another instance: a new copy");
+        size_t aside = 0;
+        for (const auto &e : fs::directory_iterator(dir / "data"))
+            aside += e.path().filename().string().rfind("mo2-old.", 0) == 0;
+        check(aside == 1, "the old copy kept aside");
+        set_write_root({});
+    }
+
     std::printf(fails == 0 ? "all checks passed\n" : "FAILED %d\n", fails);
     return fails ? 1 : 0;
 }

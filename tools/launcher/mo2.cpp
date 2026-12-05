@@ -1,10 +1,16 @@
 #include "mo2.h"
+#include <fcntl.h>
+#include <linux/fs.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <ctime>
 #include <fstream>
 #include <functional>
+#include <mutex>
 #include <set>
 #include <sstream>
 
@@ -404,6 +410,8 @@ namespace launcher::mo2
 
     bool write_file_atomic(const fs::path &file, const std::string &data, std::string &error)
     {
+        if (!writable(file, error))
+            return false;
         // not "<name>.XXXXXX": MO2 offers six-letter suffixes as crash leftovers in its restore dialog
         const fs::path tmp = file.string() + ".launcher-tmp";
         {
@@ -700,7 +708,11 @@ namespace launcher::mo2
                     return r;
             return {};
         };
+        if (!own_mod(mod_dir, error))
+            return false;
         const fs::path at = parts.empty() ? fs::path() : find(mod_dir, 0);
+        if (!at.empty() && !writable(at, error))
+            return false;
         if (at.empty())
             return error = "no file " + rel + " in " + mod_dir.string(), false;
         if (!fs::is_regular_file(at, ec))
@@ -734,6 +746,8 @@ namespace launcher::mo2
         restored = kept = 0;
         // deepest first: a hidden file inside a hidden folder is renamed before its folder
         auto list = hidden_files(mod_dir);
+        if (!list.empty() && (!own_mod(mod_dir, error) || !writable(mod_dir / list.front(), error)))
+            return false;
         std::sort(list.begin(), list.end(), [](const std::string &a, const std::string &b) { return a.size() > b.size(); });
         std::error_code ec;
         for (const std::string &rel : list)
@@ -915,5 +929,297 @@ namespace launcher::mo2
         for (size_t i = 0; i < moved.size(); ++i)
             now.push_back(insert_at + i);
         return now;
+    }
+
+    // ---- the launcher's copy of the player's instance ----
+
+    namespace
+    {
+        fs::path g_write_root;
+
+        // a file's contents as a reflink (btrfs, XFS: no space, no time), else copied
+        bool clone_file(const fs::path &from, const fs::path &to, std::string &error)
+        {
+            const int in = ::open(from.c_str(), O_RDONLY | O_CLOEXEC);
+            if (in < 0)
+                return error = "cannot read " + from.string(), false;
+            struct stat st{};
+            ::fstat(in, &st);
+            const int out = ::open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, st.st_mode & 0777);
+            if (out < 0)
+            {
+                ::close(in);
+                return error = "cannot create " + to.string(), false;
+            }
+            const bool cloned = ::ioctl(out, FICLONE, in) == 0;
+            ::close(in);
+            bool ok = ::close(out) == 0;
+            if (ok && !cloned)
+            {
+                // another file system, or one without reflinks: a plain copy
+                std::error_code ec;
+                ok = fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec);
+            }
+            if (!ok)
+                error = "cannot copy " + from.string() + " to " + to.string();
+            return ok;
+        }
+
+        // a folder's tree; links inside it are copied as links
+        bool clone_tree(const fs::path &from, const fs::path &to, std::string &error)
+        {
+            std::error_code ec;
+            fs::create_directories(to, ec);
+            if (ec)
+                return error = "cannot create " + to.string() + ": " + ec.message(), false;
+            for (auto it = fs::recursive_directory_iterator(from, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+            {
+                const fs::path dst = to / it->path().lexically_relative(from);
+                if (it->is_symlink(ec))
+                    fs::copy_symlink(it->path(), dst, ec);
+                else if (it->is_directory(ec))
+                    fs::create_directory(dst, ec);
+                else if (it->is_regular_file(ec))
+                {
+                    if (!clone_file(it->path(), dst, error))
+                        return false;
+                }
+                if (ec)
+                    return error = "cannot copy " + it->path().string() + ": " + ec.message(), false;
+            }
+            if (ec)
+                return error = "cannot read " + from.string() + ": " + ec.message(), false;
+            return true;
+        }
+
+        std::string read_all(const fs::path &file)
+        {
+            std::ifstream f(file, std::ios::binary);
+            std::stringstream ss;
+            ss << f.rdbuf();
+            return ss.str();
+        }
+
+        // "<profile>\t<size>\t<mtime>" for every modlist.txt of an instance: what take_lists took
+        std::string list_stamps(const fs::path &instance)
+        {
+            std::vector<std::string> lines;
+            std::error_code ec;
+            for (const auto &e : fs::directory_iterator(instance / "profiles", ec))
+            {
+                const fs::path m = e.path() / "modlist.txt";
+                const auto size = fs::file_size(m, ec);
+                if (ec)
+                {
+                    ec.clear();
+                    continue;
+                }
+                const auto t = fs::last_write_time(m, ec).time_since_epoch().count();
+                lines.push_back(e.path().filename().string() + "\t" + std::to_string(size) + "\t" + std::to_string(t));
+            }
+            std::sort(lines.begin(), lines.end());
+            std::string out;
+            for (const auto &l : lines)
+                out += l + "\n";
+            return out;
+        }
+
+        // to <copy>/.launcher-trash under a name that is not taken
+        bool copy_trash(const fs::path &copy, const fs::path &what, std::string &error)
+        {
+            std::error_code ec;
+            const fs::path trash = copy / ".launcher-trash";
+            fs::create_directories(trash, ec);
+            fs::path dst = trash / (what.filename().string() + "." + timestamp());
+            for (int n = 2; fs::exists(fs::symlink_status(dst, ec)); ++n)
+                dst = trash / (what.filename().string() + "." + timestamp() + "-" + std::to_string(n));
+            fs::rename(what, dst, ec);
+            if (ec)
+                return error = "cannot move " + what.string() + " to " + trash.string() + ": " + ec.message(), false;
+            return true;
+        }
+
+        bool copy_profiles(const fs::path &origin, const fs::path &copy, std::string &error)
+        {
+            std::error_code ec;
+            fs::copy(origin / "profiles", copy / "profiles", fs::copy_options::recursive, ec);
+            if (ec)
+                return error = "cannot copy " + (origin / "profiles").string() + ": " + ec.message(), false;
+            return write_file_atomic(copy / ".launcher-lists", list_stamps(origin), error);
+        }
+    } // namespace
+
+    void set_write_root(const fs::path &root)
+    {
+        std::error_code ec;
+        g_write_root = root.empty() ? fs::path() : fs::weakly_canonical(root, ec);
+    }
+
+    bool writable(const fs::path &target, std::string &error)
+    {
+        if (g_write_root.empty())
+            return true;
+        // the folder the file is written or renamed in, links resolved: a mod still linked to the original
+        // resolves outside the copy
+        std::error_code ec;
+        const fs::path dir = fs::weakly_canonical(fs::absolute(target, ec).parent_path(), ec);
+        auto r = g_write_root.begin();
+        auto d = dir.begin();
+        for (; r != g_write_root.end() && d != dir.end() && *r == *d; ++r, ++d)
+            ;
+        if (r == g_write_root.end())
+            return true;
+        return error = "refused to write " + target.string() + ": outside the launcher's copy of the MO2 instance", false;
+    }
+
+    bool own_mod(const fs::path &mod_dir, std::string &error)
+    {
+        std::error_code ec;
+        if (!fs::is_symlink(mod_dir, ec))
+            return true;
+        const fs::path original = fs::canonical(mod_dir, ec);
+        if (ec)
+            return error = "the original of " + mod_dir.string() + " is gone: " + ec.message(), false;
+        // built beside the mods (same file system, so the rename below is atomic) but outside mods/:
+        // MO2 would list a leftover as a mod
+        const fs::path work = mod_dir.parent_path().parent_path() / ".launcher-work";
+        const fs::path tmp = work / mod_dir.filename(), link = work / (mod_dir.filename().string() + ".link");
+        if (!writable(tmp / "x", error))
+            return false;
+        fs::remove_all(tmp, ec);
+        fs::remove(link, ec);
+        if (!clone_tree(original, tmp, error))
+        {
+            fs::remove_all(tmp, ec);
+            return false;
+        }
+        fs::rename(mod_dir, link, ec);
+        if (ec)
+        {
+            fs::remove_all(tmp, ec);
+            return error = "cannot replace the link " + mod_dir.string() + ": " + ec.message(), false;
+        }
+        fs::rename(tmp, mod_dir, ec);
+        if (ec)
+        {
+            std::error_code undo;
+            fs::rename(link, mod_dir, undo);
+            fs::remove_all(tmp, undo);
+            return error = "cannot put the copy of " + mod_dir.string() + " in place: " + ec.message(), false;
+        }
+        fs::remove(link, ec); // the link only, never what it points to
+        return true;
+    }
+
+    bool sync_copy(const fs::path &origin_in, const fs::path &copy, CopyState &state, std::string &error)
+    {
+        // the Mods page (UI thread) and the overlay and index workers all bring it up to date
+        static std::mutex one_at_a_time;
+        std::lock_guard<std::mutex> lock(one_at_a_time);
+        state = {};
+        std::error_code ec;
+        const fs::path origin = fs::weakly_canonical(origin_in, ec);
+        if (!fs::is_directory(origin / "mods", ec) || !fs::is_directory(origin / "profiles", ec))
+            return error = "not a Mod Organizer 2 instance (no mods/ and profiles/): " + origin.string(), false;
+        if (fs::exists(copy, ec) && read_all(copy / ".launcher-origin") != origin.string())
+        {
+            // a copy of another instance (or a half-made one): set aside, never deleted
+            fs::path aside = copy.string() + "-old." + timestamp();
+            fs::rename(copy, aside, ec);
+            if (ec)
+                return error = "cannot move the old copy " + copy.string() + " aside: " + ec.message(), false;
+        }
+        std::set<std::string> known; // the original's mods the copy has seen
+        if (!fs::exists(copy, ec))
+        {
+            // made in a work folder and renamed: an interrupted copy is never taken for a finished one
+            const fs::path tmp = copy.string() + ".making";
+            fs::remove_all(tmp, ec);
+            fs::create_directories(tmp / "mods", ec);
+            if (ec)
+                return error = "cannot create " + tmp.string() + ": " + ec.message(), false;
+            if (fs::exists(origin / "ModOrganizer.ini", ec))
+                fs::copy_file(origin / "ModOrganizer.ini", tmp / "ModOrganizer.ini", ec);
+            if (ec)
+                return error = "cannot copy ModOrganizer.ini: " + ec.message(), false;
+            if (!copy_profiles(origin, tmp, error))
+                return false;
+            if (fs::is_directory(origin / "overwrite", ec))
+            {
+                if (!clone_tree(origin / "overwrite", tmp / "overwrite", error))
+                    return false;
+            }
+            else
+                fs::create_directory(tmp / "overwrite", ec);
+            // the downloads stay the original's (only read: installs from archives)
+            Instance o;
+            o.dir = origin;
+            const fs::path dl = o.downloads_dir();
+            if (dl == origin / "downloads" && fs::is_directory(dl, ec))
+                fs::create_directory_symlink(dl, tmp / "downloads", ec);
+            if (!write_file_atomic(tmp / ".launcher-origin", origin.string(), error))
+                return false;
+            fs::rename(tmp, copy, ec);
+            if (ec)
+                return error = "cannot put the copy in place at " + copy.string() + ": " + ec.message(), false;
+            state.imported = true;
+        }
+        else
+        {
+            std::istringstream in(read_all(copy / ".launcher-mods"));
+            for (std::string line; std::getline(in, line);)
+                if (!line.empty())
+                    known.insert(line);
+        }
+        // the original's mod folders: a new one is linked (a GAMMA update, an install in MO2); one the
+        // launcher renamed or removed in the copy stays as the copy has it
+        bool changed = false;
+        for (const auto &e : fs::directory_iterator(origin / "mods", ec))
+        {
+            const std::string name = e.path().filename().string();
+            if (name.rfind(".launcher", 0) == 0 || !e.is_directory(ec) || known.count(name))
+                continue;
+            known.insert(name);
+            changed = true;
+            const fs::path at = copy / "mods" / name;
+            if (fs::exists(fs::symlink_status(at, ec)))
+                continue;
+            fs::create_directory_symlink(e.path(), at, ec);
+            if (ec)
+                return error = "cannot link " + at.string() + ": " + ec.message(), false;
+            state.added += !state.imported;
+        }
+        // links whose original is gone (removed in MO2): nothing left to point at
+        for (const auto &e : fs::directory_iterator(copy / "mods", ec))
+            if (e.is_symlink(ec) && !fs::exists(e.path(), ec))
+            {
+                if (!copy_trash(copy, e.path(), error))
+                    return false;
+                ++state.dropped;
+            }
+        if (changed)
+        {
+            std::string text;
+            for (const auto &k : known)
+                text += k + "\n";
+            if (!write_file_atomic(copy / ".launcher-mods", text, error))
+                return false;
+        }
+        state.lists_changed = !state.imported && list_stamps(origin) != read_all(copy / ".launcher-lists");
+        return true;
+    }
+
+    bool take_lists(const fs::path &origin, const fs::path &copy, std::string &error)
+    {
+        std::error_code ec;
+        if (fs::exists(copy / "profiles", ec) && !copy_trash(copy, copy / "profiles", error))
+            return false;
+        return copy_profiles(fs::weakly_canonical(origin, ec), copy, error);
+    }
+
+    bool keep_lists(const fs::path &origin, const fs::path &copy, std::string &error)
+    {
+        std::error_code ec;
+        return write_file_atomic(copy / ".launcher-lists", list_stamps(fs::weakly_canonical(origin, ec)), error);
     }
 } // namespace launcher::mo2

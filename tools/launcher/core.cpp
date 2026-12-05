@@ -1,4 +1,5 @@
 #include "core.h"
+#include "mo2.h"
 #include "xray_icon.h"
 
 #include <functional>
@@ -61,7 +62,7 @@ namespace launcher
         std::string modlist_stamp(const Config &c)
         {
             std::error_code ec;
-            const fs::path m = fs::path(c.mo2_dir) / "profiles" / c.profile / "modlist.txt";
+            const fs::path m = mo2_copy_dir() / "profiles" / c.profile / "modlist.txt";
             const auto size = fs::file_size(m, ec);
             if (ec)
                 return {};
@@ -90,6 +91,19 @@ namespace launcher
     }
     fs::path game_dir() { return data_dir() / "game"; }
     fs::path versions_dir() { return data_dir() / "versions"; }
+    fs::path mo2_copy_dir() { return data_dir() / "mo2"; }
+
+    bool prepare_mo2(const Config &c, bool *lists_changed, std::string &error)
+    {
+        if (c.mo2_dir.empty())
+            return error = "no MO2 instance chosen", false;
+        mo2::CopyState state;
+        if (!mo2::sync_copy(c.mo2_dir, mo2_copy_dir(), state, error))
+            return false;
+        if (lists_changed)
+            *lists_changed = state.lists_changed;
+        return true;
+    }
 
     Config load_config()
     {
@@ -449,7 +463,7 @@ namespace launcher
 
     bool overlay_layers(const Config &config, const LocalMods &local, std::vector<Layer> &layers, std::string &error)
     {
-        const fs::path mo2 = config.mo2_dir, profile = mo2 / "profiles" / config.profile;
+        const fs::path mo2 = mo2_copy_dir(), profile = mo2 / "profiles" / config.profile;
         layers = {{"anomaly", config.anomaly_dir}};
         // the gamedata of the engine's own repository (its scripts, option menus, configs and shaders) right
         // above Anomaly and below every mod: on Windows an engine update unpacks it into Anomaly's folder, and
@@ -572,7 +586,8 @@ namespace launcher
                       const std::function<void(float)> &progress)
     {
         plan = {};
-        if (!read_local_mods(plan.local, error) || !overlay_layers(config, plan.local, plan.layers, error))
+        if (!prepare_mo2(config, nullptr, error) || !read_local_mods(plan.local, error) ||
+            !overlay_layers(config, plan.local, plan.layers, error))
             return false;
         plan.files.resize(plan.layers.size());
         for (size_t li = 0; li < plan.layers.size(); ++li)

@@ -66,6 +66,11 @@ namespace launcher
     fs::path data_dir();
     fs::path game_dir();
     fs::path versions_dir();
+    // The launcher's copy of the player's MO2 instance (mo2.h sync_copy): every reader and writer of the
+    // launcher works on it, the player's instance (Config::mo2_dir) is only read. prepare_mo2 makes it or
+    // brings it up to date with the original's mod folders; `lists_changed` = MO2's lists changed since.
+    fs::path mo2_copy_dir();
+    bool prepare_mo2(const Config &c, bool *lists_changed, std::string &error);
     Config load_config();
     void save_config(const Config &c);
 

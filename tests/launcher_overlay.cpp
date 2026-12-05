@@ -1,7 +1,8 @@
 // Launcher overlay with mods.txt (tools/launcher core.cpp build_overlay): replace / disable / top /
 // drop-anomaly-gamedata over a stand-in Anomaly + MO2 instance, the rebuild stamp, and the errors; the
 // Mods page's conflicts over the same layers (mods_index.cpp).
-//   clang++ -std=c++20 -Itools/launcher -Ibuild/launcher/gen tests/launcher_overlay.cpp tools/launcher/core.cpp tools/launcher/mods_index.cpp -o launcher_overlay
+//   clang++ -std=c++20 -Itools/launcher -Ibuild/launcher/gen tests/launcher_overlay.cpp tools/launcher/core.cpp tools/launcher/mods_index.cpp \
+//       tools/launcher/mo2.cpp -o launcher_overlay
 //   ./launcher_overlay <empty scratch dir>   (exit code 0 = pass)
 #include "core.h"
 #include "mods_index.h"
@@ -26,13 +27,21 @@ static void put(const fs::path &p, const std::string &text)
     std::ofstream(p) << text;
 }
 // the file the game sees at `rel` comes from `layer` (a link into that layer)
+static std::error_code &ec_unused()
+{
+    static std::error_code ec;
+    return ec;
+}
+
 static bool from(const std::string &rel, const fs::path &layer)
 {
     std::error_code ec;
     const fs::path p = game_dir() / rel;
     if (!fs::is_symlink(p, ec))
         return false;
-    return fs::read_symlink(p, ec).string().rfind(layer.string() + "/", 0) == 0;
+    // a mod's files are reached through the launcher's copy of the instance (a link to the original mod
+    // until the launcher changes it), so the file is compared, not the link's text
+    return fs::canonical(p, ec).string().rfind(fs::canonical(layer, ec).string() + "/", 0) == 0;
 }
 
 int main(int argc, char **argv)
@@ -80,6 +89,10 @@ int main(int argc, char **argv)
         check(!fs::exists(game_dir() / "gamedata/scripts/hid.script.mohidden") &&
                   !fs::exists(game_dir() / "gamedata/sounds.mohidden"),
               "files and folders MO2 hid left out");
+        check(fs::read_symlink(game_dir() / "gamedata/shaders/r3/a.ps", ec_unused()).string().rfind(mo2_copy_dir().string() + "/", 0) == 0,
+              "the overlay links into the launcher's copy, not into the player's instance");
+        check(fs::is_symlink(mo2_copy_dir() / "mods" / "B") && fs::exists(mo2_copy_dir() / "profiles" / "P" / "modlist.txt"),
+              "the copy: mods linked, lists copied");
         check(hidden_path("a/b.mohidden/c") && !hidden_path("a/.mohidden") && !hidden_path("a/b.mohiddenx"), "hidden_path");
         check(!overlay_needed(c), "no rebuild right after building");
 
