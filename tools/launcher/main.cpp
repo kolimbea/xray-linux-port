@@ -81,7 +81,6 @@ namespace
             {"engine_build", {"Engine build", "Сборка движка"}},
             {"gamma_ver_tip", {"From gamma/version.txt of the Mod Organizer 2 folder.", "Из gamma/version.txt в папке Mod Organizer 2."}},
             {"modpack", {"Modpack", "Модпак"}},
-            {"save_folder", {"Open the saves folder", "Открыть папку сохранений"}},
             {"ov_need_title", {"The mod list changed", "Список модов изменился"}},
             {"game_sub", {"Engine versions, GAMMA folders and start options.", "Версии движка, папки GAMMA и параметры запуска."}},
             {"versions", {"Engine versions", "Версии движка"}},
@@ -137,8 +136,6 @@ namespace
             {"credits", {"Thanks", "Благодарности"}},
             {"credits_text", {"GSC Game World for X-Ray, the Anomaly team, Grokitach and the G.A.M.M.A. contributors, demonized for the multithreaded Monolith, and every mod author whose work the game is made of.",
                               "GSC Game World за X-Ray, команде Anomaly, Grokitach и авторам G.A.M.M.A., demonized за многопоточный Monolith и всем авторам модов, из работ которых состоит игра."}},
-            {"last_save", {"Last save", "Последнее сохранение"}},
-            {"no_save", {"No saves of the native game yet.", "У нативной игры пока нет сохранений."}},
             {"mods_on", {"%zu of %zu mods enabled", "включено %zu из %zu модов"}},
             {"launcher", {"Launcher", "Лаунчер"}},
             {"data_dir", {"Data folder", "Папка данных"}},
@@ -311,7 +308,7 @@ namespace
         saves::Save home_save;
         std::string home_profile;
         size_t home_mods = 0, home_on = 0;
-        SDL_Texture *home_thumb = nullptr, *home_banner = nullptr;
+        SDL_Texture *home_banner = nullptr; // the last save's screenshot behind the hero when no loading screen is found
         std::string home_thumb_for; // name and time of the save the textures show
 
         // the file check of the Game page
@@ -497,7 +494,7 @@ namespace
             for (std::thread *t : {&worker, &check_worker, &probe_worker, &verify_worker})
                 if (t->joinable())
                     t->join();
-            for (SDL_Texture *t : {home_thumb, home_banner, backdrop})
+            for (SDL_Texture *t : {home_banner, backdrop})
                 if (t)
                     SDL_DestroyTexture(t);
         }
@@ -634,7 +631,7 @@ namespace
         const std::string key = a.home_have_save ? a.home_save.name + "@" + std::to_string(a.home_save.time) : "";
         if (a.renderer && key != a.home_thumb_for)
         {
-            for (SDL_Texture **t : {&a.home_thumb, &a.home_banner})
+            for (SDL_Texture **t : {&a.home_banner})
                 if (*t)
                     SDL_DestroyTexture(*t), *t = nullptr;
             a.home_thumb_for = key;
@@ -642,7 +639,6 @@ namespace
             {
                 fs::path d = a.home_save.scop;
                 d.replace_extension(".dds");
-                a.home_thumb = dds_texture(a.renderer, d);
                 a.home_banner = banner_texture(a.renderer, d);
             }
         }
@@ -945,40 +941,6 @@ namespace
         ui::card_end();
     }
 
-    void card_save(App &a, float w, float h)
-    {
-        if (ui::card_begin("##savecard", w, h, tr("last_save")))
-        {
-            if (a.home_have_save)
-            {
-                const float t = 96 * sc();
-                if (a.home_thumb)
-                {
-                    const ImVec2 p = ImGui::GetCursorScreenPos();
-                    ImGui::GetWindowDrawList()->AddImageRounded(ImTextureID(intptr_t(a.home_thumb)), p, ImVec2(p.x + t, p.y + t), ImVec2(0, 0), ImVec2(1, 1),
-                                                                ui::u32(ImVec4(1, 1, 1, 1)), 3 * sc());
-                    ImGui::Dummy(ImVec2(t, t));
-                    ImGui::SameLine(0, 16 * sc());
-                }
-                ImGui::BeginGroup();
-                const auto &s = a.home_save;
-                ImGui::PushFont(ui::font(ui::Font::H2));
-                ImGui::TextUnformatted(s.title.c_str());
-                ImGui::PopFont();
-                if (!s.character.empty())
-                    ImGui::TextColored(ui::kSilver, "%s", s.character.c_str());
-                ImGui::TextColored(ui::kText3, "%s", date_time(s.time).c_str());
-                ImGui::EndGroup();
-            }
-            else
-                ImGui::TextColored(ui::kText2, "%s", tr("no_save"));
-            ImGui::Dummy(ImVec2(0, 4 * sc()));
-            if (ui::button(tr("save_folder"), ui::Kind::Ghost, ImVec2(0, ImGui::GetTextLineHeight() + 4 * sc())))
-                open_folder(game_dir() / "appdata" / "savedgames");
-        }
-        ui::card_end();
-    }
-
     void page_home(App &a)
     {
         read_home(a);
@@ -996,7 +958,7 @@ namespace
         ImGui::Dummy(ImVec2(0, 4 * sc()));
 
         const float gap = ui::kGap * sc();
-        const int cols = columns(w, 330);
+        const int cols = std::min(2, columns(w, 330));
         const float cw = (w - gap * float(cols - 1)) / float(cols);
         // room for the system card's seven lines and one wrapped (a long processor name)
         const float ch = ui::kPad * sc() * 2 + ui::caps_size("A").y + 4 * sc() + 8 * ImGui::GetTextLineHeightWithSpacing();
@@ -1006,11 +968,6 @@ namespace
         else
             ImGui::Dummy(ImVec2(0, gap / 2));
         card_game(a, cw, ch);
-        if (cols > 2)
-            ImGui::SameLine(0, gap);
-        else
-            ImGui::Dummy(ImVec2(0, gap / 2));
-        card_save(a, cols == 2 ? w : cw, cols == 2 ? 0.f : ch);
     }
 
     // ---------------------------------------------------------------- game management
