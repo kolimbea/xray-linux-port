@@ -439,7 +439,7 @@ namespace launcher::mo2
         std::vector<std::string> out;
         std::error_code ec;
         for (const auto &e : fs::directory_iterator(mods_dir(), ec))
-            if (e.is_directory(ec))
+            if (e.is_directory(ec) && e.path().filename().string()[0] != '.') // .launcher-install: work folders
                 out.push_back(e.path().filename().string());
         std::sort(out.begin(), out.end());
         return out;

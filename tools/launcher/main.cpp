@@ -661,7 +661,7 @@ int main(int argc, char **argv)
                                                  : App::Home;
     // XR_LAUNCHER_INPUT=<file>: scripted input for UI tests, one event per line, "<frame> <event> ...":
     //   move x y | down x y | up x y (left button) | rdown x y | rup x y | wheel dy | key <SDL key name>
-    //   | ctrl 0/1 | shift 0/1 | shot <file.bmp> | quit      (x, y in window pixels)
+    //   | ctrl 0/1 | shift 0/1 | shot <file.bmp> | drop <archive> | quit      (x, y in window pixels)
     struct ScriptedInput
     {
         int frame;
@@ -745,6 +745,11 @@ int main(int argc, char **argv)
                     SDL_PushEvent(&k);
                 }
             }
+            else if (si.what == "drop")
+            {
+                app.page = App::Mods;
+                app.mods.offer_archive(si.a);
+            }
             else if (si.what == "quit")
                 quit = true;
         }
@@ -752,6 +757,11 @@ int main(int argc, char **argv)
         while (SDL_PollEvent(&e))
         {
             ImGui_ImplSDL3_ProcessEvent(&e);
+            if (e.type == SDL_EVENT_DROP_FILE && e.drop.data) // an archive dropped on the window: installed from the Mods page
+            {
+                app.page = App::Mods;
+                app.mods.offer_archive(e.drop.data);
+            }
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                 quit = !app.game_running; // keep the launcher while the game runs (crash report)
         }

@@ -85,6 +85,7 @@ cp monolith/src/Layers/xrRenderVK/third_party/FidelityFX-FSR1-LICENSE.txt $L/
 cp build/deps/imgui-sdl3-1.91.8/LICENSE.txt $L/DearImGui-LICENSE.txt
 cp build/deps/dxc-1.9.2609/LICENSE-LLVM.txt build/deps/dxc-1.9.2609/LICENSE-MS.txt $L/
 cp build/deps/SDL3-3.4.20/LICENSE.txt $L/SDL3-LICENSE.txt
+cp build/deps/libarchive-3.8.11/COPYING $L/libarchive-COPYING.txt
 for d in /usr/share/doc/libtbb12 /usr/share/doc/libopenal1 /usr/share/doc/libvorbis0a \
          /usr/share/doc/libogg0 /usr/share/doc/libtheora1 /usr/share/doc/libjpeg62-turbo /usr/share/doc/libicu76 \
          /usr/share/doc/libssl3t64 /usr/share/doc/libgif7; do

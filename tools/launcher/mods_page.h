@@ -1,10 +1,12 @@
 // The launcher's Mods page: the MO2 profile's mod list like Mod Organizer 2 shows it (docs/adr/0003).
 #pragma once
+#include "install.h"
 #include "mo2.h"
 #include "mods_index.h"
 
 #include <atomic>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 #include <thread>
@@ -22,6 +24,7 @@ namespace launcher
         std::string error, notice;
         std::vector<char> selected;             // per entry
         std::vector<std::string> versions;      // per entry: meta.ini version
+        std::set<std::string> installed_from;   // meta.ini installationFile of every mod (file names)
         std::set<std::string> collapsed;        // separators folded
         long anchor = -1;                       // shift-click range start
         char search[160] = {};
@@ -40,6 +43,39 @@ namespace launcher
         std::string worker_error;
         bool index_again = false; // the list changed while the worker ran
         ScanCache scan_cache;     // the worker's only, while it runs
+        std::vector<std::string> stale_scans; // mod folders changed meanwhile: dropped from the cache before the next index
+
+        // an install, on a thread of its own (a large archive takes minutes)
+        std::thread job;
+        std::atomic<bool> job_busy{false}, job_cancel{false};
+        std::atomic<float> job_progress{0.f};
+        bool job_ok = false;   // written by the job before job_busy turns false
+        std::string job_error; // likewise
+        std::string job_mod;   // the mod it installs
+        bool job_new = false;  // the mod did not exist: enabled once installed
+
+        // the install dialog
+        struct InstallDialog
+        {
+            bool open = false, reinstall = false, pick_root = false;
+            fs::path archive;
+            mo2::ArchiveInfo info;
+            std::vector<std::string> folders; // what the player can pick as the data folder
+            int folder = 0;
+            char name[256] = {};
+            int if_exists = 0; // mo2::IfExists
+        } install;
+        std::mutex picked_lock;
+        std::vector<std::string> picked; // archives from the file dialog's thread or dropped on the window
+        struct Download
+        {
+            fs::path file;
+            uint64_t size;
+            fs::file_time_type time;
+        };
+        std::vector<Download> downloads; // newest first
+        char downloads_search[160] = {};
+        std::string remove_mod; // the mod the remove confirmation is for
 
         // the right pane
         struct ConflictView
@@ -71,11 +107,19 @@ namespace launcher
         void commit(const Config &cfg);
         // draws the page; `busy` = a job runs (the list is read only meanwhile); may change cfg.profile
         void draw(Config &cfg, bool busy, float scale);
+        // an archive to install (dropped on the window; any thread)
+        void offer_archive(const std::string &file);
 
     private:
         void request_index(const Config &cfg); // a new index of the list on disk
         void poll_index(const Config &cfg);    // takes a finished one
         void draw_conflicts(float scale);
         void draw_data(float scale);
+        void draw_downloads(float scale);
+        void draw_install_dialog(const Config &cfg, float scale);
+        void open_install(const fs::path &archive, const std::string &mod_name, bool reinstall);
+        void start_install(const Config &cfg);
+        void poll_job(const Config &cfg);
+        void list_downloads();
     };
 } // namespace launcher

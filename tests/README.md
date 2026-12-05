@@ -25,6 +25,10 @@ Last results (2026-11-23): all compat tests pass; smoke test mounts 68 archives 
 - `launcher_overlay.cpp` — launcher overlay with `mods.txt` (replace / disable / top /
   drop-anomaly-gamedata), files MO2 hid (`.mohidden`), the rebuild stamp (profile included), mods.txt
   errors with line numbers, and the Mods page's conflict index (`mods_index.cpp`) over the same layers.
+- `launcher_install.cpp` — the Mods page's installs: data folder detection in archives (a wrapping
+  folder, options, FOMOD), unsafe paths refused, Windows names merged by case, new / replace / merge
+  into an MO2 instance with meta.ini, cancel, remove into the trash, the archive found for a reinstall;
+  real archives given as arguments are listed and extracted (read only).
 - `launcher_mo2.cpp` — Mod Organizer 2 formats of the launcher's Mods page: `modlist.txt`, `ModOrganizer.ini`
   and `meta.ini` written back byte for byte (also a real instance, read only, as a second argument), Qt ini
   escaping, ordering, enabling, profiles, MO2's dated backups.

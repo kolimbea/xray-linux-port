@@ -79,6 +79,38 @@ namespace launcher
                 {"flag_redundant", {"Every file is overwritten by other mods: the mod changes nothing",
                                     "Все файлы перезаписаны другими модами: мод ничего не меняет"}},
                 {"flag_counts", {"%u files, wins %u, loses %u", "файлов %u, побеждает %u, проигрывает %u"}},
+                {"install_archive", {"Install archive...", "Установить архив..."}},
+                {"install_title", {"Install mod", "Установка мода"}},
+                {"reinstall_title", {"Reinstall mod", "Переустановка мода"}},
+                {"mod_name", {"Mod name", "Имя мода"}},
+                {"data_folder", {"Folder of the archive to install", "Папка архива для установки"}},
+                {"archive_top", {"(top of the archive)", "(корень архива)"}},
+                {"pick_folder", {"Choose another folder", "Выбрать другую папку"}},
+                {"options_hint", {"The archive has several folders with game data (options): choose one.",
+                                  "В архиве несколько папок с данными игры (варианты): выберите одну."}},
+                {"no_data_hint", {"No gamedata, db or appdata folder found: choose the folder that holds the mod's files.",
+                                  "Папок gamedata, db или appdata не найдено: выберите папку с файлами мода."}},
+                {"no_data_in", {"This folder has no gamedata, db or appdata: the game would not see its files.",
+                                "В этой папке нет gamedata, db или appdata: игра не увидит эти файлы."}},
+                {"fomod_hint", {"This archive has a FOMOD installer. Its options dialog is not in the launcher yet: choose the folder to install by hand (see the mod's page for which one).",
+                                "В архиве есть установщик FOMOD. Его окна выбора в лаунчере пока нет: выберите папку вручную (какую — смотрите на странице мода)."}},
+                {"exists", {"A mod with this name exists:", "Мод с таким именем уже есть:"}},
+                {"replace", {"Replace (the old folder goes to the trash)", "Заменить (старая папка — в корзину)"}},
+                {"merge", {"Merge (write the archive's files over it)", "Объединить (записать файлы архива поверх)"}},
+                {"install", {"Install", "Установить"}},
+                {"installing", {"Installing %s", "Установка %s"}},
+                {"installed_ok", {"Installed: %s", "Установлен: %s"}},
+                {"reinstall", {"Reinstall", "Переустановить"}},
+                {"reinstall_tip", {"The archive in meta.ini (installationFile) is not in the downloads folder.",
+                                   "Архива из meta.ini (installationFile) нет в папке загрузок."}},
+                {"remove_mod", {"Remove mod...", "Удалить мод..."}},
+                {"confirm_remove_mod", {"Remove this mod? Its folder is moved to .launcher-trash in the MO2 folder.",
+                                        "Удалить мод? Его папка будет перенесена в .launcher-trash в папке MO2."}},
+                {"downloads", {"Downloads", "Загрузки"}},
+                {"size", {"Size", "Размер"}},
+                {"installed", {"installed", "установлен"}},
+                {"downloads_none", {"No archives in the downloads folder:", "В папке загрузок нет архивов:"}},
+                {"drop_hint", {"Drop an archive on the window to install it.", "Перетащите архив в окно, чтобы установить."}},
             };
             const auto it = s.find(key);
             return it == s.end() ? key : (ui_russian() ? it->second.second : it->second.first);
@@ -140,8 +172,132 @@ namespace launcher
 
     ModsPage::~ModsPage()
     {
+        job_cancel = true;
+        if (job.joinable())
+            job.join();
         if (worker.joinable())
             worker.join();
+    }
+
+    namespace
+    {
+        bool is_archive(const fs::path &f)
+        {
+            const std::string n = lower(f.filename().string());
+            for (const char *e : {".zip", ".7z", ".rar", ".tar", ".tgz", ".tar.gz", ".tar.xz", ".tar.zst", ".tar.bz2"})
+                if (n.size() > strlen(e) && n.compare(n.size() - strlen(e), strlen(e), e) == 0)
+                    return true;
+            return false;
+        }
+
+        std::string human_size(uint64_t b)
+        {
+            char buf[32];
+            if (b >= (1ull << 30))
+                snprintf(buf, sizeof buf, "%.1f GB", double(b) / double(1ull << 30));
+            else if (b >= (1ull << 20))
+                snprintf(buf, sizeof buf, "%.1f MB", double(b) / double(1ull << 20));
+            else
+                snprintf(buf, sizeof buf, "%.0f KB", double(b) / 1024.0);
+            return buf;
+        }
+    } // namespace
+
+    void ModsPage::offer_archive(const std::string &file)
+    {
+        std::lock_guard<std::mutex> g(picked_lock);
+        picked.push_back(file);
+    }
+
+    void ModsPage::list_downloads()
+    {
+        downloads.clear();
+        std::error_code ec;
+        for (const auto &e : fs::directory_iterator(instance.downloads_dir(), ec))
+            if (e.is_regular_file(ec) && is_archive(e.path()))
+                downloads.push_back({e.path(), uint64_t(e.file_size(ec)), e.last_write_time(ec)});
+        std::sort(downloads.begin(), downloads.end(), [](const Download &a, const Download &b) { return a.time > b.time; });
+    }
+
+    void ModsPage::open_install(const fs::path &archive, const std::string &mod_name, bool reinstall)
+    {
+        install = {};
+        std::string err;
+        if (!mo2::inspect_archive(archive, install.info, err))
+        {
+            error = err;
+            return;
+        }
+        install.open = true;
+        install.reinstall = reinstall;
+        install.archive = archive;
+        snprintf(install.name, sizeof install.name, "%s", mod_name.c_str());
+        // the folders to choose from: the data folders when there are, otherwise every folder
+        install.folders = install.info.roots;
+        if (install.folders.empty())
+        {
+            install.folders.push_back("");
+            for (const auto &i : install.info.items)
+                if (i.dir)
+                    install.folders.push_back(i.path);
+        }
+        install.pick_root = !install.info.root_found || install.info.has_fomod;
+        const auto at = std::find(install.folders.begin(), install.folders.end(), install.info.root);
+        install.folder = at == install.folders.end() ? 0 : int(at - install.folders.begin());
+    }
+
+    void ModsPage::start_install(const Config &cfg)
+    {
+        (void)cfg;
+        if (job_busy)
+            return;
+        if (job.joinable())
+            job.join();
+        job_mod = install.name;
+        std::error_code ec;
+        job_new = !fs::exists(instance.mods_dir() / job_mod, ec);
+        job_cancel = false;
+        job_progress = 0.f;
+        job_busy = true;
+        const fs::path archive = install.archive;
+        const std::string root = install.folders.empty() ? "" : install.folders[size_t(install.folder)];
+        const auto how = mo2::IfExists(install.if_exists);
+        const mo2::Instance in = instance;
+        const std::string name = job_mod;
+        job = std::thread([this, in, archive, root, name, how] {
+            std::string err;
+            const bool ok = mo2::install_mod(in, archive, root, name, how, err, [this](uint64_t d, uint64_t t) {
+                job_progress = t ? float(double(d) / double(t)) : 0.f;
+                return !job_cancel;
+            });
+            job_ok = ok;
+            job_error = err;
+            job_busy = false; // publishes job_ok and job_error
+        });
+    }
+
+    void ModsPage::poll_job(const Config &cfg)
+    {
+        if (job_busy || !job.joinable())
+            return;
+        job.join();
+        stale_scans.push_back(job_mod);
+        if (!job_ok)
+        {
+            error = job_error;
+            return;
+        }
+        // a new mod: listed (disabled, highest priority, by load) and enabled, the player installed it to use it
+        load(cfg, true);
+        if (job_new)
+            if (const long i = profile.find(job_mod); i >= 0)
+            {
+                profile.set_enabled(size_t(i), true);
+                commit(cfg);
+            }
+        char buf[512];
+        snprintf(buf, sizeof buf, t("installed_ok"), job_mod.c_str());
+        notice = buf;
     }
 
     void ModsPage::request_index(const Config &cfg)
@@ -153,6 +309,9 @@ namespace launcher
         }
         if (worker.joinable())
             worker.join();
+        for (const auto &m : stale_scans) // installed or removed meanwhile: scanned again
+            scan_cache.erase((instance.mods_dir() / m).string());
+        stale_scans.clear();
         index_again = false;
         worker_progress = 0.f;
         worker_busy = true;
@@ -194,6 +353,7 @@ namespace launcher
         profile = {};
         selected.clear();
         versions.clear();
+        installed_from.clear();
         if (cfg.mo2_dir.empty())
             return;
         if (!instance.open(cfg.mo2_dir, error))
@@ -212,8 +372,14 @@ namespace launcher
             mo2::QtIni meta;
             std::string ignored;
             if (meta.load(instance.mods_dir() / profile.list.entries[i].name / "meta.ini", ignored))
+            {
                 versions[i] = meta.get("General", "version");
+                const std::string f = meta.get("General", "installationFile");
+                if (!f.empty())
+                    installed_from.insert(f.substr(f.find_last_of("/\\") == std::string::npos ? 0 : f.find_last_of("/\\") + 1));
+            }
         }
+        list_downloads();
     }
 
     void ModsPage::commit(const Config &cfg)
@@ -235,7 +401,18 @@ namespace launcher
             return;
         }
         load(cfg);
+        poll_job(cfg);
         poll_index(cfg);
+        busy = busy || job_busy;
+        {
+            std::lock_guard<std::mutex> g(picked_lock);
+            if (!picked.empty() && !install.open && !job_busy)
+            {
+                const fs::path a = picked.front();
+                picked.erase(picked.begin());
+                open_install(a, mo2::guess_mod_name(a), false);
+            }
+        }
         auto &entries = profile.list.entries;
         // denser than the other pages: a list of ~800 rows, as in MO2
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8 * scale, 3 * scale));
@@ -294,6 +471,30 @@ namespace launcher
         }
         ImGui::SetItemTooltip("%s", t("refresh_tip"));
         ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(busy);
+        if (ImGui::Button(t("install_archive")))
+        {
+            static const SDL_DialogFileFilter filters[] = {{"Archives", "zip;7z;rar;tar;tgz;gz;xz;zst;bz2"}};
+            const std::string where = instance.downloads_dir().string();
+            SDL_ShowOpenFileDialog(
+                [](void *page, const char *const *files, int) {
+                    for (; files && *files; ++files)
+                        static_cast<ModsPage *>(page)->offer_archive(*files);
+                },
+                this, nullptr, filters, 1, where.c_str(), false);
+        }
+        ImGui::SetItemTooltip("%s", t("drop_hint"));
+        ImGui::EndDisabled();
+        if (job_busy)
+        {
+            char buf[512];
+            snprintf(buf, sizeof buf, t("installing"), job_mod.c_str());
+            ImGui::ProgressBar(job_progress, ImVec2(400 * scale, 0), buf);
+            ImGui::SameLine();
+            if (ImGui::SmallButton(t("cancel")))
+                job_cancel = true;
+        }
 
         if (ImGui::BeginPopup("##profile_name"))
         {
@@ -614,6 +815,24 @@ namespace launcher
                     ImGui::EndDisabled();
                     if (!e.separator() && e.state != '*' && ImGui::MenuItem(t("open_folder")))
                         SDL_OpenURL(("file://" + (instance.mods_dir() / e.name).string()).c_str());
+                    if (e.state != '*' && !profile.missing[i])
+                    {
+                        ImGui::Separator();
+                        ImGui::BeginDisabled(busy);
+                        if (!e.separator())
+                        {
+                            const fs::path from = mo2::installation_archive(instance, e.name);
+                            ImGui::BeginDisabled(from.empty());
+                            if (ImGui::MenuItem(t("reinstall")))
+                                open_install(from, e.name, true);
+                            ImGui::EndDisabled();
+                            if (from.empty())
+                                ImGui::SetItemTooltip("%s", t("reinstall_tip"));
+                        }
+                        if (ImGui::MenuItem(t("remove_mod")))
+                            remove_mod = e.name;
+                        ImGui::EndDisabled();
+                    }
                     ImGui::EndPopup();
                 }
                 ImGui::TableSetColumnIndex(2);
@@ -645,9 +864,50 @@ namespace launcher
                 draw_data(scale);
                 ImGui::EndTabItem();
             }
+            if (ImGui::BeginTabItem(t("downloads")))
+            {
+                ImGui::BeginDisabled(busy);
+                draw_downloads(scale);
+                ImGui::EndDisabled();
+                ImGui::EndTabItem();
+            }
             ImGui::EndTabBar();
         }
         ImGui::EndChild();
+
+        draw_install_dialog(cfg, scale);
+        if (!remove_mod.empty() && !ImGui::IsPopupOpen("###remove_mod"))
+            ImGui::OpenPopup("###remove_mod");
+        const std::string remove_title = std::string(t("remove_mod")) + "###remove_mod";
+        if (ImGui::BeginPopupModal(remove_title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            ImGui::TextUnformatted(t("confirm_remove_mod"));
+            ImGui::TextColored(kSepColor, "%s", remove_mod.c_str());
+            if (ImGui::Button(t("remove")))
+            {
+                std::string err;
+                if (mo2::remove_mod(instance, remove_mod, err))
+                {
+                    stale_scans.push_back(remove_mod);
+                    // the list drops it (MO2 drops a missing mod when it writes the list)
+                    if (const long i = profile.find(remove_mod); i >= 0)
+                        profile.missing[size_t(i)] = true, profile.dirty = true;
+                    commit(cfg);
+                    load(cfg, true);
+                }
+                else
+                    error = err;
+                remove_mod.clear();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(t("cancel")))
+            {
+                remove_mod.clear();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
 
         if (move_before >= 0)
         {
@@ -817,5 +1077,132 @@ namespace launcher
                     ImGui::TextColored(c, "%s  (+%zu)", layer.c_str(), pr->second.size() - 1);
             }
         ImGui::EndTable();
+    }
+
+    void ModsPage::draw_downloads(float scale)
+    {
+        ImGui::SetNextItemWidth(260 * scale);
+        ImGui::InputTextWithHint("##dl_search", t("search"), downloads_search, sizeof downloads_search);
+        ImGui::SameLine();
+        if (ImGui::SmallButton(t("refresh")))
+            list_downloads();
+        if (downloads.empty())
+        {
+            ImGui::TextDisabled("%s", t("downloads_none"));
+            ImGui::TextDisabled("%s", instance.downloads_dir().c_str());
+            return;
+        }
+        const std::string needle = lower(downloads_search);
+        const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY |
+                                   ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit;
+        if (!ImGui::BeginTable("##downloads", 3, tf))
+            return;
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn(t("file"), ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn(t("size"), ImGuiTableColumnFlags_WidthFixed, 80 * scale);
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 90 * scale);
+        ImGui::TableHeadersRow();
+        for (size_t i = 0; i < downloads.size(); ++i)
+        {
+            const auto &d = downloads[i];
+            const std::string name = d.file.filename().string();
+            if (!needle.empty() && lower(name).find(needle) == std::string::npos)
+                continue;
+            ImGui::PushID(int(i));
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            const bool done = installed_from.count(name) != 0;
+            if (done)
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            if (ImGui::Selectable(name.c_str(), false, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick) &&
+                ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                open_install(d.file, mo2::guess_mod_name(d.file), false);
+            if (done)
+                ImGui::PopStyleColor();
+            ImGui::TableSetColumnIndex(1);
+            ImGui::TextDisabled("%s", human_size(d.size).c_str());
+            ImGui::TableSetColumnIndex(2);
+            if (done)
+                ImGui::TextColored(kWins, "%s", t("installed"));
+            else if (ImGui::SmallButton(t("install")))
+                open_install(d.file, mo2::guess_mod_name(d.file), false);
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+
+    void ModsPage::draw_install_dialog(const Config &cfg, float scale)
+    {
+        if (install.open && !ImGui::IsPopupOpen("###install"))
+            ImGui::OpenPopup("###install");
+        ImGui::SetNextWindowSize(ImVec2(640 * scale, 0), ImGuiCond_Appearing);
+        const std::string title = std::string(t(install.reinstall ? "reinstall_title" : "install_title")) + "###install";
+        if (!ImGui::BeginPopupModal(title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+            return;
+        auto &d = install;
+        ImGui::TextDisabled("%s", d.archive.filename().c_str());
+        ImGui::Spacing();
+        ImGui::BeginDisabled(d.reinstall);
+        ImGui::SetNextItemWidth(460 * scale);
+        ImGui::InputText(t("mod_name"), d.name, sizeof d.name);
+        ImGui::EndDisabled();
+
+        if (d.info.has_fomod)
+        {
+            ImGui::PushTextWrapPos(620 * scale);
+            ImGui::TextColored(kNative, "%s", t("fomod_hint"));
+            ImGui::PopTextWrapPos();
+        }
+        const auto folder_label = [&](const std::string &f) { return f.empty() ? std::string(t("archive_top")) : f; };
+        ImGui::SeparatorText(t("data_folder"));
+        if (!d.pick_root)
+        {
+            ImGui::TextUnformatted(folder_label(d.folders[size_t(d.folder)]).c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton(t("pick_folder")))
+                d.pick_root = true;
+        }
+        else
+        {
+            if (!d.info.has_fomod)
+                ImGui::TextDisabled("%s", t(d.info.roots.empty() ? "no_data_hint" : "options_hint"));
+            ImGui::BeginChild("##folders", ImVec2(620 * scale, std::min(float(d.folders.size()), 10.f) * ImGui::GetFrameHeightWithSpacing() + 8 * scale),
+                              ImGuiChildFlags_Borders);
+            for (size_t i = 0; i < d.folders.size(); ++i)
+                if (ImGui::RadioButton((folder_label(d.folders[i]) + "##" + std::to_string(i)).c_str(), d.folder == int(i)))
+                    d.folder = int(i);
+            ImGui::EndChild();
+        }
+        const std::string chosen = d.folders.empty() ? "" : d.folders[size_t(d.folder)];
+        if (std::find(d.info.roots.begin(), d.info.roots.end(), chosen) == d.info.roots.end())
+            ImGui::TextColored(kMissing, "%s", t("no_data_in"));
+
+        std::error_code ec;
+        const std::string name = d.name;
+        const bool valid = mo2::valid_name(name);
+        const bool exists = valid && fs::exists(instance.mods_dir() / name, ec);
+        if (exists)
+        {
+            ImGui::Spacing();
+            ImGui::TextColored(kSepColor, "%s %s", t("exists"), name.c_str());
+            ImGui::RadioButton(t("replace"), &d.if_exists, int(mo2::IfExists::Replace));
+            ImGui::RadioButton(t("merge"), &d.if_exists, int(mo2::IfExists::Merge));
+        }
+        ImGui::Spacing();
+        ImGui::BeginDisabled(!valid || job_busy);
+        if (ImGui::Button(t("install")))
+        {
+            start_install(cfg);
+            d.open = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button(t("cancel")))
+        {
+            d.open = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
     }
 } // namespace launcher
