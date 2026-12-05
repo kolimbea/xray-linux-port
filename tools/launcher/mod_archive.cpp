@@ -72,6 +72,57 @@ namespace launcher::archive
         return true;
     }
 
+    std::map<std::string, std::string> &CaseTree::names(const fs::path &folder)
+    {
+        auto [it, added] = names_.try_emplace(folder);
+        if (added)
+        {
+            std::error_code ec;
+            for (const auto &d : fs::directory_iterator(folder, ec))
+                it->second.emplace(lower(d.path().filename().string()), d.path().filename().string());
+        }
+        return it->second;
+    }
+
+    fs::path CaseTree::place(const std::string &rel, bool dir, std::error_code &ec)
+    {
+        fs::path at = root_;
+        size_t b = 0;
+        while (b < rel.size())
+        {
+            const size_t e = std::min(rel.find('/', b), rel.size());
+            const std::string part = rel.substr(b, e - b);
+            const auto it = names(at).emplace(lower(part), part).first;
+            at /= it->second;
+            if (e < rel.size() || dir)
+            {
+                fs::create_directory(at, ec);
+                if (ec)
+                    return at;
+            }
+            b = e + 1;
+        }
+        return at;
+    }
+
+    fs::path CaseTree::find(const std::string &rel)
+    {
+        fs::path at = root_;
+        size_t b = 0;
+        std::error_code ec;
+        while (b < rel.size())
+        {
+            const size_t e = std::min(rel.find('/', b), rel.size());
+            const auto &n = names(at);
+            const auto it = n.find(lower(rel.substr(b, e - b)));
+            if (it == n.end())
+                return {};
+            at /= it->second;
+            b = e + 1;
+        }
+        return fs::exists(at, ec) ? at : fs::path();
+    }
+
     bool list(const fs::path &file, std::vector<Item> &out, std::string &error)
     {
         out.clear();
@@ -114,6 +165,42 @@ namespace launcher::archive
         return true;
     }
 
+    bool read_file(const fs::path &file, const std::string &path, std::string &out, std::string &error, size_t limit)
+    {
+        out.clear();
+        Reader r;
+        if (!r.open(file, error))
+            return false;
+        const std::string want = lower(path);
+        archive_entry *e = nullptr;
+        for (;;)
+        {
+            const int rc = archive_read_next_header(r.a, &e);
+            if (rc == ARCHIVE_EOF)
+                return error = file.filename().string() + ": no " + path, false;
+            if (rc < ARCHIVE_WARN)
+                return error = file.filename().string() + ": " + r.why(), false;
+            std::string p = entry_path(e);
+            if (archive_entry_filetype(e) != AE_IFREG || !clean_path(p) || lower(p) != want)
+            {
+                archive_read_data_skip(r.a);
+                continue;
+            }
+            char buf[1 << 14];
+            for (;;)
+            {
+                const la_ssize_t n = archive_read_data(r.a, buf, sizeof buf);
+                if (n == 0)
+                    return true;
+                if (n < 0)
+                    return error = file.filename().string() + ": " + path + ": " + r.why(), false;
+                if (out.size() + size_t(n) > limit)
+                    return error = path + " is too large", false;
+                out.append(buf, size_t(n));
+            }
+        }
+    }
+
     bool extract(const fs::path &file, const std::string &prefix, const fs::path &dest, std::string &error,
                  const std::function<bool(uint64_t, uint64_t)> &progress)
     {
@@ -130,28 +217,7 @@ namespace launcher::archive
         fs::create_directories(dest, ec);
         if (ec)
             return error = "cannot create " + dest.string() + ": " + ec.message(), false;
-        // the names already made in each folder, by their lower case, to merge "Gamedata" into "gamedata"
-        std::map<fs::path, std::map<std::string, std::string>> names;
-        auto resolve = [&](const std::string &rel, bool last_is_dir) -> fs::path {
-            fs::path at = dest;
-            size_t b = 0;
-            while (b < rel.size())
-            {
-                const size_t e = std::min(rel.find('/', b), rel.size());
-                const std::string part = rel.substr(b, e - b);
-                const bool is_last = e == rel.size();
-                auto &known = names[at];
-                if (known.empty())
-                    for (const auto &d : fs::directory_iterator(at, ec))
-                        known.emplace(lower(d.path().filename().string()), d.path().filename().string());
-                const auto [it, added] = known.emplace(lower(part), part);
-                at /= it->second;
-                if (!is_last || last_is_dir)
-                    fs::create_directory(at, ec);
-                b = e + 1;
-            }
-            return at;
-        };
+        CaseTree tree(dest);
 
         Reader r;
         if (!r.open(file, error))
@@ -175,7 +241,7 @@ namespace launcher::archive
                 continue;
             }
             const std::string rel = p.substr(pre.size());
-            const fs::path target = resolve(rel, type == AE_IFDIR);
+            const fs::path target = tree.place(rel, type == AE_IFDIR, ec);
             if (ec)
                 return error = "cannot create a folder in " + dest.string() + ": " + ec.message(), false;
             if (type == AE_IFDIR)

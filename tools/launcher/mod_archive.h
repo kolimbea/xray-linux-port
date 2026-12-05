@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,26 @@ namespace launcher::archive
     bool extract(const fs::path &file, const std::string &prefix, const fs::path &dest, std::string &error,
                  const std::function<bool(uint64_t done, uint64_t total)> &progress = {});
 
+    // One file of the archive into memory (at most `limit` bytes; the path compared without regard to case).
+    bool read_file(const fs::path &file, const std::string &path, std::string &out, std::string &error, size_t limit = 16 << 20);
+
     // "a\b/./c/" -> "a/b/c"; false for an absolute path or one with ".."
     bool clean_path(std::string &path);
+
+    // Paths under `root` resolved without regard to case, as on Windows: "Gamedata/x" lands in an existing
+    // "gamedata" folder. Remembers each folder's names, so placing thousands of files stays fast.
+    class CaseTree
+    {
+    public:
+        explicit CaseTree(fs::path root) : root_(std::move(root)) {}
+        // the path for `rel` ('/'-separated, clean), its folders created; `dir`: rel itself is a folder
+        fs::path place(const std::string &rel, bool dir, std::error_code &ec);
+        // the existing path for `rel`, or empty
+        fs::path find(const std::string &rel);
+
+    private:
+        std::map<std::string, std::string> &names(const fs::path &folder);
+        fs::path root_;
+        std::map<fs::path, std::map<std::string, std::string>> names_; // folder -> lower-case name -> name
+    };
 } // namespace launcher::archive

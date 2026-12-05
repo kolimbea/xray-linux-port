@@ -64,6 +64,13 @@ namespace launcher
             int folder = 0;
             char name[256] = {};
             int if_exists = 0; // mo2::IfExists
+            // the archive's FOMOD installer, when it has one that parses
+            bool use_fomod = false;
+            std::string fomod_error;
+            fomod::Installer fomod;
+            fomod::Session session; // points into `fomod`
+            int step = 0;           // among the visible steps
+            std::string description; // of the option under the mouse
         } install;
         std::mutex picked_lock;
         std::vector<std::string> picked; // archives from the file dialog's thread or dropped on the window
@@ -117,6 +124,7 @@ namespace launcher
         void draw_data(float scale);
         void draw_downloads(float scale);
         void draw_install_dialog(const Config &cfg, float scale);
+        bool draw_fomod(float scale); // the installer's current step; true on its last one
         void open_install(const fs::path &archive, const std::string &mod_name, bool reinstall);
         void start_install(const Config &cfg);
         void poll_job(const Config &cfg);

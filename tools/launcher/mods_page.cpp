@@ -92,8 +92,20 @@ namespace launcher
                                   "Папок gamedata, db или appdata не найдено: выберите папку с файлами мода."}},
                 {"no_data_in", {"This folder has no gamedata, db or appdata: the game would not see its files.",
                                 "В этой папке нет gamedata, db или appdata: игра не увидит эти файлы."}},
-                {"fomod_hint", {"This archive has a FOMOD installer. Its options dialog is not in the launcher yet: choose the folder to install by hand (see the mod's page for which one).",
-                                "В архиве есть установщик FOMOD. Его окна выбора в лаунчере пока нет: выберите папку вручную (какую — смотрите на странице мода)."}},
+                {"use_fomod", {"Use the mod's installer (FOMOD)", "Использовать установщик мода (FOMOD)"}},
+                {"fomod_bad", {"The mod's installer (FOMOD) cannot be read; choose the folder by hand:", "Установщик мода (FOMOD) не читается; выберите папку вручную:"}},
+                {"fomod_none", {"The installer asks nothing: it installs its required files.", "Установщик ничего не спрашивает: ставит обязательные файлы."}},
+                {"back", {"< Back", "< Назад"}},
+                {"next", {"Next >", "Далее >"}},
+                {"step_of", {"step %d of %d", "шаг %d из %d"}},
+                {"t_required", {"required", "обязательно"}},
+                {"t_recommended", {"recommended", "рекомендуется"}},
+                {"t_notusable", {"not usable", "недоступно"}},
+                {"g_one", {"choose one", "выберите один"}},
+                {"g_one_or_none", {"one or none", "один или ничего"}},
+                {"g_at_least_one", {"at least one", "хотя бы один"}},
+                {"g_all", {"all of them", "все"}},
+                {"g_any", {"any", "любые"}},
                 {"exists", {"A mod with this name exists:", "Мод с таким именем уже есть:"}},
                 {"replace", {"Replace (the old folder goes to the trash)", "Заменить (старая папка — в корзину)"}},
                 {"merge", {"Merge (write the archive's files over it)", "Объединить (записать файлы архива поверх)"}},
@@ -242,6 +254,24 @@ namespace launcher
                     install.folders.push_back(i.path);
         }
         install.pick_root = !install.info.root_found || install.info.has_fomod;
+        if (install.info.has_fomod)
+        {
+            std::string xml;
+            const std::string at = (install.info.fomod.empty() ? "" : install.info.fomod + "/") + "fomod/ModuleConfig.xml";
+            if (archive::read_file(archive, at, xml, err) && fomod::parse(xml, install.fomod, err))
+            {
+                install.use_fomod = true;
+                // fileDependency: the game's files as the overlay has them now
+                const std::shared_ptr<const ModsIndex> ix = index;
+                install.session.start(install.fomod, [ix](const std::string &p) {
+                    return ix && (ix->plan.winners.count(lower(p)) || ix->plan.appdata.count(lower(p)));
+                });
+                if (install.fomod.module_name.size() && !reinstall && mod_name == mo2::guess_mod_name(archive))
+                    snprintf(install.name, sizeof install.name, "%s", install.fomod.module_name.c_str());
+            }
+            else
+                install.fomod_error = err;
+        }
         const auto at = std::find(install.folders.begin(), install.folders.end(), install.info.root);
         install.folder = at == install.folders.end() ? 0 : int(at - install.folders.begin());
     }
@@ -264,12 +294,17 @@ namespace launcher
         const auto how = mo2::IfExists(install.if_exists);
         const mo2::Instance in = instance;
         const std::string name = job_mod;
-        job = std::thread([this, in, archive, root, name, how] {
+        const bool use_fomod = install.use_fomod;
+        const std::vector<fomod::FileOp> ops = use_fomod ? install.session.files() : std::vector<fomod::FileOp>{};
+        const std::string base = install.info.fomod;
+        job = std::thread([this, in, archive, root, name, how, use_fomod, ops, base] {
             std::string err;
-            const bool ok = mo2::install_mod(in, archive, root, name, how, err, [this](uint64_t d, uint64_t t) {
+            const auto progress = [this](uint64_t d, uint64_t t) {
                 job_progress = t ? float(double(d) / double(t)) : 0.f;
                 return !job_cancel;
-            });
+            };
+            const bool ok = use_fomod ? mo2::install_fomod(in, archive, base, ops, name, how, err, progress)
+                                      : mo2::install_mod(in, archive, root, name, how, err, progress);
             job_ok = ok;
             job_error = err;
             job_busy = false; // publishes job_ok and job_error
@@ -1131,6 +1166,78 @@ namespace launcher
         ImGui::EndTable();
     }
 
+    bool ModsPage::draw_fomod(float scale)
+    {
+        auto &d = install;
+        auto &ses = d.session;
+        std::vector<size_t> shown;
+        for (size_t i = 0; i < d.fomod.steps.size(); ++i)
+            if (ses.visible(i))
+                shown.push_back(i);
+        if (!d.fomod.module_name.empty())
+            ImGui::SeparatorText(d.fomod.module_name.c_str());
+        if (shown.empty())
+        {
+            ImGui::TextDisabled("%s", t("fomod_none"));
+            return true;
+        }
+        d.step = std::clamp(d.step, 0, int(shown.size()) - 1);
+        const size_t s = shown[size_t(d.step)];
+        const fomod::Step &step = d.fomod.steps[s];
+        ImGui::TextUnformatted(step.name.c_str());
+        ImGui::SameLine();
+        ImGui::TextDisabled(t("step_of"), d.step + 1, int(shown.size()));
+        const auto flags = ses.flags_before(s);
+        const float h = 300 * scale;
+        ImGui::BeginChild("##fomod_options", ImVec2(360 * scale, h), ImGuiChildFlags_Borders);
+        for (size_t g = 0; g < step.groups.size(); ++g)
+        {
+            const fomod::Group &group = step.groups[g];
+            static const char *const kinds[] = {"g_one", "g_one_or_none", "g_at_least_one", "g_all", "g_any"};
+            ImGui::TextColored(kSepColor, "%s", group.name.c_str());
+            ImGui::SameLine();
+            ImGui::TextDisabled("(%s)", t(kinds[group.kind]));
+            const bool radio = group.kind == fomod::Group::ExactlyOne || group.kind == fomod::Group::AtMostOne;
+            for (size_t p = 0; p < group.plugins.size(); ++p)
+            {
+                const fomod::Plugin &pl = group.plugins[p];
+                const fomod::Type type = ses.type_of(pl, flags);
+                std::string label = pl.name;
+                if (type == fomod::Type::Required)
+                    label += std::string("  (") + t("t_required") + ")";
+                else if (type == fomod::Type::Recommended)
+                    label += std::string("  (") + t("t_recommended") + ")";
+                else if (type == fomod::Type::NotUsable)
+                    label += std::string("  (") + t("t_notusable") + ")";
+                label += "##" + std::to_string(g) + "_" + std::to_string(p);
+                bool on = ses.chosen[s][g][p] != 0;
+                ImGui::BeginDisabled(!ses.can_choose(s, g, p));
+                if (radio ? ImGui::RadioButton(label.c_str(), on) : ImGui::Checkbox(label.c_str(), &on))
+                    ses.toggle(s, g, p);
+                ImGui::EndDisabled();
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                    d.description = pl.description.empty() ? pl.name : pl.description;
+            }
+            ImGui::Spacing();
+        }
+        ImGui::EndChild();
+        ImGui::SameLine();
+        ImGui::BeginChild("##fomod_description", ImVec2(260 * scale, h), ImGuiChildFlags_Borders);
+        ImGui::TextWrapped("%s", d.description.c_str());
+        ImGui::EndChild();
+        ImGui::BeginDisabled(d.step == 0);
+        if (ImGui::Button(t("back")))
+            --d.step, d.description.clear();
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        const bool last = d.step + 1 >= int(shown.size());
+        ImGui::BeginDisabled(last);
+        if (ImGui::Button(t("next")))
+            ++d.step, d.description.clear();
+        ImGui::EndDisabled();
+        return last;
+    }
+
     void ModsPage::draw_install_dialog(const Config &cfg, float scale)
     {
         if (install.open && !ImGui::IsPopupOpen("###install"))
@@ -1147,22 +1254,28 @@ namespace launcher
         ImGui::InputText(t("mod_name"), d.name, sizeof d.name);
         ImGui::EndDisabled();
 
-        if (d.info.has_fomod)
+        bool last_step = true;
+        if (d.info.has_fomod && !d.fomod_error.empty())
         {
             ImGui::PushTextWrapPos(620 * scale);
-            ImGui::TextColored(kNative, "%s", t("fomod_hint"));
+            ImGui::TextColored(kMissing, "%s %s", t("fomod_bad"), d.fomod_error.c_str());
             ImGui::PopTextWrapPos();
         }
+        else if (d.info.has_fomod)
+            ImGui::Checkbox(t("use_fomod"), &d.use_fomod);
         const auto folder_label = [&](const std::string &f) { return f.empty() ? std::string(t("archive_top")) : f; };
-        ImGui::SeparatorText(t("data_folder"));
-        if (!d.pick_root)
+        if (d.use_fomod)
+            last_step = draw_fomod(scale);
+        else
+            ImGui::SeparatorText(t("data_folder"));
+        if (!d.use_fomod && !d.pick_root)
         {
             ImGui::TextUnformatted(folder_label(d.folders[size_t(d.folder)]).c_str());
             ImGui::SameLine();
             if (ImGui::SmallButton(t("pick_folder")))
                 d.pick_root = true;
         }
-        else
+        else if (!d.use_fomod)
         {
             if (!d.info.has_fomod)
                 ImGui::TextDisabled("%s", t(d.info.roots.empty() ? "no_data_hint" : "options_hint"));
@@ -1174,7 +1287,7 @@ namespace launcher
             ImGui::EndChild();
         }
         const std::string chosen = d.folders.empty() ? "" : d.folders[size_t(d.folder)];
-        if (std::find(d.info.roots.begin(), d.info.roots.end(), chosen) == d.info.roots.end())
+        if (!d.use_fomod && std::find(d.info.roots.begin(), d.info.roots.end(), chosen) == d.info.roots.end())
             ImGui::TextColored(kMissing, "%s", t("no_data_in"));
 
         std::error_code ec;
@@ -1189,7 +1302,7 @@ namespace launcher
             ImGui::RadioButton(t("merge"), &d.if_exists, int(mo2::IfExists::Merge));
         }
         ImGui::Spacing();
-        ImGui::BeginDisabled(!valid || job_busy);
+        ImGui::BeginDisabled(!valid || job_busy || !last_step);
         if (ImGui::Button(t("install")))
         {
             start_install(cfg);

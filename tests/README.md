@@ -25,6 +25,10 @@ Last results (2026-11-23): all compat tests pass; smoke test mounts 68 archives 
 - `launcher_overlay.cpp` — launcher overlay with `mods.txt` (replace / disable / top /
   drop-anomaly-gamedata), files MO2 hid (`.mohidden`), the rebuild stamp (profile included), mods.txt
   errors with line numbers, and the Mods page's conflict index (`mods_index.cpp`) over the same layers.
+- `launcher_fomod.cpp` — FOMOD installers: ModuleConfig.xml in UTF-8 and UTF-16, display order, plugin
+  types and group rules, flags that show steps and change types, conditional installs, priorities, and a
+  mod assembled from an archive's choices; real installers given as arguments are parsed and installed
+  with their defaults into the scratch dir (15 of GAMMA's downloads checked).
 - `launcher_install.cpp` — the Mods page's installs: data folder detection in archives (a wrapping
   folder, options, FOMOD), unsafe paths refused, Windows names merged by case, new / replace / merge
   into an MO2 instance with meta.ini, cancel, remove into the trash, the archive found for a reinstall;

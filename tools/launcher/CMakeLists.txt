@@ -1,5 +1,5 @@
 # Launcher of the native build (docs/LAUNCHER.md). Dear ImGui 1.91.8 from the engine tree, its SDL3
-# backends and libarchive 3.8.11 from build/deps (tools/fetch_deps.sh). Build:
+# backends, libarchive 3.8.11 and pugixml 1.16 from build/deps (tools/fetch_deps.sh). Build:
 #   cmake -S tools/launcher -B build/launcher -G Ninja -DCMAKE_CXX_COMPILER=clang++ && ninja -C build/launcher
 cmake_minimum_required(VERSION 3.24)
 project(xray_launcher C CXX)
@@ -37,10 +37,15 @@ foreach(opt ENABLE_ZLIB ENABLE_LZMA ENABLE_ZSTD ENABLE_ICONV)
     set(${opt} ON CACHE BOOL "" FORCE)
 endforeach()
 add_subdirectory(${LIBARCHIVE_DIR} libarchive EXCLUDE_FROM_ALL SYSTEM)
+# pugixml: the FOMOD installers' ModuleConfig.xml
+set(PUGIXML_DIR "${ROOT}/build/deps/pugixml-1.16" CACHE PATH "pugixml sources")
+if(NOT EXISTS "${PUGIXML_DIR}/src/pugixml.cpp")
+    message(FATAL_ERROR "pugixml missing in ${PUGIXML_DIR} (run tools/fetch_deps.sh)")
+endif()
 
-add_executable(xray-launcher main.cpp core.cpp mo2.cpp mods_index.cpp mods_page.cpp mod_archive.cpp install.cpp
+add_executable(xray-launcher main.cpp core.cpp mo2.cpp mods_index.cpp mods_page.cpp mod_archive.cpp install.cpp fomod.cpp ${PUGIXML_DIR}/src/pugixml.cpp
     ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_custom.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp ${IMGUI_DIR}/imgui_widgets.cpp
     ${IMGUI_SDL3_DIR}/imgui_impl_sdl3.cpp ${IMGUI_SDL3_DIR}/imgui_impl_sdlrenderer3.cpp)
 target_include_directories(xray-launcher PRIVATE ${IMGUI_DIR} ${IMGUI_SDL3_DIR})
-target_include_directories(xray-launcher SYSTEM PRIVATE ${LIBARCHIVE_DIR}/libarchive)
+target_include_directories(xray-launcher SYSTEM PRIVATE ${LIBARCHIVE_DIR}/libarchive ${PUGIXML_DIR}/src)
 target_link_libraries(xray-launcher PRIVATE SDL3::SDL3 archive_static)

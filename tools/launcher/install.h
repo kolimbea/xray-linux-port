@@ -1,6 +1,7 @@
 // Installing, reinstalling and removing mods of an MO2 instance from archives, as MO2 does it, for the
 // launcher's Mods page (docs/adr/0003). No UI here.
 #pragma once
+#include "fomod.h"
 #include "mo2.h"
 #include "mod_archive.h"
 
@@ -34,6 +35,11 @@ namespace launcher::mo2
     // in the downloads; an existing mod's meta.ini is kept with its notes, colour and category.
     bool install_mod(const Instance &instance, const fs::path &archive, const std::string &root, const std::string &name,
                      IfExists if_exists, std::string &error, const std::function<bool(uint64_t, uint64_t)> &progress = {});
+    // A FOMOD installer's result: the archive under `base` (the folder holding fomod/) extracted aside,
+    // then `ops` (fomod::Session::files(), later ones win) copied into the mod, then as install_mod.
+    bool install_fomod(const Instance &instance, const fs::path &archive, const std::string &base,
+                       const std::vector<fomod::FileOp> &ops, const std::string &name, IfExists if_exists, std::string &error,
+                       const std::function<bool(uint64_t, uint64_t)> &progress = {});
     // moves mods/<name> into the trash; profiles drop it from their lists on their next save, as in MO2
     bool remove_mod(const Instance &instance, const std::string &name, std::string &error);
     // <instance>/.launcher-trash: removed and replaced mods (same disk as mods/, so moving is instant)

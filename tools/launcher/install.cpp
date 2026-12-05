@@ -123,48 +123,113 @@ namespace launcher::mo2
         return n;
     }
 
+    namespace
+    {
+        // the common part of the installs: meta.ini, then the files made by `fill` into the mod's folder
+        // (Merge) or beside it and put in place by a rename
+        bool install_with(const Instance &instance, const fs::path &archive, const std::string &name, IfExists if_exists,
+                          const std::function<bool(const fs::path &into, std::string &error)> &fill, std::string &error)
+        {
+            error.clear();
+            if (!valid_name(name))
+                return error = "not a valid mod name: \"" + name + "\"", false;
+            std::error_code ec;
+            const fs::path dst = instance.mods_dir() / name;
+            const bool exists = fs::exists(dst, ec);
+            // the old meta.ini (notes, colour, category, url) carries over to the new files
+            QtIni meta;
+            if (exists && !meta.load(dst / "meta.ini", error))
+                return false;
+            if (!exists)
+            {
+                meta.set("General", "gameName", game_short_name(instance));
+                meta.set("General", "modid", "0");
+                meta.set("General", "version", "");
+                meta.set("General", "newestVersion", "");
+                meta.set("General", "category", "-1,");
+            }
+            meta.set("General", "installationFile", archive.filename().string());
+
+            if (exists && if_exists == IfExists::Merge)
+                return fill(dst, error) && meta.save(dst / "meta.ini", error);
+            const fs::path work = instance.mods_dir() / ".launcher-install", tmp = work / name;
+            fs::remove_all(tmp, ec); // a leftover of an install that crashed
+            const bool ok = fill(tmp, error) && meta.save(tmp / "meta.ini", error) && (!exists || to_trash(instance, dst, error));
+            if (ok)
+            {
+                fs::rename(tmp, dst, ec);
+                if (ec)
+                    error = "cannot move the installed files to " + dst.string() + ": " + ec.message();
+            }
+            fs::remove_all(tmp, ec);
+            fs::remove(work, ec); // only when empty: MO2 on Windows would list the folder as a mod
+            return ok && error.empty();
+        }
+    } // namespace
+
     bool install_mod(const Instance &instance, const fs::path &archive, const std::string &root, const std::string &name,
                      IfExists if_exists, std::string &error, const std::function<bool(uint64_t, uint64_t)> &progress)
     {
-        error.clear();
-        if (!valid_name(name))
-            return error = "not a valid mod name: \"" + name + "\"", false;
-        std::error_code ec;
-        const fs::path dst = instance.mods_dir() / name;
-        const bool exists = fs::exists(dst, ec);
-        // the old meta.ini (notes, colour, category, url) carries over to the new files
-        QtIni meta;
-        if (exists && !meta.load(dst / "meta.ini", error))
-            return false;
-        if (!exists)
-        {
-            meta.set("General", "gameName", game_short_name(instance));
-            meta.set("General", "modid", "0");
-            meta.set("General", "version", "");
-            meta.set("General", "newestVersion", "");
-            meta.set("General", "category", "-1,");
-        }
-        meta.set("General", "installationFile", archive.filename().string());
+        return install_with(
+            instance, archive, name, if_exists,
+            [&](const fs::path &into, std::string &err) { return archive::extract(archive, root, into, err, progress); }, error);
+    }
 
-        if (exists && if_exists == IfExists::Merge)
-        {
-            if (!archive::extract(archive, root, dst, error, progress))
-                return false;
-            return meta.save(dst / "meta.ini", error);
-        }
-        const fs::path work = instance.mods_dir() / ".launcher-install", tmp = work / name;
-        fs::remove_all(tmp, ec); // a leftover of an install that crashed
-        const bool ok = archive::extract(archive, root, tmp, error, progress) && meta.save(tmp / "meta.ini", error) &&
-                        (!exists || to_trash(instance, dst, error));
-        if (ok)
-        {
-            fs::rename(tmp, dst, ec);
-            if (ec)
-                error = "cannot move the installed files to " + dst.string() + ": " + ec.message();
-        }
-        fs::remove_all(tmp, ec);
-        fs::remove(work, ec); // only when empty: MO2 on Windows would list the folder as a mod
-        return ok && error.empty();
+    bool install_fomod(const Instance &instance, const fs::path &archive, const std::string &base,
+                       const std::vector<fomod::FileOp> &ops, const std::string &name, IfExists if_exists, std::string &error,
+                       const std::function<bool(uint64_t, uint64_t)> &progress)
+    {
+        return install_with(
+            instance, archive, name, if_exists,
+            [&](const fs::path &into, std::string &err) {
+                std::error_code ec;
+                const fs::path src = instance.mods_dir() / ".launcher-install" / (name + ".fomod-source");
+                fs::remove_all(src, ec);
+                bool ok = archive::extract(archive, base, src, err, progress);
+                archive::CaseTree from(src), to(into);
+                fs::create_directories(into, ec);
+                // a file to its destination, merged by case like the archive's own names
+                auto copy_one = [&](const fs::path &file, const std::string &dest) {
+                    const fs::path target = to.place(dest, false, ec);
+                    if (!ec)
+                        fs::copy_file(file, target, fs::copy_options::overwrite_existing, ec);
+                    if (ec)
+                        err = "cannot write " + target.string() + ": " + ec.message(), ok = false;
+                };
+                for (const auto &op : ops)
+                {
+                    if (!ok)
+                        break;
+                    std::string s = op.source, d = op.destination;
+                    if (!archive::clean_path(s) || !archive::clean_path(d))
+                    {
+                        err = "unsafe path in ModuleConfig.xml: " + op.source + " -> " + op.destination, ok = false;
+                        break;
+                    }
+                    const fs::path found = from.find(s);
+                    if (found.empty())
+                    {
+                        err = "ModuleConfig.xml names a file the archive lacks: " + op.source, ok = false;
+                        break;
+                    }
+                    if (!op.folder || !fs::is_directory(found, ec))
+                    {
+                        copy_one(found, d);
+                        continue;
+                    }
+                    if (!d.empty())
+                        to.place(d, true, ec);
+                    for (auto it = fs::recursive_directory_iterator(found, ec); ok && it != fs::recursive_directory_iterator(); it.increment(ec))
+                        if (it->is_regular_file(ec))
+                        {
+                            const std::string rel = it->path().lexically_relative(found).generic_string();
+                            copy_one(it->path(), d.empty() ? rel : d + "/" + rel);
+                        }
+                }
+                fs::remove_all(src, ec);
+                return ok;
+            },
+            error);
     }
 
     bool remove_mod(const Instance &instance, const std::string &name, std::string &error)
