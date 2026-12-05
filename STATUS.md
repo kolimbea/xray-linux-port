@@ -20,8 +20,10 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   (pugixml), mod info, colours, overwrite, saves (with Proton import), rename a mod (every profile),
   hide/unhide files (.mohidden). 2026-12-05: launcher redesign (ui.h design system, probe.h system
   facts; pages Dashboard, Game, Mods, Updates, About; toasts; file check of the game folder).
-  Next: a check with the real MO2 through Wine on a copy (formats are tested byte for byte against the
-  real instance), then merge into main and a release.
+  Real MO2 2.5.2 under Wine (2026-12-05) on a shadow copy of the instance after the launcher renamed a
+  mod and hid a file: opened the instance (main window "STALKER Anomaly - Mod Organizer"), closed
+  cleanly, modlist.txt left byte for byte as the launcher wrote it. Its GUI was not inspected (the
+  session was locked). Next: merge into main and a release.
 - 2026-12-03/04: release work moved to monolith branch `stage-4-upscale` (worktree build/mt-wt, build dir
   build/monolith-mt; `monolith/` is checked out detached at the same commit for tools/package.sh).
   Merged demonized's MT branch of 2026-11-27 (94 commits). Own JPEG/PNG/BMP decoder (D3DX-compatible,
