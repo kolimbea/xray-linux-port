@@ -32,6 +32,7 @@ namespace fs = std::filesystem;
 struct Result
 {
     std::string file, error;
+    std::string variant; // "": the file with the default macros; "tess": with the tessellation pass's (r_TessPass)
     bool compiled = false, reflected = false;
     xrvk::ShaderInfo info;
     std::vector<uint8_t> code; // D3DCompile output
@@ -76,7 +77,18 @@ int main(int argc, char **argv)
     for (const std::string &f : shader_tree::files(root))
         if (only.empty() || only.count(f))
             results.push_back({f});
+    // the tessellation pass (uber_deffer.cpp with r4_enable_tessellation): the bump VS and PS and
+    // dx11/tess.hs|ds with TESS_PN and TESS_HM, whose patch constants carry the PN-triangle control points
+    const char *const tess_files[] = {"deffer_base_bump.vs", "deffer_base_bump.ps", "dx11/tess.hs", "dx11/tess.ds", "dx11/tess_shadow.ds"};
+    for (const char *f : tess_files)
+        if (fs::exists(root / "r3" / f) && (only.empty() || only.count(f)))
+        {
+            results.push_back({f});
+            results.back().variant = "tess";
+        }
     const auto &macros = shader_tree::macros();
+    std::vector<D3D_SHADER_MACRO> tess_macros = {{"TESS_PN", "1"}, {"TESS_HM", "1"}};
+    tess_macros.insert(tess_macros.end(), macros.begin(), macros.end());
 
     std::atomic<size_t> next{0};
     auto worker = [&] {
@@ -88,7 +100,7 @@ int main(int argc, char **argv)
             const std::string src = shader_tree::read(root / "r3" / r.file);
             const std::string target = shader_tree::target(r.file);
             ID3DBlob *code = nullptr, *err = nullptr;
-            const HRESULT hr = D3DCompile(src.data(), src.size(), "", macros.data(), &inc, "main", target.c_str(),
+            const HRESULT hr = D3DCompile(src.data(), src.size(), "", (r.variant.empty() ? macros : tess_macros).data(), &inc, "main", target.c_str(),
                 D3D10_SHADER_PACK_MATRIX_ROW_MAJOR, 0, &code, &err);
             if (FAILED(hr))
             {
@@ -146,7 +158,8 @@ int main(int argc, char **argv)
             const auto *bytes = static_cast<const uint8_t *>(code->GetBufferPointer());
             r.code.assign(bytes, bytes + code->GetBufferSize());
             const auto stripped = xrvk::strip_reflection_info(code->GetBufferPointer(), code->GetBufferSize());
-            std::ofstream(out / (r.file + ".spv"), std::ios::binary)
+            fs::create_directories((out / r.file).parent_path());
+            std::ofstream(out / (r.file + (r.variant.empty() ? "" : "." + r.variant) + ".spv"), std::ios::binary)
                 .write(reinterpret_cast<const char *>(stripped.data()), std::streamsize(stripped.size() * 4));
             code->Release();
         }
@@ -172,7 +185,7 @@ int main(int argc, char **argv)
     {
         if (!r.compiled)
             continue;
-        const std::string cmd = "spirv-val --target-env vulkan1.3 '" + (out / (r.file + ".spv")).string() + "' 2>&1";
+        const std::string cmd = "spirv-val --target-env vulkan1.3 '" + (out / (r.file + (r.variant.empty() ? "" : "." + r.variant) + ".spv")).string() + "' 2>&1";
         FILE *p = popen(cmd.c_str(), "r");
         char buf[512];
         std::string log;
@@ -278,13 +291,25 @@ int main(int argc, char **argv)
                 hr = dev->CreateComputeShader(r.code.data(), r.code.size(), nullptr, &s);
                 take(s);
             }
+            else if (t0 == 'h')
+            {
+                ID3D11HullShader *s = nullptr;
+                hr = dev->CreateHullShader(r.code.data(), r.code.size(), nullptr, &s);
+                take(s);
+            }
+            else if (t0 == 'd')
+            {
+                ID3D11DomainShader *s = nullptr;
+                hr = dev->CreateDomainShader(r.code.data(), r.code.size(), nullptr, &s);
+                take(s);
+            }
             if (FAILED(hr) || !m)
             {
                 printf("FAIL Create*Shader %s\n", r.file.c_str());
                 ++program_failures;
                 continue;
             }
-            modules[r.file] = m;
+            modules[r.file + (r.variant.empty() ? "" : "[" + r.variant + "]")] = m;
         }
         auto *device = static_cast<xrvk::Device *>(dev);
         auto build = [&](std::initializer_list<std::pair<xrvk::Stage, std::string>> stages) {
@@ -312,6 +337,14 @@ int main(int argc, char **argv)
                 build({{xrvk::Stage::Vertex, file}, {xrvk::Stage::Pixel, base + ".ps"}});
                 ++pairs;
             }
+        }
+        // the tessellation pass as the engine links it: VS + HS + DS + PS, and the shadow variant without a PS
+        if (modules.count("dx11/tess.hs[tess]") && modules.count("deffer_base_bump.vs[tess]"))
+        {
+            build({{xrvk::Stage::Vertex, "deffer_base_bump.vs[tess]"}, {xrvk::Stage::Hull, "dx11/tess.hs[tess]"},
+                   {xrvk::Stage::Domain, "dx11/tess.ds[tess]"}, {xrvk::Stage::Pixel, "deffer_base_bump.ps[tess]"}});
+            build({{xrvk::Stage::Vertex, "deffer_base_bump.vs[tess]"}, {xrvk::Stage::Hull, "dx11/tess.hs[tess]"},
+                   {xrvk::Stage::Domain, "dx11/tess_shadow.ds[tess]"}});
         }
         printf("programs %zu (%zu linked VS+PS pairs), failures %zu, validation errors %d\n", programs, pairs, program_failures,
             int(validation_errors));

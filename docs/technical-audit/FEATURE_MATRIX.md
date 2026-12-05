@@ -20,7 +20,7 @@ Decision codes as in COST_BENEFIT.md. Evidence in CURRENT_STATE.md.
 | Render | F12 screenshots (PNG) | ✅ | ✅ | KEEP |
 | Render | gamma / brightness / contrast sliders | ✅ (DXGI gamma ramp) | ❌ likely no effect | ADD shader gamma (phase 1-2) |
 | Render | MSAA paths | ✅ | 🟡 not exercised in tests | test |
-| Render | tessellation | ✅ (option) | ❌ patch constants unsupported | IMPROVE if used by GAMMA presets |
+| Render | tessellation | ✅ (option) | ✅ since monolith b17b20cb (NVIDIA, RADV) | done |
 | Display | windowed / fullscreen | ✅ | ✅ | KEEP |
 | Display | lower resolution in fullscreen | ✅ (mode switch) | 🟡 compositor bilinear scaling | replace by FSR 1 (phase 2) |
 | Display | upscaling (FSR 1 / FSR 2 / DLSS) | partly via mods/ReShade | ❌ | FSR 1 ADD; temporal later |

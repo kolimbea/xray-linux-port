@@ -36,7 +36,9 @@ Vulkan backend (CMake targets in build/monolith):
   "! vk" lines and crash reports in build/matrix/report.txt (2026-11-27: 20/20 pass; vk_shaders 454/470).
 - `vk_draw` — M4: draw path through the D3D11 interface with pixel checks (`XR_VK_VALIDATION=1`).
 - `vk_shaders <shader-root> [out-dir]` — M3: every r3 shader through D3DCompile/D3DReflect, spirv-val,
-  shader objects/programs on the GPU (`XR_VK_VALIDATION=1`, `XR_VK_GPU=<n>` to pick a GPU).
+  shader objects/programs on the GPU (`XR_VK_VALIDATION=1`, `XR_VK_GPU=<n>` to pick a GPU); also the
+  tessellation pass (dx11/tess.hs|ds with TESS_PN and TESS_HM, linked VS+HS+DS+PS and the shadow
+  variant). 2026-12-05 on GAMMA: 461/475 compile, 525 programs, 0 failures, 0 validation errors.
 - `reflect_dump_vk <shader-root>` and `tests/reflect_dump_r4.sh build/reflect_dump_r4 <shader-root>`
   — the same reflection dump from both backends; compare with `tools/reflect_compare.py`.
 Results 2026-11-24: vk_smoke, vk_hlsl_rewrite pass; vk_shaders on GAMMA: 453/470 compile, 0 reflection,
