@@ -15,6 +15,20 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 - Current work (2026-11-27): roadmap of docs/technical-audit/ROADMAP.md — phase 1 and most of phase 2
   done (status table at its end). Next: packaging, Tracy, AMD/Intel tests, SSFX AO, full-screen
   measurements with the display on (OPEN_QUESTIONS Q18), CI activation (branch ci-workflow).
+- 2026-12-05 v0.1.4 packages built (build/dist, NOT published, no tag): engine 94ee55567 (window icon from
+  the vector logo) with a fresh PGO profile, launcher fd082cf. make_packages.sh: an apostrophe in a comment
+  of the bash -c string broke it again (b320fbb), fixed. Checks: sha256 OK; RUNPATH $ORIGIN/../lib, only
+  system libs outside the package; packaged xray_vk on the GAMMA fixture (Bar, user_bench): 21.0 ms/frame
+  (47.5 fps), no crash report (one long-standing "! vk: dropped a copy between incompatible formats"
+  warning, also in November logs); packaged launcher with an isolated HOME and GAMMA read-only: finds
+  GAMMA, lists v0.1.4, builds the overlay (61525 files, 579 layers). Left: publish after the user's go.
+- 2026-12-05 GPU frame breakdown (engine 8e7ee63b2: D3D11 timestamp queries on Vulkan, so `r__gpu_timeline`
+  works; fixture script tools/fixtures/zz_gpu_log.script). GAMMA Bar, 1600x900, GTX 1650 Ti: GPU frame
+  17.8 ms = SSS combine/post 6.9 (SSR 1.1, TAA 1.0, SSS 1.3, AO 0.8, IL 0.8), sun shadows 3.2 (3849 draws,
+  CPU 5.4), G-buffer 2.35, shadowed lights 2.0, end of frame to present 1.23 (our backend: suspicious);
+  render CPU 12.2 ms. Optimisation deferred to after v0.1.4 (user), in this order: present path 1.23 ms,
+  sun shadow draw count, barriers between SSFX passes. The dxvk reference build (XR_BUILD_DXVK_RENDERER)
+  no longer compiles (FSR3/Streamline/D3D12 bridge sources, D3D_SHADER_REQUIRES_64_UAVS): not fixed.
 - 2026-12-05: the launcher works on its own copy of the MO2 instance (ADR 0004, mo2 sync_copy / own_mod /
   write root); the player's instance is only read. Tests: launcher_mo2, launcher_install, launcher_overlay,
   launcher_args pass; real GAMMA read-only: copy 2 s / 520 KB, overlay 61369 files, level loads.

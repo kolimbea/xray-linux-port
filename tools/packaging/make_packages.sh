@@ -69,7 +69,7 @@ echo "bundled:"; ls $P/lib | tr "\n" " "; echo
 missing=$(for f in $P/bin/* $P/lib/*.so*; do ldd "$f"; done | grep "not found" || true)
 [ -z "$missing" ] || { echo "unresolved: $missing"; exit 1; }
 
-# the engine repository's gamedata (scripts, option menus, configs, shaders): the launcher puts it right above
+# gamedata of the engine repository (scripts, option menus, configs, shaders): the launcher puts it right above
 # Anomaly, below the mods, where an engine update puts it on Windows (tools/launcher/core.cpp overlay_layers)
 mkdir -p $P/share/xray-native/base
 cp -r monolith/gamedata $P/share/xray-native/base/
