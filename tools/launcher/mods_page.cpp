@@ -1456,6 +1456,25 @@ namespace launcher
         }
     } // namespace
 
+    SDL_Texture *dds_texture(SDL_Renderer *renderer, const fs::path &dds)
+    {
+        std::ifstream f(dds, std::ios::binary);
+        std::ostringstream ss;
+        ss << f.rdbuf();
+        int w = 0, h = 0;
+        std::vector<uint8_t> px;
+        std::string err;
+        if (!f || !saves::decode_dds(ss.str(), w, h, px, err))
+            return nullptr;
+        SDL_Texture *tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h);
+        if (tex && !SDL_UpdateTexture(tex, nullptr, px.data(), w * 4))
+        {
+            SDL_DestroyTexture(tex);
+            return nullptr;
+        }
+        return tex;
+    }
+
     void ModsPage::list_saves(const Config &cfg)
     {
         save_list = saves::list(game_dir() / "appdata" / "savedgames");
@@ -1548,15 +1567,7 @@ namespace launcher
             thumb_for = s.name;
             fs::path d = s.scop;
             d.replace_extension(".dds");
-            std::ifstream f(d, std::ios::binary);
-            std::ostringstream ss;
-            ss << f.rdbuf();
-            int w = 0, h = 0;
-            std::vector<uint8_t> px;
-            std::string err;
-            if (f && saves::decode_dds(ss.str(), w, h, px, err))
-                if ((thumb_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h)))
-                    SDL_UpdateTexture(thumb_tex, nullptr, px.data(), w * 4);
+            thumb_tex = dds_texture(renderer, d);
         }
         if (thumb_tex)
             ImGui::Image(ImTextureID(intptr_t(thumb_tex)), ImVec2(thumb, thumb));

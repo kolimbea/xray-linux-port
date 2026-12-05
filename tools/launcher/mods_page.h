@@ -19,6 +19,8 @@ struct SDL_Texture;
 namespace launcher
 {
     bool ui_russian(); // main.cpp: the UI language
+    // a save's .dds thumbnail as a texture of `renderer`; nullptr when it is missing or not DXT
+    SDL_Texture *dds_texture(SDL_Renderer *renderer, const std::filesystem::path &dds);
 
     struct ModsPage
     {

@@ -49,6 +49,10 @@ namespace
     {
         static const std::map<std::string, std::pair<const char *, const char *>> t = {
             {"play", {"PLAY", "ИГРАТЬ"}},
+            {"last_save", {"Last save", "Последнее сохранение"}},
+            {"no_save", {"No saves of the native game yet.", "У нативной игры пока нет сохранений."}},
+            {"mods_summary", {"Profile %s: %zu of %zu mods enabled", "Профиль %s: включено %zu из %zu модов"}},
+            {"to_mods", {"Mods...", "Моды..."}},
             {"playing", {"The game is running", "Игра запущена"}},
             {"updates", {"Updates", "Обновления"}},
             {"settings", {"Settings", "Настройки"}},
@@ -181,6 +185,7 @@ namespace
         bool releases_loaded = false;
         enum Page { Home, Mods, Updates, Settings } page = Home;
         ModsPage mods;
+        SDL_Renderer *renderer = nullptr;
         std::string gamma_error;
         std::string crash;
         std::atomic<bool> game_running{false};
@@ -189,6 +194,20 @@ namespace
         std::string picked_folder; // from the folder dialog (SDL thread)
         std::mutex pick_lock;
         bool want_play_after_overlay = false;
+
+        // the update check has a thread of its own: a slow GitHub must not hold up Play
+        Task check;
+        std::thread check_worker;
+        std::vector<Release> fetched; // written by check_worker before check.running turns false
+
+        // the home page's summary, read again every few seconds
+        double home_read_at = -100.0;
+        bool home_have_save = false;
+        saves::Save home_save;
+        std::string home_profile;
+        size_t home_mods = 0, home_on = 0;
+        SDL_Texture *home_thumb = nullptr;
+        std::string home_thumb_for; // name and time of the save the texture shows
 
         bool busy() const { return task.running || game_running; }
 
@@ -209,7 +228,29 @@ namespace
 
         void check_updates()
         {
-            start([this] { fetch_releases(task, releases); releases_loaded = true; });
+            if (check.running)
+                return;
+            if (check_worker.joinable())
+                check_worker.join();
+            check.ok = false;
+            {
+                std::lock_guard<std::mutex> g(check.lock);
+                check.error.clear();
+                check.status.clear();
+            }
+            check.running = true;
+            check_worker = std::thread([this] { fetch_releases(check, fetched); });
+        }
+        // on the UI thread: takes the finished check's list (releases is read by the UI only)
+        void poll_check()
+        {
+            if (check.running || !check_worker.joinable())
+                return;
+            check_worker.join();
+            if (check.ok)
+                releases = std::move(fetched);
+            fetched.clear();
+            releases_loaded = true;
         }
         void install(const Release &r)
         {
@@ -274,23 +315,23 @@ namespace
         return s;
     }
 
-    void progress_line(App &a)
+    void progress_line(Task &task)
     {
         std::string status, error;
         {
-            std::lock_guard<std::mutex> g(a.task.lock);
-            status = tr_status(a.task.status);
-            error = tr_status(a.task.error);
-            if (!a.task.download_path.empty() && a.task.download_size)
+            std::lock_guard<std::mutex> g(task.lock);
+            status = tr_status(task.status);
+            error = tr_status(task.error);
+            if (!task.download_path.empty() && task.download_size)
             {
                 std::error_code ec;
-                const auto have = fs::file_size(a.task.download_path, ec);
-                a.task.progress = ec ? 0.f : float(double(have) / double(a.task.download_size));
+                const auto have = fs::file_size(task.download_path, ec);
+                task.progress = ec ? 0.f : float(double(have) / double(task.download_size));
             }
         }
-        if (a.task.running)
+        if (task.running)
         {
-            const float p = a.task.progress;
+            const float p = task.progress;
             if (p >= 0.f)
                 ImGui::ProgressBar(p, ImVec2(-1, 0), status.c_str());
             else
@@ -304,7 +345,80 @@ namespace
             ImGui::TextDisabled("%s", status.c_str());
     }
 
-    void page_home(App &a)
+    // the last save of the native game with its thumbnail, and the mod profile's counts
+    void home_summary(App &a, float scale)
+    {
+        if (ImGui::GetTime() - a.home_read_at > 3.0)
+        {
+            a.home_read_at = ImGui::GetTime();
+            const auto list = saves::list(game_dir() / "appdata" / "savedgames");
+            a.home_have_save = !list.empty();
+            if (a.home_have_save)
+                a.home_save = list.front();
+            a.home_mods = a.home_on = 0;
+            a.home_profile.clear();
+            mo2::Instance inst;
+            mo2::Profile prof;
+            std::string err;
+            if (!a.cfg.mo2_dir.empty() && inst.open(a.cfg.mo2_dir, err) && prof.load(inst, a.cfg.profile, err))
+            {
+                a.home_profile = a.cfg.profile;
+                for (const auto &e : prof.list.entries)
+                    if (!e.separator())
+                        ++a.home_mods, a.home_on += e.enabled();
+            }
+        }
+        const std::string key = a.home_have_save ? a.home_save.name + "@" + std::to_string(a.home_save.time) : "";
+        if (a.renderer && key != a.home_thumb_for)
+        {
+            if (a.home_thumb)
+                SDL_DestroyTexture(a.home_thumb);
+            a.home_thumb = nullptr;
+            a.home_thumb_for = key;
+            if (a.home_have_save)
+            {
+                fs::path d = a.home_save.scop;
+                d.replace_extension(".dds");
+                a.home_thumb = dds_texture(a.renderer, d);
+            }
+        }
+        const float thumb = 128 * scale;
+        ImGui::BeginChild("##summary", ImVec2(std::min(ImGui::GetContentRegionAvail().x, 640 * scale), 0),
+                          ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+        if (a.home_thumb)
+            ImGui::Image(ImTextureID(intptr_t(a.home_thumb)), ImVec2(thumb, thumb));
+        else
+            ImGui::Dummy(ImVec2(thumb, thumb));
+        ImGui::SameLine();
+        ImGui::BeginGroup();
+        ImGui::TextDisabled("%s", tr("last_save"));
+        if (a.home_have_save)
+        {
+            const auto &s = a.home_save;
+            ImGui::TextUnformatted(s.character.empty() ? s.title.c_str() : (s.character + " - " + s.title).c_str());
+            const std::time_t tt = std::time_t(s.time);
+            std::tm tm{};
+            localtime_r(&tt, &tm);
+            char when[32];
+            std::strftime(when, sizeof when, "%Y-%m-%d %H:%M", &tm);
+            ImGui::TextDisabled("%s", when);
+        }
+        else
+            ImGui::TextDisabled("%s", tr("no_save"));
+        ImGui::Spacing();
+        if (!a.home_profile.empty())
+        {
+            char line[256];
+            snprintf(line, sizeof line, tr("mods_summary"), a.home_profile.c_str(), a.home_on, a.home_mods);
+            ImGui::TextUnformatted(line);
+            if (ImGui::SmallButton(tr("to_mods")))
+                a.page = App::Mods;
+        }
+        ImGui::EndGroup();
+        ImGui::EndChild();
+    }
+
+    void page_home(App &a, float scale)
     {
         ImGui::PushFont(ImGui::GetIO().Fonts->Fonts[1]);
         ImGui::TextUnformatted("S.T.A.L.K.E.R. GAMMA");
@@ -334,18 +448,82 @@ namespace
             a.play();
         ImGui::EndDisabled();
         ImGui::Spacing();
-        progress_line(a);
+        progress_line(a.task);
+        ImGui::Spacing();
+        home_summary(a, scale);
         ImGui::Spacing();
         ImGui::TextDisabled("%s", tr("alpha"));
     }
 
+    // GitHub release notes: Markdown headings, bullets, **bold** and [links](url) shown as plain text
+    std::string md_inline(std::string t)
+    {
+        for (size_t at; (at = t.find("**")) != std::string::npos;)
+            t.erase(at, 2);
+        for (size_t open = 0; (open = t.find('[', open)) != std::string::npos;)
+        {
+            const size_t close = t.find("](", open);
+            const size_t end = close == std::string::npos ? close : t.find(')', close);
+            if (end == std::string::npos)
+                break;
+            t = t.substr(0, open) + t.substr(open + 1, close - open - 1) + t.substr(end + 1);
+        }
+        for (size_t at; (at = t.find('`')) != std::string::npos;)
+            t.erase(at, 1);
+        return t;
+    }
+
+    void draw_notes(const std::string &notes)
+    {
+        if (notes.empty())
+            return ImGui::TextDisabled("-");
+        size_t at = 0;
+        while (at <= notes.size())
+        {
+            size_t nl = notes.find('\n', at);
+            if (nl == std::string::npos)
+                nl = notes.size();
+            std::string line = notes.substr(at, nl - at);
+            at = nl + 1;
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            size_t indent = line.find_first_not_of(' ');
+            if (indent == std::string::npos)
+            {
+                ImGui::Spacing();
+                continue;
+            }
+            line.erase(0, indent);
+            if (line[0] == '#')
+            {
+                line.erase(0, line.find_first_not_of('#'));
+                line.erase(0, line.find_first_not_of(' '));
+                ImGui::Spacing();
+                ImGui::TextColored(ImVec4(0.9f, 0.65f, 0.25f, 1.f), "%s", md_inline(line).c_str());
+            }
+            else if (line.size() > 1 && (line[0] == '-' || line[0] == '*') && line[1] == ' ')
+            {
+                // Indent(0) would mean the default width: always a positive one, a level per two spaces
+                const float w = ImGui::GetStyle().IndentSpacing * float(1 + indent / 2);
+                ImGui::Indent(w);
+                ImGui::Bullet();
+                ImGui::TextWrapped("%s", md_inline(line.substr(2)).c_str());
+                ImGui::Unindent(w);
+            }
+            else
+                ImGui::TextWrapped("%s", md_inline(line).c_str());
+        }
+    }
+
     void page_updates(App &a)
     {
-        ImGui::BeginDisabled(a.busy());
+        ImGui::BeginDisabled(a.check.running);
         if (ImGui::Button(tr("check")))
             a.check_updates();
         ImGui::EndDisabled();
-        progress_line(a);
+        if (a.check.running || !a.check.ok)
+            progress_line(a.check);
+        progress_line(a.task);
         if (a.releases_loaded && a.releases.empty())
             ImGui::TextDisabled("%s", tr("no_releases"));
         const auto local = installed_versions();
@@ -357,7 +535,7 @@ namespace
                                      (r.prerelease ? "  pre-release" : "") + (r.tag == a.cfg.version ? std::string("  · ") + tr("current") : "");
             if (ImGui::CollapsingHeader(head.c_str(), r.tag == a.releases.front().tag ? ImGuiTreeNodeFlags_DefaultOpen : 0))
             {
-                ImGui::TextWrapped("%s", r.notes.empty() ? "-" : r.notes.c_str());
+                draw_notes(r.notes);
                 ImGui::BeginDisabled(a.busy());
                 if (!have && ImGui::Button(tr("install")))
                     a.install(r);
@@ -392,7 +570,7 @@ namespace
             ImGui::TextWrapped("%s", a.gamma_error.c_str());
             ImGui::PopStyleColor();
         }
-        progress_line(a);
+        progress_line(a.task);
         ImGui::Separator();
         if (ImGui::Button(tr("saves")))
             open_folder(game_dir() / "appdata" / "savedgames");
@@ -642,6 +820,7 @@ int main(int argc, char **argv)
 
     App app;
     app.mods.renderer = renderer; // save thumbnails
+    app.renderer = renderer;
     apply_lang(app.cfg.lang);
     adopt_running_package();
     if (app.cfg.version.empty())
@@ -784,6 +963,7 @@ int main(int argc, char **argv)
                 app.picked_folder.clear();
             }
         }
+        app.poll_check();
         if (!app.task.running && app.want_play_after_overlay && app.task.ok)
         {
             app.want_play_after_overlay = false;
@@ -812,7 +992,7 @@ int main(int argc, char **argv)
         ImGui::Indent(24 * scale);
         ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x - 24 * scale);
         if (app.page == App::Home)
-            page_home(app);
+            page_home(app, scale);
         else if (app.page == App::Mods)
             app.mods.draw(app.cfg, app.busy(), scale);
         else if (app.page == App::Updates)
@@ -864,7 +1044,7 @@ int main(int argc, char **argv)
                 }
         if (!script.empty())
             ++frames;
-        else if (shot && ++frames == 90 && !app.task.running)
+        else if (shot && ++frames == 90 && !app.task.running && !app.check.running)
         {
             if (SDL_Surface *s = SDL_RenderReadPixels(renderer, nullptr))
             {
@@ -879,6 +1059,10 @@ int main(int argc, char **argv)
     }
     if (app.worker.joinable())
         app.worker.join();
+    if (app.check_worker.joinable())
+        app.check_worker.join();
+    if (app.home_thumb)
+        SDL_DestroyTexture(app.home_thumb);
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();

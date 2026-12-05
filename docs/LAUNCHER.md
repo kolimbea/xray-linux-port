@@ -38,8 +38,9 @@ Steam Runtime build.
   Rebuild the overlay when modlist.txt changed.
 - Play: starts `bin/xray_vk -nointro` in `game/` with LD_LIBRARY_PATH=<version>/lib; shows the last
   crash report (logs/crash_*.log) if the game ended with one.
-- Screens: Play (big button, version, update badge), Mods (below), Updates (changelog from the release
-  notes, install / roll back), Settings (GAMMA folder, open logs folder, game arguments such as `-dbg`).
+- Screens: Play (big button, version, update badge, the native game's last save with its thumbnail and
+  the mod profile's counts), Mods (below), Updates (release notes with their Markdown shown as text,
+  install / roll back; the check runs on a thread of its own, so it never holds up Play), Settings (GAMMA folder, open logs folder, game arguments such as `-dbg`).
 
 ## Mods page (ADR 0003: the launcher replaces MO2 for the native game)
 Works on the MO2 instance in MO2's formats (mo2.cpp); writes only on the player's actions.
