@@ -31,6 +31,13 @@ podman run --rm -v "$ROOT:$ROOT:z" -w "$ROOT" -e PROF="$PROF" "$IMAGE" bash -euo
         -DSDL3_DIR=$PWD/$B/sdl3/lib/cmake/SDL3 \
         "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -Wl,--no-dependent-libraries $L" \
         "-DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld -Wl,--no-dependent-libraries $L" > /dev/null
+    # ninja does not track the profile: objects built with another one keep its ProfileSummary and ThinLTO
+    # refuses to link them with new ones ("IDs have conflicting values"), so a new profile rebuilds all
+    STAMP=$( [ -n "$PROF" ] && sha256sum "$PROF" | cut -c1-64 || echo none )
+    if [ "$(cat $B/monolith/.profile_stamp 2>/dev/null)" != "$STAMP" ]; then
+        ninja -C $B/monolith -t clean > /dev/null
+        echo "$STAMP" > $B/monolith/.profile_stamp
+    fi
     ninja -C $B/monolith xray_vk
     cmake -S tools/launcher -B $B/launcher -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DSDL3_DIR=$PWD/$B/sdl3/lib/cmake/SDL3 > /dev/null
     ninja -C $B/launcher
