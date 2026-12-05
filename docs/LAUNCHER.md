@@ -38,5 +38,22 @@ Steam Runtime build.
   Rebuild the overlay when modlist.txt changed.
 - Play: starts `bin/xray_vk -nointro` in `game/` with LD_LIBRARY_PATH=<version>/lib; shows the last
   crash report (logs/crash_*.log) if the game ended with one.
-- Screens: Play (big button, version, update badge), Updates (changelog from the release notes,
-  install / roll back), Settings (GAMMA folder, open logs folder, game arguments such as `-dbg`).
+- Screens: Play (big button, version, update badge), Mods (below), Updates (changelog from the release
+  notes, install / roll back), Settings (GAMMA folder, open logs folder, game arguments such as `-dbg`).
+
+## Mods page (ADR 0003: the launcher replaces MO2 for the native game)
+Works on the MO2 instance in MO2's formats (mo2.cpp); writes only on the player's actions.
+- List: separators (fold), tick, drag (several rows with Ctrl/Shift), search, filters, colours,
+  comments, the overwrite row; row menu: enable/disable selection or group, move to top/bottom,
+  information, colour, new empty mod, reinstall, remove, open folder.
+- Profiles: switch (the launcher's own choice, not `selected_profile`), new, copy, rename, remove (to the
+  launcher's trash), restore a dated backup of the list.
+- Right pane: Conflicts of the selected mod (files it wins and loses, rows of the other mods tinted),
+  Data (every file the game gets and its layer, as the overlay is built), Downloads (archives in the
+  MO2 downloads folder, installed ones marked).
+- Installs (install.cpp, mod_archive.cpp with libarchive; fomod.cpp with pugixml): from the file dialog,
+  a drop on the window or Downloads; the data folder is found (or picked), FOMOD steps are shown;
+  new / replace / merge; extracted beside `mods/` and moved in, so a failure changes nothing.
+- The index of files (mods_index.cpp, plan_overlay in core.cpp) is made on a background thread and keeps
+  each folder's scan until it changes; Refresh reads everything again.
+- `mods.txt` (native-only changes) is shown folded at the bottom.

@@ -15,9 +15,10 @@ MO2 through Wine.
   enabled / `-` disabled / `*` unmanaged, highest priority first, `<name>_separator`), profile folders,
   `selected_profile` in `ModOrganizer.ini`, `mods/<name>/meta.ini` (Qt settings, BOM kept), files
   hidden by a `.mohidden` suffix. Unknown keys and lines are kept as they are.
-- Writes are atomic (temporary file + rename); the first write of a profile's `modlist.txt` by the
-  launcher keeps a copy as `modlist.txt.launcher-backup`, and every write adds a dated backup that the
-  page can restore (MO2 keeps the same kind of backups).
+- Writes are atomic (temporary file + rename). Before the first write of a profile's `modlist.txt` in a
+  launcher run, the file is kept as MO2's own dated backup (`modlist.txt.<yyyy_MM_dd_hh_mm_ss>`, which
+  MO2's Restore Backup lists too); the newest 10 are kept, and the page restores any of them. Opening
+  the page writes nothing. Removed and replaced mods go to `<instance>/.launcher-trash/`.
 - Scope (MO2 features GAMMA players use): mod list with separators, enable/disable, drag order,
   search, filters, categories, notes, colours; profiles; conflicts per mod and the resulting data tree;
   hidden files; create mod from overwrite / empty mod; mod info (readme, pictures, files, meta);
@@ -33,9 +34,14 @@ MO2 through Wine.
   every distribution has under the same names) and pugixml 1.16 (MIT; FOMOD's ModuleConfig.xml).
 
 ## Consequences
-- MO2 is no longer needed for the native game. An instance changed by the launcher opens unchanged in
-  MO2 (verified with MO2 2.5.2 through Wine on a copy).
+- MO2 is no longer needed for the native game. An instance changed by the launcher must open unchanged
+  in MO2: the formats are checked byte for byte against GAMMA's real files; a check with MO2 2.5.2
+  itself (through Wine, on a copy) is still to do.
 - The launcher now writes into the player's MO2 instance, but only on the player's actions on the Mods
   page; building the game still only reads it.
-- tests/launcher_mo2.cpp covers the formats byte for byte, profiles, ordering, conflicts, archive
-  install and FOMOD.
+- Tests: launcher_mo2.cpp (formats byte for byte, profiles, ordering, backups, colours),
+  launcher_overlay.cpp (layers, `.mohidden`, conflict index), launcher_install.cpp (archives, data
+  folder, new / replace / merge, remove, mods from overwrite), launcher_fomod.cpp (installers; 15 of
+  GAMMA's downloads parsed and installed with their defaults).
+- Not done (2026-12-05): categories (GAMMA defines none), option images in FOMOD steps and mod
+  pictures (the launcher has no image decoder), the saves list, executables.
