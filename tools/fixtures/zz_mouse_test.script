@@ -1,8 +1,9 @@
 -- Mouse look test (test fixture only, not part of GAMMA). Active only while appdata\mouse_test.txt exists.
 -- A tester's view stopped turning once the cursor reached the window edge. Logs the camera yaw, unwrapped
 -- (radians), every 250 ms for 25 s while tools/fixtures/mouse_inject.py moves the mouse to the right, then
--- quits.
-local start, last, total, prev
+-- quits. With "ui" in the file it shows an empty dialog instead and logs the UI cursor position (the menus'
+-- cursor reads the window position that relative mode keeps).
+local start, last, total, prev, ui_mode, dlg
 
 local function yaw()
 	local d = device().cam_dir
@@ -13,11 +14,25 @@ local function update()
 	local now = time_global()
 	if not start then
 		start, last, total, prev = now, now, 0, yaw()
+		if ui_mode then
+			dlg = CUIScriptWnd()
+			dlg:SetWndRect(Frect():set(0, 0, 1024, 768))
+			dlg:ShowDialog(true)
+		end
 		printf("[mouse_test] ready")
 		return
 	end
 	if now - last < 250 then return end
 	last = now
+	if ui_mode then
+		local p = GetCursorPosition()
+		printf(string.format("[mouse_test] t=%d cursor=%.0f,%.0f", now - start, p.x, p.y))
+		if now - start > 25000 then
+			printf("[mouse_test] done")
+			get_console():execute("quit")
+		end
+		return
+	end
 	local y = yaw()
 	local d = y - prev
 	if d > math.pi then d = d - 2 * math.pi elseif d < -math.pi then d = d + 2 * math.pi end
@@ -32,7 +47,8 @@ end
 function on_game_start()
 	local f = io.open(getFS():update_path("$app_data_root$", "") .. "mouse_test.txt", "r")
 	if not f then return end
+	ui_mode = (f:read("*a") or ""):find("ui") ~= nil
 	f:close()
-	printf("[mouse_test] active")
+	printf("[mouse_test] active" .. (ui_mode and " (ui)" or ""))
 	RegisterScriptCallback("actor_on_update", update)
 end
