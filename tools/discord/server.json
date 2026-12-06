@@ -2,47 +2,221 @@
   "name": "X-Ray Native",
   "icon": "../packaging/xray-native-256.png",
   "accent": 12884578,
-  "settings": {"system_channel": "general", "default_message_notifications": 1},
+  "settings": {
+    "system_channel": "general",
+    "default_message_notifications": 1,
+    "verification_level": 1,
+    "explicit_content_filter": 2
+  },
   "roles": [
-    {"name": "Developer", "color": 12884578, "hoist": true},
-    {"name": "Tester", "color": 12088142, "hoist": true}
+    {
+      "name": "Developer",
+      "color": 12884578,
+      "hoist": true,
+      "permissions": [
+        "MANAGE_MESSAGES",
+        "MANAGE_THREADS",
+        "KICK_MEMBERS",
+        "BAN_MEMBERS",
+        "MODERATE_MEMBERS",
+        "MANAGE_NICKNAMES",
+        "VIEW_AUDIT_LOG",
+        "MUTE_MEMBERS",
+        "MOVE_MEMBERS",
+        "MANAGE_CHANNELS",
+        "MANAGE_ROLES",
+        "MANAGE_WEBHOOKS",
+        "MANAGE_GUILD",
+        "MENTION_EVERYONE",
+        "PRIORITY_SPEAKER"
+      ]
+    },
+    {
+      "name": "Moderator",
+      "color": 3447003,
+      "hoist": true,
+      "permissions": [
+        "MANAGE_MESSAGES",
+        "MANAGE_THREADS",
+        "KICK_MEMBERS",
+        "BAN_MEMBERS",
+        "MODERATE_MEMBERS",
+        "MANAGE_NICKNAMES",
+        "VIEW_AUDIT_LOG",
+        "MUTE_MEMBERS",
+        "MOVE_MEMBERS"
+      ]
+    },
+    {
+      "name": "Contributor",
+      "color": 3066993,
+      "hoist": true
+    },
+    {
+      "name": "Tester",
+      "color": 12088142,
+      "hoist": true
+    },
+    {
+      "name": "Release Ping",
+      "mentionable": true
+    },
+    {
+      "name": "NVIDIA",
+      "color": 7780608
+    },
+    {
+      "name": "AMD",
+      "color": 15539236
+    },
+    {
+      "name": "Intel",
+      "color": 29125
+    }
   ],
   "categories": [
     {
       "name": "INFO",
       "emoji": "📌",
-      "readonly": true,
+      "readonly": [
+        "Developer",
+        "Moderator"
+      ],
       "channels": [
-        {"name": "welcome", "emoji": "👋", "topic": "What this is and where to start", "message": "welcome"},
-        {"name": "rules", "emoji": "📜", "topic": "Server rules", "message": "rules"},
-        {"name": "releases", "emoji": "📦", "topic": "New versions (posted with every GitHub release)", "webhook": "GitHub releases"},
-        {"name": "install", "emoji": "🛠", "topic": "How to install and update", "message": "install"}
+        {
+          "name": "welcome",
+          "emoji": "👋",
+          "topic": "What this is and where to start",
+          "message": "welcome"
+        },
+        {
+          "name": "rules",
+          "emoji": "📜",
+          "topic": "Server rules",
+          "message": "rules"
+        },
+        {
+          "name": "announcements",
+          "emoji": "📢",
+          "topic": "Project news. Get the Release Ping role to be notified."
+        },
+        {
+          "name": "releases",
+          "emoji": "📦",
+          "topic": "New versions (posted with every GitHub release)",
+          "webhook": "GitHub releases"
+        },
+        {
+          "name": "install",
+          "emoji": "🛠",
+          "topic": "How to install and update",
+          "message": "install"
+        },
+        {
+          "name": "known-issues",
+          "emoji": "⚠",
+          "topic": "Known issues of the current release and their workarounds: check before reporting"
+        }
       ]
     },
     {
       "name": "SUPPORT",
       "emoji": "🩺",
       "channels": [
-        {"name": "help", "emoji": "❓", "type": "forum", "topic": "One post per problem. Attach xray_*.log and crash_*.log, your distro, GPU and driver."},
-        {"name": "bug-reports", "emoji": "🐞", "topic": "Reproducible bugs. Read the pinned message first.", "message": "bugs"},
-        {"name": "mods-compat", "emoji": "🧩", "topic": "Which mods work, which do not, and what they need"}
+        {
+          "name": "help",
+          "emoji": "❓",
+          "type": "forum",
+          "topic": "One post per problem. Attach xray_*.log and crash_*.log, your distro, GPU and driver.",
+          "tags": [
+            "Installation",
+            "Launcher",
+            "Drivers",
+            "Mods",
+            "Performance",
+            "Steam Deck",
+            "Solved"
+          ]
+        },
+        {
+          "name": "bug-reports",
+          "emoji": "🐞",
+          "topic": "Reproducible bugs. Read the pinned message first.",
+          "message": "bugs"
+        },
+        {
+          "name": "mods-compat",
+          "emoji": "🧩",
+          "topic": "Which mods work, which do not, and what they need"
+        }
       ]
     },
     {
       "name": "COMMUNITY",
       "emoji": "☢",
       "channels": [
-        {"name": "general", "emoji": "💬", "topic": "Anything about the port, Anomaly and GAMMA on Linux"},
-        {"name": "screenshots", "emoji": "📸", "topic": "Show the Zone running natively"},
-        {"name": "ru-ua", "emoji": "🌍", "topic": "Русский / українська"}
+        {
+          "name": "general",
+          "emoji": "💬",
+          "topic": "Anything about the port, Anomaly and GAMMA on Linux"
+        },
+        {
+          "name": "screenshots",
+          "emoji": "📸",
+          "topic": "Show the Zone running natively"
+        },
+        {
+          "name": "ru-ua",
+          "emoji": "🌍",
+          "topic": "Русский / українська"
+        }
       ]
     },
     {
       "name": "DEV",
       "emoji": "⚙",
       "channels": [
-        {"name": "dev", "emoji": "🔧", "topic": "Engine, Vulkan renderer and launcher development"},
-        {"name": "benchmarks", "emoji": "📊", "topic": "Frame times, GPU breakdowns, comparisons with Proton"}
+        {
+          "name": "dev",
+          "emoji": "🔧",
+          "topic": "Engine, Vulkan renderer and launcher development"
+        },
+        {
+          "name": "benchmarks",
+          "emoji": "📊",
+          "topic": "Frame times, GPU breakdowns, comparisons with Proton"
+        },
+        {
+          "name": "testing",
+          "emoji": "🧪",
+          "topic": "Test builds before release and their feedback",
+          "private": [
+            "Tester",
+            "Contributor",
+            "Developer",
+            "Moderator"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "STAFF",
+      "emoji": "🔒",
+      "private": [
+        "Developer",
+        "Moderator"
+      ],
+      "channels": [
+        {
+          "name": "mod-chat",
+          "emoji": "🛡",
+          "topic": "Moderation"
+        },
+        {
+          "name": "mod-log",
+          "emoji": "📋",
+          "topic": "Discord community updates and moderation log"
+        }
       ]
     }
   ],
@@ -52,28 +226,65 @@
       "thumbnail": "https://raw.githubusercontent.com/kolimbea/xray-linux-port/main/tools/packaging/xray-native-256.png",
       "description": "A **native Linux port** of the X-Ray Monolith engine — S.T.A.L.K.E.R. Anomaly and G.A.M.M.A. — with its own **Vulkan renderer** and a launcher that manages your mods. No Wine, Proton or DXVK.\n\n⚠️ **Unofficial, in alpha.** This is not the Anomaly or GAMMA team: please do not ask their support about this port.",
       "fields": [
-        {"name": "Get it", "value": "[GitHub releases](https://github.com/kolimbea/xray-linux-port/releases) · <#install>"},
-        {"name": "Need help?", "value": "<#help> · bugs: <#bug-reports>"},
-        {"name": "Русский / українська", "value": "<#ru-ua>"}
+        {
+          "name": "Get it",
+          "value": "[GitHub releases](https://github.com/kolimbea/xray-linux-port/releases) · <#install>"
+        },
+        {
+          "name": "Need help?",
+          "value": "<#help> · bugs: <#bug-reports>"
+        },
+        {
+          "name": "Русский / українська",
+          "value": "<#ru-ua>"
+        },
+        {
+          "name": "Roles",
+          "value": "Pick your GPU (NVIDIA / AMD / Intel) and **Release Ping** in *Channels & Roles* to be notified of new versions. Before reporting a bug check <#known-issues>."
+        }
       ],
       "url": "https://github.com/kolimbea/xray-linux-port"
     },
     "rules": {
       "title": "Rules",
-      "description": "**1.** Be decent. No harassment, hate or personal attacks.\n**2.** No piracy: you need your own copy of the game data (Anomaly, and GAMMA if you play it). Do not share game files.\n**3.** No ads or unrelated self-promotion.\n**4.** Support questions go to <#help>, one post per problem.\n**5.** Do not ask the Anomaly or GAMMA teams for help with this port.\n**6.** Do not run files from strangers: releases come only from the GitHub page."
+      "description": "**1.** Be decent. No harassment, hate or personal attacks.\n**2.** No piracy: you need your own copy of the game data (Anomaly, and GAMMA if you play it). Do not share game files.\n**3.** No ads or unrelated self-promotion.\n**4.** Support questions go to <#help>, one post per problem.\n**5.** Do not ask the Anomaly or GAMMA teams for help with this port.\n**6.** Do not run files from strangers: releases come only from the GitHub page.\n**7.** English in the public channels (Russian / Ukrainian in <#ru-ua>), so everyone can follow and help.\n**8.** Do not DM or ping developers for support. Moderators may remove posts or time out members who break these rules."
     },
     "install": {
       "title": "Install and update",
       "url": "https://github.com/kolimbea/xray-linux-port/blob/main/docs/INSTALL.md",
       "description": "**1.** Download the latest release — AppImage, .deb or .tar.gz — from [GitHub](https://github.com/kolimbea/xray-linux-port/releases).\n**2.** Start the launcher and point it at your Anomaly folder, and at your GAMMA / MO2 instance if you play GAMMA. Your files are only read: the launcher works on its own copy of the MO2 instance.\n**3.** Press **Play**.\n\nNew versions install from the launcher's **Updates** page.",
       "fields": [
-        {"name": "Requirements", "value": "x86-64 Linux with glibc 2.41+ (Debian 13, Ubuntu 25.04, Fedora 42, Arch) · a Vulkan 1.3 driver with `VK_EXT_shader_object`"},
-        {"name": "Full guide", "value": "[English](https://github.com/kolimbea/xray-linux-port/blob/main/docs/INSTALL.md) · [по-русски](https://github.com/kolimbea/xray-linux-port/blob/main/docs/INSTALL.ru.md)"}
+        {
+          "name": "Requirements",
+          "value": "x86-64 Linux with glibc 2.41+ (Debian 13, Ubuntu 25.04, Fedora 42, Arch) · a Vulkan 1.3 driver with `VK_EXT_shader_object`"
+        },
+        {
+          "name": "Full guide",
+          "value": "[English](https://github.com/kolimbea/xray-linux-port/blob/main/docs/INSTALL.md) · [по-русски](https://github.com/kolimbea/xray-linux-port/blob/main/docs/INSTALL.ru.md)"
+        }
       ]
     },
     "bugs": {
       "title": "How to report a bug",
       "description": "• What happened and what you expected; steps to get there (a save helps).\n• Logs: `xray_*.log` and `crash_*.log` from `~/.local/share/xray-native/game/appdata/logs/`\n• Distro, kernel, GPU and driver version, CPU, RAM (`inxi -GSC` or `vulkaninfo --summary`).\n• The port version (launcher → Updates) and your mod list if you use mods.\n\nOr open an [issue on GitHub](https://github.com/kolimbea/xray-linux-port/issues)."
     }
-  }
+  },
+  "everyone": [
+    "VIEW_CHANNEL",
+    "READ_MESSAGE_HISTORY",
+    "SEND_MESSAGES",
+    "SEND_MESSAGES_IN_THREADS",
+    "CREATE_PUBLIC_THREADS",
+    "ADD_REACTIONS",
+    "EMBED_LINKS",
+    "ATTACH_FILES",
+    "USE_EXTERNAL_EMOJIS",
+    "CHANGE_NICKNAME",
+    "CREATE_INSTANT_INVITE",
+    "USE_APPLICATION_COMMANDS",
+    "CONNECT",
+    "SPEAK",
+    "USE_VAD",
+    "STREAM"
+  ]
 }
