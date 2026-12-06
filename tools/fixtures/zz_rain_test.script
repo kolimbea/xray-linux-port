@@ -1,0 +1,83 @@
+-- Rain indoors test (test fixture only, not part of GAMMA). Active only while appdata\rain_test.txt exists.
+-- Heavy rain at noon, then screenshots inside the 100 Rads bar (by the barman), outside it and at the Duty
+-- checkpoint: four directions, up and down each, then the game quits. Indoors there must be no rain streaks or
+-- splashes; in the open the rain must stay.
+local t0, step, next_t, places, idx, forced_logged, last_beat
+local function log(s) printf("[rain_test] %s", s) end
+
+local function update()
+	local now = time_global()
+	-- keep the actor alive from the first frame (the save may stand in a hazard)
+	db.actor.health = 1
+	db.actor.radiation = -1
+	if not t0 then
+		t0 = now
+		log("first update on " .. level.name())
+		local h = level.get_time_hours()
+		if h < 10 or h > 15 then level.change_game_time(0, (12 - h) % 24, 0) end
+		get_console():execute("hud_draw off")
+		return
+	end
+	if not last_beat or now - last_beat > 5000 then
+		last_beat = now
+		log(string.format("t=%d weather %s", now - t0, tostring(level.get_weather())))
+	end
+	-- GAMMA's weather manager picks its own weather: keep forcing the rain
+	if level.get_weather() ~= "w_rain3" then level.set_weather("w_rain3", true) end
+
+	if now - t0 < 20000 then return end
+	if not places then
+		-- inside the 100 Rads bar: where the barman stands
+		local inside = patrol("bar_visitors_barman_hole_look"):point(0)
+		places = {
+			{ "inside the 100 Rads bar", inside, 0 },
+			{ "outside", db.actor:position(), db.actor:level_vertex_id() },
+		}
+		-- in the open: the Duty checkpoint, with trees around (rain there must stay)
+		local smart = SIMBOARD and SIMBOARD.smarts_by_names["bar_zastava"]
+		if smart then places[#places + 1] = { "at the Duty checkpoint", smart.position, smart.m_level_vertex_id } end
+		idx, step = 1, nil
+	end
+	local p = places[idx]
+	if not p then
+		log("done")
+		get_console():execute("quit")
+		places = {}
+		idx = 99
+		return
+	end
+	if not step then
+		db.actor:set_actor_position(p[2])
+		log("at " .. p[1] .. string.format(" %.1f %.1f %.1f", p[2].x, p[2].y, p[2].z) .. ", weather " .. tostring(level.get_weather()))
+		step, next_t = 0, now + 6000
+		return
+	end
+	if now < next_t then return end
+	if step % 2 == 0 then
+		local view = step / 2
+		if view == 4 then db.actor:set_actor_direction(0, -1.45)
+		elseif view == 5 then db.actor:set_actor_direction(0, 1.45)
+		else db.actor:set_actor_direction(view * math.pi / 2) end
+		next_t = now + 2500
+	else
+		get_console():execute("screenshot 1")
+		log("screenshot " .. p[1] .. " view " .. tostring((step - 1) / 2))
+		next_t = now + 1500
+	end
+	step = step + 1
+	if step >= 12 then
+		idx, step = idx + 1, nil
+	end
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "rain_test.txt", "r")
+	if not f then return end
+	f:close()
+	log("active")
+	-- errors inside callbacks do not reach the log here: report them
+	RegisterScriptCallback("actor_on_update", function()
+		local ok, err = pcall(update)
+		if not ok then log("error: " .. tostring(err)); UnregisterScriptCallback("actor_on_update", update) end
+	end)
+end

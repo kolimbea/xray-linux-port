@@ -1,0 +1,76 @@
+-- Stale UI window test (test fixture only, not part of GAMMA). Active only while appdata\ui_stale_test.txt exists.
+-- Repeats what MCM does when the settings page changes: rows of track bars and value texts made through
+-- CScriptXmlInit live in an auto-deleting scroll view, the page is cleared and refilled, and the script keeps
+-- using the old rows (MCM's _Track table): IsCursorOverWindow, then SetText on the old value text.
+-- Logs "[ui_stale_test] done" with what the old windows reported, or the game crashes on freed windows.
+
+class "zz_ui_stale_wnd" (CUIScriptWnd)
+
+function zz_ui_stale_wnd:__init() super()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	self.xml = CScriptXmlInit()
+	self.xml:ParseFile("ui_mcm.xml")
+	self.dialog = self.xml:InitStatic("main", self)
+	self.scroll = self.xml:InitScrollView("main:scroll", self.dialog)
+	self.stale = {}
+	self.rows = {}
+end
+
+function zz_ui_stale_wnd:fill()
+	self.rows = {}
+	for i = 1, 40 do
+		local st = self.xml:InitStatic("main:st", nil)
+		local row = {
+			ctrl = self.xml:InitTrackBar("elements:track", st),
+			txt = self.xml:InitTextWnd("elements:track_value", st),
+		}
+		row.txt:SetText(tostring(i))
+		self.scroll:AddWindow(st, true)
+		st:SetAutoDelete(true)
+		self.rows[#self.rows + 1] = row
+	end
+end
+
+local wnd, frame, pages, hovered, writes = nil, 0, 0, 0, 0
+
+local function update()
+	frame = frame + 1
+	if frame == 1 then
+		wnd = zz_ui_stale_wnd()
+		wnd:ShowDialog(true)
+		wnd:fill()
+		return
+	end
+	if pages < 30 then
+		-- a new page every 3 frames: the old rows are freed by the scroll view's next update
+		if frame % 3 == 0 then
+			for _, r in ipairs(wnd.rows) do
+				wnd.stale[#wnd.stale + 1] = r
+			end
+			wnd.scroll:Clear()
+		elseif frame % 3 == 1 then
+			wnd:fill()
+			pages = pages + 1
+		end
+		-- what MCM's Update does with its old _Track entries
+		for _, r in ipairs(wnd.stale) do
+			if r.ctrl:IsCursorOverWindow() then
+				hovered = hovered + 1
+			end
+			r.txt:SetText(tostring(frame))
+			writes = writes + 1
+		end
+		return
+	end
+	printf(string.format("[ui_stale_test] done: %d pages, %d old rows, %d writes to old texts, %d reported under the cursor",
+		pages, #wnd.stale, writes, hovered))
+	wnd:HideDialog()
+	UnregisterScriptCallback("actor_on_update", update)
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "ui_stale_test.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end

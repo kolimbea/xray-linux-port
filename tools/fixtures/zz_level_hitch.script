@@ -1,0 +1,85 @@
+-- Frame-time hitch test (test fixture only, not part of GAMMA). Active only while appdata\level_hitch.txt
+-- exists; its first line names the level (e.g. jupiter, l05_bar). The actor goes to a smart terrain of that
+-- level, stands 15 s, then every frame time is recorded for 90 s; the summary and each hitch (frame > 50 ms,
+-- with its time since the start of the measurement) go to the log, then the game quits.
+-- Second line "save": after the 15 s the game is saved as hitch_<level> and quits instead. A game loaded
+-- on that level (such a save) is measured from its first frame: the hitches right after a load.
+local want, mode, t0, last, travelling, placed, start, frames, done, loaded
+local function log(s) printf("[level_hitch] %s", s) end
+
+local function update()
+	local now = time_global()
+	if done then return end
+	if not t0 then
+		t0 = now
+		loaded = level.name() == want and mode ~= "save"
+		if loaded then
+			placed, start, last, frames = now, now, now, {}
+			log("loaded on " .. want .. ": measuring from the first frame")
+		end
+		return
+	end
+	if not loaded and now - t0 < 10000 then return end
+	db.actor.health = 1
+	if level.name() ~= want then
+		if not travelling then
+			for _, s in pairs(SIMBOARD.smarts_by_names) do
+				if alife():level_name(game_graph():vertex(s.m_game_vertex_id):level_id()) == want then
+					travelling = true
+					log("travelling to " .. want .. " (" .. s:name() .. ")")
+					ChangeLevel(s.position, s.m_level_vertex_id, s.m_game_vertex_id, VEC_ZERO, true)
+					return
+				end
+			end
+			log("no smart terrain on " .. want); done = true; get_console():execute("quit")
+		end
+		return
+	end
+	if not placed then
+		placed = now
+		local h = level.get_time_hours()
+		if h < 10 or h > 15 then level.change_game_time(0, (12 - h) % 24, 0) end
+		log("on " .. want)
+		return
+	end
+	if now - placed < 15000 then return end
+	if mode == "save" then
+		done = true
+		get_console():execute("save hitch_" .. want)
+		log("saved hitch_" .. want)
+		CreateTimeEvent("level_hitch", "quit", 5, function() get_console():execute("quit"); return true end)
+		return
+	end
+	if not start then start, last, frames = now, now, {}; return end
+	frames[#frames + 1] = { t = now - start, d = now - last }
+	last = now
+	if now - start < 90000 then return end
+	done = true
+	local d = {}
+	for i, f in ipairs(frames) do d[i] = f.d end
+	table.sort(d)
+	local function pct(p) return d[math.max(1, math.floor(#d * p))] end
+	local sum = 0
+	for _, v in ipairs(d) do sum = sum + v end
+	local over = { 0, 0, 0 }
+	for _, v in ipairs(d) do
+		if v > 33 then over[1] = over[1] + 1 end
+		if v > 50 then over[2] = over[2] + 1 end
+		if v > 100 then over[3] = over[3] + 1 end
+	end
+	log(string.format("%s: %d frames in 90 s, mean %.1f ms, p50 %d, p95 %d, p99 %d, max %d ms; frames > 33 ms: %d, > 50 ms: %d, > 100 ms: %d",
+		want, #d, sum / #d, pct(0.5), pct(0.95), pct(0.99), d[#d], over[1], over[2], over[3]))
+	for _, f in ipairs(frames) do
+		if f.d > 50 then log(string.format("hitch at %.2f s: %d ms", f.t / 1000, f.d)) end
+	end
+	get_console():execute("quit")
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "level_hitch.txt", "r")
+	if not f then return end
+	want = f:read("*l")
+	mode = f:read("*l")
+	f:close()
+	if want and want ~= "" then RegisterScriptCallback("actor_on_update", update) end
+end
