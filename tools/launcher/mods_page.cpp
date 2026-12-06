@@ -95,8 +95,11 @@ namespace launcher
                 {"data_folder", {"Folder of the archive to install", "Папка архива для установки"}},
                 {"archive_top", {"(top of the archive)", "(корень архива)"}},
                 {"pick_folder", {"Choose another folder", "Выбрать другую папку"}},
-                {"options_hint", {"The archive has several folders with game data (options): choose one.",
-                                  "В архиве несколько папок с данными игры (варианты): выберите одну."}},
+                {"options_hint", {"The archive has several folders with game data: tick the ones to install. They are installed "
+                                  "in this order, a later folder overwrites the files of an earlier one.",
+                                  "В архиве несколько папок с данными игры: отметьте нужные. Они ставятся по порядку, "
+                                  "файлы следующей папки заменяют файлы предыдущей."}},
+                {"none_ticked", {"Tick at least one folder.", "Отметьте хотя бы одну папку."}},
                 {"no_data_hint", {"No gamedata, db or appdata folder found: choose the folder that holds the mod's files.",
                                   "Папок gamedata, db или appdata не найдено: выберите папку с файлами мода."}},
                 {"no_data_in", {"This folder has no gamedata, db or appdata: the game would not see its files.",
@@ -317,6 +320,9 @@ namespace launcher
         }
         const auto at = std::find(install.folders.begin(), install.folders.end(), install.info.root);
         install.folder = at == install.folders.end() ? 0 : int(at - install.folders.begin());
+        install.folder_on.assign(install.folders.size(), 0);
+        if (!install.folders.empty())
+            install.folder_on[size_t(install.folder)] = 1;
     }
 
     void ModsPage::start_install(const Config &cfg)
@@ -333,13 +339,35 @@ namespace launcher
         job_progress = 0.f;
         job_busy = true;
         const fs::path archive = install.archive;
-        const std::string root = install.folders.empty() ? "" : install.folders[size_t(install.folder)];
+        std::string root = install.folders.empty() ? "" : install.folders[size_t(install.folder)];
         const auto how = mo2::IfExists(install.if_exists);
         const mo2::Instance in = instance;
         const std::string name = job_mod;
-        const bool use_fomod = install.use_fomod;
-        const std::vector<fomod::FileOp> ops = use_fomod ? install.session.files() : std::vector<fomod::FileOp>{};
-        const std::string base = install.info.fomod;
+        bool use_fomod = install.use_fomod;
+        std::vector<fomod::FileOp> ops = use_fomod ? install.session.files() : std::vector<fomod::FileOp>{};
+        std::string base = install.info.fomod;
+        if (!use_fomod && multi_folder())
+        {
+            // the ticked folders as FOMOD folder copies into the mod's top, in list order
+            std::vector<std::string> on;
+            for (size_t i = 0; i < install.folders.size(); ++i)
+                if (install.folder_on[i])
+                    on.push_back(install.folders[i]);
+            if (on.size() == 1)
+                root = on[0];
+            else
+            {
+                use_fomod = true;
+                base.clear();
+                for (const std::string &f : on)
+                {
+                    fomod::FileOp op;
+                    op.source = f;
+                    op.folder = true;
+                    ops.push_back(op);
+                }
+            }
+        }
         job = std::thread([this, in, archive, root, name, how, use_fomod, ops, base] {
             std::string err;
             const auto progress = [this](uint64_t d, uint64_t t) {
@@ -1893,10 +1921,23 @@ namespace launcher
             ImGui::BeginChild("##folders", ImVec2(620 * scale, std::min(float(d.folders.size()), 10.f) * ImGui::GetFrameHeightWithSpacing() + 8 * scale),
                               ImGuiChildFlags_Borders);
             for (size_t i = 0; i < d.folders.size(); ++i)
-                if (ImGui::RadioButton((folder_label(d.folders[i]) + "##" + std::to_string(i)).c_str(), d.folder == int(i)))
+            {
+                const std::string label = folder_label(d.folders[i]) + "##" + std::to_string(i);
+                if (multi_folder())
+                {
+                    bool on = d.folder_on[i] != 0;
+                    if (ImGui::Checkbox(label.c_str(), &on))
+                        d.folder_on[i] = on;
+                }
+                else if (ImGui::RadioButton(label.c_str(), d.folder == int(i)))
                     d.folder = int(i);
+            }
             ImGui::EndChild();
         }
+        const bool none_ticked = !d.use_fomod && d.pick_root && multi_folder() &&
+                                 std::find(d.folder_on.begin(), d.folder_on.end(), 1) == d.folder_on.end();
+        if (none_ticked)
+            ImGui::TextColored(kMissing, "%s", t("none_ticked"));
         const std::string chosen = d.folders.empty() ? "" : d.folders[size_t(d.folder)];
         if (!d.use_fomod && std::find(d.info.roots.begin(), d.info.roots.end(), chosen) == d.info.roots.end())
             ImGui::TextColored(kMissing, "%s", t("no_data_in"));
@@ -1913,7 +1954,7 @@ namespace launcher
             ImGui::RadioButton(t("merge"), &d.if_exists, int(mo2::IfExists::Merge));
         }
         ImGui::Spacing();
-        ImGui::BeginDisabled(!valid || job_busy || !last_step);
+        ImGui::BeginDisabled(!valid || job_busy || !last_step || none_ticked);
         if (ImGui::Button(t("install")))
         {
             start_install(cfg);

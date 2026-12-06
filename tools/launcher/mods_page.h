@@ -72,6 +72,8 @@ namespace launcher
             mo2::ArchiveInfo info;
             std::vector<std::string> folders; // what the player can pick as the data folder
             int folder = 0;
+            // several data folders (SSS: "00 - MAIN FILE", "01 - AO", ...): ticked ones install in list order
+            std::vector<char> folder_on;
             char name[256] = {};
             int if_exists = 0; // mo2::IfExists
             // the archive's FOMOD installer, when it has one that parses
@@ -174,6 +176,8 @@ namespace launcher
         void set_color(size_t entry, const uint8_t *rgb); // nullptr: none
         void open_install(const fs::path &archive, const std::string &mod_name, bool reinstall);
         void start_install(const Config &cfg);
+        // the archive has several data folders: they are ticked, not chosen one of
+        bool multi_folder() const { return install.info.roots.size() > 1 && install.folder_on.size() == install.folders.size(); }
         void poll_job(Config &cfg);
         // a mod's files changed without its list changing (an install over a mod, hidden files): the
         // overlay's stamp only follows modlist.txt, so it is cleared and Play builds the overlay again
