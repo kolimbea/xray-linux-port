@@ -1,0 +1,19 @@
+-- Slot range test (test fixture only, not part of GAMMA). Active only while appdata\slot_test.txt exists.
+-- A tester's workshop mod crashed in item_in_slot: the engine read past its slot list for a slot number
+-- that does not exist. Asks for such slots, logs "[slot_test] done" or the game crashes.
+local function update()
+	for _, slot in ipairs({ 0, 1, 2, 3, 50, 200, 1000, 65534 }) do
+		local item = db.actor:item_in_slot(slot)
+		printf("[slot_test] slot " .. slot .. ": " .. (item and item:section() or "nil"))
+	end
+	printf("[slot_test] done")
+	get_console():execute("quit")
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "slot_test.txt", "r")
+	if not f then return end
+	f:close()
+	printf("[slot_test] active")
+	RegisterScriptCallback("actor_on_first_update", update)
+end

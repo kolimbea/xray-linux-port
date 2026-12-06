@@ -4,7 +4,10 @@
 -- with its time since the start of the measurement) go to the log, then the game quits.
 -- Second line "save": after the 15 s the game is saved as hitch_<level> and quits instead. A game loaded
 -- on that level (such a save) is measured from its first frame: the hitches right after a load.
-local want, mode, t0, last, travelling, placed, start, frames, done, loaded
+-- Second line "turn": the actor turns around once every 8 s while measured, so textures on every side come
+-- into view (what turning and running into new places does). Third line, optional: the smart terrain to go
+-- to, e.g. jup_a6 (Yanov station, the Duty and Freedom base on Jupiter).
+local want, mode, smart, t0, last, travelling, placed, start, frames, done, loaded
 local function log(s) printf("[level_hitch] %s", s) end
 
 local function update()
@@ -14,7 +17,7 @@ local function update()
 		t0 = now
 		loaded = level.name() == want and mode ~= "save"
 		if loaded then
-			placed, start, last, frames = now, now, now, {}
+			placed, start, last, frames = now - 15000, now, now, {} -- no standing: measured from the first frame
 			log("loaded on " .. want .. ": measuring from the first frame")
 		end
 		return
@@ -23,15 +26,15 @@ local function update()
 	db.actor.health = 1
 	if level.name() ~= want then
 		if not travelling then
-			for _, s in pairs(SIMBOARD.smarts_by_names) do
-				if alife():level_name(game_graph():vertex(s.m_game_vertex_id):level_id()) == want then
+			for name, s in pairs(SIMBOARD.smarts_by_names) do
+				if (smart and name == smart) or (not smart and alife():level_name(game_graph():vertex(s.m_game_vertex_id):level_id()) == want) then
 					travelling = true
 					log("travelling to " .. want .. " (" .. s:name() .. ")")
 					ChangeLevel(s.position, s.m_level_vertex_id, s.m_game_vertex_id, VEC_ZERO, true)
 					return
 				end
 			end
-			log("no smart terrain on " .. want); done = true; get_console():execute("quit")
+			log("no smart terrain " .. (smart or "") .. " on " .. want); done = true; get_console():execute("quit")
 		end
 		return
 	end
@@ -51,6 +54,7 @@ local function update()
 		return
 	end
 	if not start then start, last, frames = now, now, {}; return end
+	if mode == "turn" then db.actor:set_actor_direction(-((now - start) % 8000) / 8000 * 2 * math.pi) end
 	frames[#frames + 1] = { t = now - start, d = now - last }
 	last = now
 	if now - start < 90000 then return end
@@ -80,6 +84,8 @@ function on_game_start()
 	if not f then return end
 	want = f:read("*l")
 	mode = f:read("*l")
+	smart = f:read("*l")
+	if smart == "" then smart = nil end
 	f:close()
 	if want and want ~= "" then RegisterScriptCallback("actor_on_update", update) end
 end
