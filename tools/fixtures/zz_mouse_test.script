@@ -1,0 +1,38 @@
+-- Mouse look test (test fixture only, not part of GAMMA). Active only while appdata\mouse_test.txt exists.
+-- A tester's view stopped turning once the cursor reached the window edge. Logs the camera yaw, unwrapped
+-- (radians), every 250 ms for 25 s while tools/fixtures/mouse_inject.py moves the mouse to the right, then
+-- quits.
+local start, last, total, prev
+
+local function yaw()
+	local d = device().cam_dir
+	return math.atan2(d.x, d.z)
+end
+
+local function update()
+	local now = time_global()
+	if not start then
+		start, last, total, prev = now, now, 0, yaw()
+		printf("[mouse_test] ready")
+		return
+	end
+	if now - last < 250 then return end
+	last = now
+	local y = yaw()
+	local d = y - prev
+	if d > math.pi then d = d - 2 * math.pi elseif d < -math.pi then d = d + 2 * math.pi end
+	total, prev = total + d, y
+	printf(string.format("[mouse_test] t=%d yaw=%.3f", now - start, total))
+	if now - start > 25000 then
+		printf("[mouse_test] done")
+		get_console():execute("quit")
+	end
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "mouse_test.txt", "r")
+	if not f then return end
+	f:close()
+	printf("[mouse_test] active")
+	RegisterScriptCallback("actor_on_update", update)
+end
