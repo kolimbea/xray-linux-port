@@ -15,6 +15,13 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 - Current work (2026-11-27): roadmap of docs/technical-audit/ROADMAP.md — phase 1 and most of phase 2
   done (status table at its end). Next: packaging, Tracy, AMD/Intel tests, SSFX AO, full-screen
   measurements with the display on (OPEN_QUESTIONS Q18), CI activation (branch ci-workflow).
+- 2026-12-06 v0.1.6 PUBLISHED (pre-release; engine b3581d78a on stage-4-upscale, root main): rain indoors
+  fixed (RenewItem's arguments relied on MSVC's evaluation order; drops under a roof near the camera ~50% ->
+  ~0.6%, the rest slanted rain under eaves), workshop item_in_slot crash (slot past m_slots), OpenAL Soft
+  1.19.1 shipped (ADR 0005), first-use texture uploads capped at ~3 ms per frame (precache unlimited), gamma
+  pass LUT in a storage buffer (1.11 -> 0.64 ms). Packaged xray_vk passed the Bar rain test.
+  Next: 1% lows (measure what long frames spend: Lua GC suspected), present pass as one graphics pass
+  (~0.5 ms), OOM on Ultra needs a tester log. Pushing needs gh credentials (`gh auth setup-git` not done).
 - 2026-12-06 v0.1.5 PUBLISHED (pre-release, overnight on the user's request; engine b1fa0819e on
   stage-4-upscale, root main): SSS 24 black scope lenses fixed, MCM stale-window crash fixed, faster
   startup, launcher multi-folder mod installs, rain drops no longer pass their hit point on long frames
