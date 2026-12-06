@@ -15,6 +15,14 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 - Current work (2026-11-27): roadmap of docs/technical-audit/ROADMAP.md — phase 1 and most of phase 2
   done (status table at its end). Next: packaging, Tracy, AMD/Intel tests, SSFX AO, full-screen
   measurements with the display on (OPEN_QUESTIONS Q18), CI activation (branch ci-workflow).
+- 2026-12-06 v0.1.5 PUBLISHED (pre-release, overnight on the user's request; engine b1fa0819e on
+  stage-4-upscale, root main): SSS 24 black scope lenses fixed, MCM stale-window crash fixed, faster
+  startup, launcher multi-folder mod installs, rain drops no longer pass their hit point on long frames
+  (overshoot up to 4.8 m measured, now 0). Packaged xray_vk passed the Bar rain test (18 shots, no crash).
+  Not posted to Discord. Rain indoors NOT fixed: in the 100 Rads bar the drops stop on the collision
+  plane y=0 (ground level; the hall is a basement, floor -4.8) and the visible vault is in neither the
+  collision nor the rain depth map (map drawn from the only sector, also tried with cull none: no
+  change). The GPU read-back approach was dropped; saved in docs/patches/2026-12-06-rain-cover-and-all-wip.patch.
 - 2026-12-05 v0.1.4 packages built (build/dist, NOT published, no tag): engine 94ee55567 (window icon from
   the vector logo) with a fresh PGO profile, launcher fd082cf. make_packages.sh: an apostrophe in a comment
   of the bash -c string broke it again (b320fbb), fixed. Checks: sha256 OK; RUNPATH $ORIGIN/../lib, only
