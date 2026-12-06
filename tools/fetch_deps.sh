@@ -37,6 +37,20 @@ if [ ! -f "$d/spirv_reflect.c" ]; then
 fi
 echo "spirv-reflect 1.4.363.0: $d"
 
+# OpenAL Soft 1.19.1 (LGPL-2.0), built by tools/packaging/build_portable.sh and shipped instead of the
+# distribution's: the Windows Anomaly/GAMMA engine uses this version (soft_oal.dll), and 1.20+ scales the
+# EAX late reverb differently (6-11 dB louder for the room presets mods use, ADR 0005).
+# sha256 of the GitHub tag tarball, recorded when first fetched (2026-12-06).
+d="$root/build/deps/openal-soft-1.19.1"
+if [ ! -f "$d/CMakeLists.txt" ]; then
+  mkdir -p "$d"
+  curl -sSfL -o "$d/src.tar.gz" \
+    https://github.com/kcat/openal-soft/archive/refs/tags/openal-soft-1.19.1.tar.gz
+  echo "9f3536ab2bb7781dbafabc6a61e0b34b17edd16bd6c2eaf2ae71bc63078f98c7  $d/src.tar.gz" | sha256sum -c -
+  tar xzf "$d/src.tar.gz" -C "$d" --strip-components=1
+fi
+echo "openal-soft 1.19.1: $d"
+
 # AMD FidelityFX Super Resolution 1.0 (commit a21ffb8f6c13233ba336352bdff293894c706575, MIT): EASU/RCAS
 # upscaling of the presented frame (xrRenderVK/vkPresent.cpp). Two headers, compiled in. sha256 of the
 # GitHub commit tarball, recorded when first fetched (2026-11-27).

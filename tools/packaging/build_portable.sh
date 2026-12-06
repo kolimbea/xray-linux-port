@@ -23,6 +23,14 @@ podman run --rm -v "$ROOT:$ROOT:z" -w "$ROOT" -e PROF="$PROF" "$IMAGE" bash -euo
             -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF > /dev/null
         ninja -C $B/sdl3-build install > /dev/null
     fi
+    # OpenAL Soft 1.19.1 (ADR 0005): old CMake minimum and C globals defined in headers (-fcommon)
+    if [ ! -f $B/openal/lib/libopenal.so.1 ]; then
+        CMAKE_POLICY_VERSION_MINIMUM=3.5 cmake -S build/deps/openal-soft-1.19.1 -B $B/openal-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_FLAGS=-fcommon \
+            -DCMAKE_INSTALL_PREFIX=$PWD/$B/openal -DCMAKE_INSTALL_LIBDIR=lib -DALSOFT_EXAMPLES=OFF -DALSOFT_TESTS=OFF \
+            -DALSOFT_UTILS=OFF -DALSOFT_NO_CONFIG_UTIL=ON -DALSOFT_REQUIRE_PULSEAUDIO=ON -DALSOFT_REQUIRE_ALSA=ON > /dev/null
+        ninja -C $B/openal-build install > /dev/null
+    fi
     F="" L=""
     [ -n "$PROF" ] && F="-fprofile-use=$PROF -Wno-profile-instr-out-of-date -Wno-profile-instr-unprofiled -Wno-backend-plugin" \
         && L="-fprofile-use=$PROF"

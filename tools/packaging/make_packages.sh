@@ -40,6 +40,8 @@ cp $B/monolith/src/xrCore/libxrCore.so $B/monolith/src/xrCore/libxr_winapi.so $P
 cp build/deps/dxc-1.9.2609/lib/libdxcompiler.so build/deps/dxc-1.9.2609/lib/libdxil.so $P/lib/
 # SDL 3.4.20 built by build_portable.sh, not Debian 13 3.2.10; ldd below resolves the binaries to it
 cp -L $B/sdl3/lib/libSDL3.so.0 $P/lib/
+# OpenAL Soft 1.19.1 built by build_portable.sh (ADR 0005), not Debian 13 1.24
+cp -L $B/openal/lib/libopenal.so.1 $P/lib/
 export LD_LIBRARY_PATH=$PWD/$B/sdl3/lib
 strip --strip-debug $P/bin/* $P/lib/libxrCore.so $P/lib/libxr_winapi.so
 
@@ -93,7 +95,8 @@ cp build/deps/dxc-1.9.2609/LICENSE-LLVM.txt build/deps/dxc-1.9.2609/LICENSE-MS.t
 cp build/deps/SDL3-3.4.20/LICENSE.txt $L/SDL3-LICENSE.txt
 cp build/deps/libarchive-3.8.11/COPYING $L/libarchive-COPYING.txt
 cp build/deps/pugixml-1.16/LICENSE.md $L/pugixml-LICENSE.md
-for d in /usr/share/doc/libtbb12 /usr/share/doc/libopenal1 /usr/share/doc/libvorbis0a \
+cp build/deps/openal-soft-1.19.1/COPYING $L/openal-soft-COPYING.txt
+for d in /usr/share/doc/libtbb12 /usr/share/doc/libvorbis0a \
          /usr/share/doc/libogg0 /usr/share/doc/libtheora1 /usr/share/doc/libjpeg62-turbo /usr/share/doc/libicu76 \
          /usr/share/doc/libssl3t64 /usr/share/doc/libgif7; do
     [ -f $d/copyright ] && cp $d/copyright $L/$(basename $d).copyright
