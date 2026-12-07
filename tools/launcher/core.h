@@ -36,7 +36,11 @@ namespace launcher
         std::string overlay_stamp; // modlist.txt size+mtime when the overlay was built
         std::string lang = "auto"; // launcher UI language: auto (from LANG), en, ru
         std::string game_args;     // extra game arguments after -nointro, e.g. "-dbg"
+        int smap = 0;              // sun shadow map size, passed as -smap<N>; 0 = the engine's default (2048)
     };
+
+    // Shadow map sizes the engine accepts as -smap<N> (xrCore/xrParams.h), as the Windows Anomaly launcher offers.
+    inline constexpr int kShadowMapSizes[] = {1536, 2048, 2560, 3072, 4096};
 
     // A background job: the worker writes, the UI reads (status/error under the mutex).
     struct Task
@@ -145,9 +149,12 @@ namespace launcher
     // Splits game arguments at spaces; "double quotes" keep spaces inside one argument (no escapes).
     std::vector<std::string> split_args(const std::string &text);
 
-    // Starts the game of config.version in game_dir() with -nointro and config.game_args, and waits for
+    // Starts the game of config.version in game_dir() with -nointro, -smap<N> (config.smap) and config.game_args, and waits for
     // it; returns the exit status.
     int run_game(const Config &config);
+    // Deletes appdata/shaders_cache (the engine compiles the shaders again at the next start). False with
+    // `error` set if it could not; a missing folder is not an error.
+    bool clear_shader_cache(std::string &error);
     // Text of the newest logs/crash_*.log written after `since` (empty if none).
     std::string crash_report_since(int64_t since);
     // ~/.local/share/applications entry that starts the installed launcher.

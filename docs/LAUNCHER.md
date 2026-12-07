@@ -58,7 +58,9 @@ Steam Runtime build.
 - Screens: Dashboard (a banner with one of the game's loading screens, the Play and Configure
   buttons, engine and channel; System, Game and Last save cards), Game (engine versions with their
   build dates, folders, install state, a file check that looks for links of the
-  game folder whose file is gone, game arguments such as `-dbg`), Mods (below), Updates (release
+  game folder whose file is gone, game arguments such as `-dbg`, the sun shadow map size passed as
+  `-smap<N>` (1536-4096, as in the Windows Anomaly launcher; left out when the arguments carry one) and
+  Clear shader cache, which deletes `appdata/shaders_cache`), Mods (below), Updates (release
   cards with their notes; the check runs on its own thread, so it never holds up Play), About
   (project, licenses, language, menu entry). Ends of jobs (install, overlay, update check, file
   check) are reported as toasts.

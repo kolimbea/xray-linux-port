@@ -165,6 +165,16 @@ namespace
                               "Список модов изменился: перед запуском моды будут пересобраны."}},
             {"logs", {"Open logs folder", "Открыть папку логов"}},
             {"saves", {"Open saves folder", "Открыть папку сейвов"}},
+            {"smap", {"Shadow map size", "Размер карты теней"}},
+            {"smap_default", {"2048 (default)", "2048 (по умолчанию)"}},
+            {"smap_hint", {"Larger is sharper sun shadows at a GPU and video memory cost. Applies at the next start.",
+                           "Больше — чётче тени от солнца, но дороже для видеокарты и видеопамяти. Применяется при следующем запуске."}},
+            {"smap_saved", {"Shadow map size saved", "Размер карты теней сохранён"}},
+            {"shader_cache", {"Clear shader cache", "Очистить кэш шейдеров"}},
+            {"shader_cache_tip", {"Deletes the compiled shaders; the game compiles them again at the next start, which then takes longer.",
+                                  "Удаляет скомпилированные шейдеры; игра скомпилирует их заново при следующем запуске, он будет дольше."}},
+            {"shader_cache_done", {"Shader cache cleared", "Кэш шейдеров очищен"}},
+            {"shader_cache_failed", {"Could not clear the shader cache: ", "Не удалось очистить кэш шейдеров: "}},
             {"desktop", {"Add to applications menu", "Добавить в меню приложений"}},
             {"crash", {"The game crashed. The report below helps to fix it — attach it to a bug report.",
                        "Игра вылетела. Отчёт ниже помогает это исправить — приложите его к сообщению об ошибке."}},
@@ -987,7 +997,7 @@ namespace
         ui::page_header(tr("nav_game"), tr("game_sub"));
         const float w = ImGui::GetContentRegionAvail().x, gap = ui::kGap * sc();
         const float lw = label_width({"GAMMA (MO2)", tr("game_folder"), tr("st_engine"), tr("st_overlay"), tr("links"),
-                                      tr("game_args")}) + 14 * sc();
+                                      tr("game_args"), tr("smap")}) + 14 * sc();
         const bool two = w > 900 * sc();
         const float cw = two ? (w - gap) / 2 : w;
 
@@ -1166,11 +1176,47 @@ namespace
             ImGui::TextWrapped("%s", tr("game_args_hint"));
             ImGui::PopStyleColor();
             ImGui::Dummy(ImVec2(0, 2 * sc()));
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(ui::kText2, "%s", tr("smap"));
+            ImGui::SameLine(ImGui::GetCursorStartPos().x + lw);
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+            const std::string smap_now = a.cfg.smap && a.cfg.smap != 2048 ? std::to_string(a.cfg.smap) : tr("smap_default");
+            if (ImGui::BeginCombo("##smap", smap_now.c_str()))
+            {
+                for (const int size : kShadowMapSizes)
+                {
+                    const std::string label = size == 2048 ? tr("smap_default") : std::to_string(size);
+                    const bool current = (a.cfg.smap ? a.cfg.smap : 2048) == size;
+                    if (ImGui::Selectable(label.c_str(), current) && !current)
+                    {
+                        a.cfg.smap = size == 2048 ? 0 : size;
+                        save_config(a.cfg);
+                        ui::toast(ui::Tone::Info, tr("smap_saved"));
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
+            ImGui::TextWrapped("%s", tr("smap_hint"));
+            ImGui::PopStyleColor();
+            ImGui::Dummy(ImVec2(0, 2 * sc()));
             if (ui::button(tr("saves"), ui::Kind::Secondary))
                 open_folder(game_dir() / "appdata" / "savedgames");
             ImGui::SameLine();
             if (ui::button(tr("logs"), ui::Kind::Secondary))
                 open_folder(game_dir() / "appdata" / "logs");
+            ImGui::SameLine();
+            // the running game reads the cache
+            ImGui::BeginDisabled(a.busy());
+            if (ui::button(tr("shader_cache"), ui::Kind::Secondary, ImVec2(0, 0), tr("shader_cache_tip")))
+            {
+                std::string error;
+                if (clear_shader_cache(error))
+                    ui::toast(ui::Tone::Success, tr("shader_cache_done"));
+                else
+                    ui::toast(ui::Tone::Error, tr("shader_cache_failed") + error);
+            }
+            ImGui::EndDisabled();
         }
         ui::card_end();
         ImGui::EndGroup();

@@ -130,6 +130,13 @@ namespace launcher
                 c.lang = v;
             else if (k == "args")
                 c.game_args = v;
+            else if (k == "smap")
+            {
+                const int n = atoi(v.c_str());
+                for (const int size : kShadowMapSizes)
+                    if (n == size)
+                        c.smap = n;
+            }
         }
         return c;
     }
@@ -139,7 +146,7 @@ namespace launcher
         fs::create_directories(data_dir());
         std::ofstream f(data_dir() / "launcher.ini");
         f << "anomaly=" << c.anomaly_dir << "\nmo2=" << c.mo2_dir << "\nprofile=" << c.profile << "\nversion=" << c.version
-          << "\noverlay=" << c.overlay_stamp << "\nlang=" << c.lang << "\nargs=" << c.game_args << "\n";
+          << "\noverlay=" << c.overlay_stamp << "\nlang=" << c.lang << "\nargs=" << c.game_args << "\nsmap=" << c.smap << "\n";
     }
 
     namespace
@@ -749,9 +756,27 @@ namespace launcher
         return out;
     }
 
+    bool clear_shader_cache(std::string &error)
+    {
+        std::error_code ec;
+        fs::remove_all(game_dir() / "appdata" / "shaders_cache", ec);
+        if (ec)
+            error = ec.message();
+        return !ec;
+    }
+
     int run_game(const Config &config)
     {
-        const std::vector<std::string> extra = split_args(config.game_args);
+        std::vector<std::string> extra;
+        // the engine takes the largest -smap it is given, so the setting is left out when the player's own
+        // arguments carry one
+        bool own_smap = false;
+        for (const std::string &arg : split_args(config.game_args))
+            own_smap |= arg.rfind("-smap", 0) == 0;
+        if (config.smap && !own_smap)
+            extra.push_back("-smap" + std::to_string(config.smap));
+        for (std::string &arg : split_args(config.game_args))
+            extra.push_back(std::move(arg));
         const fs::path ver = versions_dir() / config.version;
         // the player's copy of the writable gamedata files is saved after each session
         const pid_t pid = fork();
