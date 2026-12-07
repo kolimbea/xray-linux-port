@@ -1,0 +1,85 @@
+-- Gunshot test (test fixture only, not part of GAMMA). Active only while appdata\shoot_test.txt exists.
+-- A tester heard the sound lag on gunshots. Gives the actor a rifle with ammo, then for 30 s taps the fire
+-- button every 150 ms (logging "[shoot_test] shot <n> <ms>"), logs "[shoot_test] done" and quits, so the
+-- audio stream's xruns and the frame times around the shots can be compared between builds.
+local weapons = { { "wpn_ak74", "ammo_5.45x39_fmj" }, { "wpn_ak74u", "ammo_5.45x39_fmj" }, { "wpn_pm", "ammo_9x18_fmj" } }
+local wpn, start, last, pressed, shots, fired = nil, nil, nil, nil, 0, 0
+local hold_fire = false -- "hold" in shoot_test.txt: same timeline without shots (control run)
+local prev_frame, worst, slow = nil, 0, 0 -- frame gaps while shooting: a stall on the shots shows here
+
+local function update()
+	local now = time_global()
+	if not start then
+		if now < (last or 0) then return end
+		local item = wpn and db.actor:object(wpn)
+		if not item then
+			last = now + 500
+			return
+		end
+		db.actor:make_item_active(item)
+		item:set_ammo_elapsed(30)
+		start = now + 4000 -- draw and reload time
+		last = start
+		shots = 0
+		printf("[shoot_test] armed with " .. wpn)
+		return
+	end
+	if now < start then return end
+	if prev_frame then
+		local gap = now - prev_frame
+		if gap > worst then worst = gap end
+		if gap > 50 then
+			slow = slow + 1
+			printf("[shoot_test] frame of " .. gap .. " ms at " .. (now - start) .. " ms, after tap " .. shots)
+		end
+	end
+	prev_frame = now
+	if now - start > 30000 then
+		if pressed then level.release_action(DIK_keys.MOUSE_1) end
+		local item = db.actor:active_item()
+		printf("[shoot_test] done, " .. shots .. " taps, " .. fired .. " rounds fired, frames over 50 ms " .. slow .. ", longest " .. worst .. " ms, active " .. (item and item:section() or "none") .. ", rounds left in the magazine " .. (item and item:get_ammo_in_magazine() or -1))
+		get_console():execute("quit")
+		return
+	end
+	if pressed and now - last >= 50 then
+		if not hold_fire then level.release_action(DIK_keys.MOUSE_1) end
+		pressed = false
+	elseif not pressed and now - last >= 150 then
+		-- a full magazine before every tap: rounds really leave it (counted in "fired"), no reload pauses
+		local item = db.actor:active_item()
+		if item and item:section() == wpn then
+			fired = fired + (30 - item:get_ammo_in_magazine())
+			item:set_ammo_elapsed(30)
+		end
+		if not hold_fire then level.press_action(DIK_keys.MOUSE_1) end
+		pressed = true
+		last = now
+		shots = shots + 1
+		printf("[shoot_test] shot " .. shots .. " " .. (now - start))
+	end
+end
+
+local function first_update()
+	for _, w in ipairs(weapons) do
+		if ini_sys:section_exist(w[1]) and ini_sys:section_exist(w[2]) then
+			wpn = w[1]
+			alife_create_item(w[1], db.actor, { ammo = 1 })
+			for _ = 1, 10 do alife_create_item(w[2], db.actor) end
+			break
+		end
+	end
+	if not wpn then
+		printf("[shoot_test] no known rifle section, test not run")
+		return
+	end
+	RegisterScriptCallback("actor_on_update", update)
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "shoot_test.txt", "r")
+	if not f then return end
+	hold_fire = (f:read("*l") or "") == "hold"
+	f:close()
+	printf("[shoot_test] active" .. (hold_fire and ", holding fire" or ""))
+	RegisterScriptCallback("actor_on_first_update", first_update)
+end

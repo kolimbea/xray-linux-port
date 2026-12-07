@@ -1,0 +1,20 @@
+-- Crash report test (test fixture only, not part of GAMMA). Active only while appdata\crash_test.txt exists.
+-- Makes the engine stop with a fatal error from inside a script call (a line read from a section that does
+-- not exist), two script functions deep, so the crash report must show the script stack with
+-- zz_crash_test's functions and lines.
+local function read_missing()
+	return ini_sys:r_string("xr_crash_test_missing_section", "line")
+end
+
+local function first_update()
+	printf("[crash_test] calling the engine with a missing section")
+	read_missing()
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "crash_test.txt", "r")
+	if not f then return end
+	f:close()
+	printf("[crash_test] active")
+	RegisterScriptCallback("actor_on_first_update", first_update)
+end

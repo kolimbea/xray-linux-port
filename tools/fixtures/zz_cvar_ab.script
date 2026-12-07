@@ -1,0 +1,30 @@
+-- A/B of one console setting inside one run (test fixture only, not part of GAMMA). Active only while
+-- appdata\cvar_ab.txt exists; its line: "<command> <value A> <value B> <period ms>", e.g.
+-- "r4_sun_cascade_cache 0 4 30000". Switches between the values every period and logs "[cvar_ab] <cmd> <value>",
+-- so the engine's stats windows in the log fall between two such lines.
+local cmd, va, vb, period, last, cur
+
+local function update()
+	local now = time_global()
+	if last and now - last < period then return end
+	last = now
+	cur = (cur == va) and vb or va
+	get_console():execute(cmd .. " " .. cur)
+	printf("[cvar_ab] " .. cmd .. " " .. cur)
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "cvar_ab.txt", "r")
+	if not f then return end
+	local line = f:read("*l") or ""
+	f:close()
+	local p
+	cmd, va, vb, p = line:match("^(%S+)%s+(%S+)%s+(%S+)%s+(%d+)")
+	if not cmd then
+		printf("[cvar_ab] bad cvar_ab.txt line: " .. line)
+		return
+	end
+	period = tonumber(p)
+	printf("[cvar_ab] active: " .. line)
+	RegisterScriptCallback("actor_on_update", update)
+end
