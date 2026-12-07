@@ -1,0 +1,53 @@
+-- level.add_call reentrancy test (test fixture only, not part of GAMMA). Active only while appdata\add_call_test.txt
+-- exists. Each round adds calls whose actions remove themselves and other calls and add new ones while the physics
+-- commander walks its list, as the tester's crash in CPHCommander::update did. Logs "[add_call_test] done" or crashes.
+local t0, rounds, runs = nil, 0, 0
+local function log(s) printf("[add_call_test] %s", s) end
+local calls = {}
+local added_frame, added = nil, 0
+
+local function make(i)
+	local c = {}
+	c.cond = function() return true end
+	c.act = function()
+		runs = runs + 1
+		level.remove_call(c.cond, c.act)              -- itself
+		local other = calls[i % #calls + 1]
+		if other and other ~= c then level.remove_call(other.cond, other.act) end
+		-- a new one while the list is walked; it runs in the same pass, so cap the chain per frame
+		local now = time_global()
+		if now ~= added_frame then added_frame, added = now, 0 end
+		if added >= 50 then return end
+		added = added + 1
+		local n = make(#calls + 1)
+		calls[#calls + 1] = n
+		level.add_call(n.cond, n.act)
+	end
+	return c
+end
+
+local function update()
+	db.actor.health = 1
+	local now = time_global()
+	if not t0 then t0 = now; log("first update on " .. level.name()); return end
+	if now - t0 < 5000 then return end
+	if rounds < 200 then
+		rounds = rounds + 1
+		for i = 1, 8 do
+			local c = make(#calls + 1)
+			calls[#calls + 1] = c
+			level.add_call(c.cond, c.act)
+		end
+		return
+	end
+	log(string.format("done: %d rounds, %d actions run", rounds, runs))
+	UnregisterScriptCallback("actor_on_update", update)
+	get_console():execute("quit")
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "add_call_test.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end

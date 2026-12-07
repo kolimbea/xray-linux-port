@@ -1,0 +1,17 @@
+-- Exit test (test fixture only, not part of GAMMA). Active only while appdata\quit_test.txt exists: plays for 30 s,
+-- logs "[quit_test] quitting" and quits through the console, so a crash during shutdown leaves a crash log.
+local t0
+local function update()
+	local now = time_global()
+	t0 = t0 or now
+	if now - t0 < 30000 then return end
+	printf("[quit_test] quitting")
+	UnregisterScriptCallback("actor_on_update", update)
+	get_console():execute("quit")
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "quit_test.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end

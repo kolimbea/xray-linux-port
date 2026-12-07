@@ -1,0 +1,18 @@
+-- Write-through-symlink test (test fixture only, not part of GAMMA). Active only while appdata\link_write_test.txt
+-- exists. The test runner links gamedata\configs\zz_link_write_test.ltx to a file outside the game; a mod-style
+-- write must replace the link with a private copy and leave the original untouched.
+local function update()
+	local path = getFS():update_path("$game_config$", "") .. "zz_link_write_test.ltx"
+	local f = io.open(path, "a")
+	if f then f:write("written by the game\n"); f:close() end
+	printf("[link_write_test] done: %s", f and "written" or "open failed")
+	UnregisterScriptCallback("actor_on_update", update)
+	get_console():execute("quit")
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "link_write_test.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end

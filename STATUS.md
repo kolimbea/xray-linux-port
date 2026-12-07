@@ -15,12 +15,12 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 - Current work (2026-11-27): roadmap of docs/technical-audit/ROADMAP.md — phase 1 and most of phase 2
   done (status table at its end). Next: packaging, Tracy, AMD/Intel tests, SSFX AO, full-screen
   measurements with the display on (OPEN_QUESTIONS Q18), CI activation (branch ci-workflow).
-- 2026-12-07 v0.1.8 PACKAGED, NOT PUBLISHED (build/dist; engine 369469ccc on stage-4-upscale, root main):
+- 2026-12-07 v0.1.8 PUBLISHED as pre-release (github releases/tag/v0.1.8, 4 packages + sha256; AUR PKGBUILD not pushed; engine 369469ccc on stage-4-upscale, root main):
   SAR indoor gunshots silent (HudSound alias use-after-free: 0/120 -> 100/100 played), script one-shot sounds
   kept playing after Lua GC, wallmark/attachment UI strings copied (shared_str), Lua script stack in crash
   reports, far sun cascade cache (r4_sun_cascade_cache 4; Jupiter outdoor visual check still not done),
-  launcher shadow map size + Clear shader cache. Publish: tools/package.sh v0.1.8 --publish --no-build --notes
-  docs/release-notes/v0.1.8.md. Open: tester's save-load crash in npc_on_choose_weapon (not reproduced, X11 +
+  launcher shadow map size + Clear shader cache.
+  Open: tester's save-load crash in npc_on_choose_weapon (not reproduced, X11 +
   alt-tab x5 clean; needs a v0.1.8 crash log), sound "lag" report (only SAR finding so far), post-load
   hitches up to ~1.3 s in the first 10 s (GAMMA scripts/GC/shader compile). Next-gen ideas left: sound
   occlusion cache, Lua GC hysteresis/pause during load, parallel cull, scheduler cap.
@@ -229,6 +229,20 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   monolith/). Author identity: kolimbea noreply; no Claude trailers in commits. Push over HTTPS with
   `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push ...` (no SSH key).
 - GAMMA install `~/Games/gamma` is read-only for this project.
+
+## 2026-12-08: towards v0.1.9 (uncommitted, engine worktree build/mt-wt)
+- Crash fixes: Lua wrappers of destroyed objects detached (tester crash, test zz_stale_object_test);
+  level.add_call queue changed while walked (PHCommander from Next Gen, tester crash); Next Gen NULL
+  guards (InventoryOwner restock purge, Process_event_destroy, squads, movement); marshal.decode
+  bounds-checked and foreign (GC64) bytecode rejected with an error instead of SIGSEGV
+  (tools/marshal_fuzz.c: 200k corrupt inputs under ASan, no crash).
+- Lua heap ceiling on Linux 1 GB -> 2 GB (lj_alloc.c, hinted mmap in the low 2 GB).
+- r_overlay 1: on-screen FPS, frame/p99, GPU time, VRAM, Lua heap.
+- Write-through-symlink protection (xr_detach_for_write, since 75f0fdf) verified with
+  tools/fixtures/zz_link_write_test.script on v0.1.8 and the new build.
+- FPS v0.1.8 vs new: equal within noise (GPU-bound Bar scene, 18.1 vs 17.7 ms).
+- Next: commit + v0.1.9 notes (needs user OK); free detached wrappers on Lua __gc instead of at
+  lua_close; MM_PATCHES companion-squads fix; texture residency (VRAM) for GAMMA weapon textures.
 
 ## 2026-12-04 night (cont.)
 - kernel32/user32 for Lua FFI mods: libxr_winapi.so + ffi.load redirect (ADR 0002, tests/compat_winapi_ffi.cpp

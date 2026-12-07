@@ -1,0 +1,72 @@
+-- Stale game_object test (test fixture only, not part of GAMMA). Active only while appdata\stale_object_test.txt exists.
+-- Repeats what crashed in Useful Idiots' npc_on_choose_weapon handler: a script keeps the game_object of an item,
+-- the item is destroyed, and the script calls methods on the old object. Spawns items near the actor, keeps their
+-- game_objects, releases the items, waits until they are gone, then calls id() on the old objects (the call the mod
+-- made; methods without a validity check, such as section(), crash on a destroyed object on Windows too).
+-- Logs "[stale_object_test] done" with what the old objects returned, or the game crashes on freed wrappers.
+local t0, phase, ids, objs, wait_until, rounds, calls, bad_ids
+local ROUNDS, PER_ROUND = 20, 25
+local function log(s) printf("[stale_object_test] %s", s) end
+
+local function update()
+	local now = time_global()
+	db.actor.health = 1
+	if not t0 then
+		t0, phase, rounds, calls, bad_ids = now, "spawn", 0, 0, 0
+		log("first update on " .. level.name())
+		return
+	end
+	if now - t0 < 5000 then return end
+
+	if phase == "spawn" then
+		ids, objs = {}, {}
+		local pos, lv, gv = db.actor:position(), db.actor:level_vertex_id(), db.actor:game_vertex_id()
+		for i = 1, PER_ROUND do
+			local se = alife():create("bandage", pos, lv, gv)
+			ids[#ids + 1] = se.id
+		end
+		phase, wait_until = "grab", now + 3000
+	elseif phase == "grab" then
+		for _, id in ipairs(ids) do
+			local o = level.object_by_id(id)
+			if o then objs[#objs + 1] = o end
+		end
+		if #objs == #ids or now > wait_until then
+			for _, id in ipairs(ids) do
+				local se = alife_object(id)
+				if se then alife():release(se, true) end
+			end
+			phase, wait_until = "gone", now + 5000
+		end
+	elseif phase == "gone" then
+		local left = 0
+		for _, id in ipairs(ids) do
+			if level.object_by_id(id) then left = left + 1 end
+		end
+		if left == 0 or now > wait_until then
+			-- the old game_objects now point at destroyed items
+			for _, o in ipairs(objs) do
+				for _ = 1, 4 do
+					local id = o:id()
+					if id ~= 65535 then bad_ids = bad_ids + 1 end
+					calls = calls + 1
+				end
+			end
+			rounds = rounds + 1
+			-- let the freed memory be reused before the next round
+			collectgarbage("step")
+			phase = rounds < ROUNDS and "spawn" or "end"
+		end
+	elseif phase == "end" then
+		log(string.format("done: %d rounds, %d calls on destroyed objects, %d returned a live id", rounds, calls, bad_ids))
+		UnregisterScriptCallback("actor_on_update", update)
+		get_console():execute("quit")
+	end
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "stale_object_test.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end
