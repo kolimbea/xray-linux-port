@@ -15,6 +15,15 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 - Current work (2026-11-27): roadmap of docs/technical-audit/ROADMAP.md — phase 1 and most of phase 2
   done (status table at its end). Next: packaging, Tracy, AMD/Intel tests, SSFX AO, full-screen
   measurements with the display on (OPEN_QUESTIONS Q18), CI activation (branch ci-workflow).
+- 2026-12-07 v0.1.8 PACKAGED, NOT PUBLISHED (build/dist; engine 369469ccc on stage-4-upscale, root main):
+  SAR indoor gunshots silent (HudSound alias use-after-free: 0/120 -> 100/100 played), script one-shot sounds
+  kept playing after Lua GC, wallmark/attachment UI strings copied (shared_str), Lua script stack in crash
+  reports, far sun cascade cache (r4_sun_cascade_cache 4; Jupiter outdoor visual check still not done),
+  launcher shadow map size + Clear shader cache. Publish: tools/package.sh v0.1.8 --publish --no-build --notes
+  docs/release-notes/v0.1.8.md. Open: tester's save-load crash in npc_on_choose_weapon (not reproduced, X11 +
+  alt-tab x5 clean; needs a v0.1.8 crash log), sound "lag" report (only SAR finding so far), post-load
+  hitches up to ~1.3 s in the first 10 s (GAMMA scripts/GC/shader compile). Next-gen ideas left: sound
+  occlusion cache, Lua GC hysteresis/pause during load, parallel cull, scheduler cap.
 - 2026-12-06 v0.1.6 PUBLISHED (pre-release; engine b3581d78a on stage-4-upscale, root main): rain indoors
   fixed (RenewItem's arguments relied on MSVC's evaluation order; drops under a roof near the camera ~50% ->
   ~0.6%, the rest slanted rain under eaves), workshop item_in_slot crash (slot past m_slots), OpenAL Soft
