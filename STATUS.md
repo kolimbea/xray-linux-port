@@ -230,6 +230,19 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push ...` (no SSH key).
 - GAMMA install `~/Games/gamma` is read-only for this project.
 
+## 2026-12-08 night: tester bugs + audit items (engine branch stage-4-upscale, local, not pushed)
+- Red dot sights fixed: stage interfaces linked by declaration order when semantics differ (Parallax
+  Reflex Sights VS/PS TEXCOORD mismatch), verified with zz_pip_test on wpn_ak74_ekp8_02 (before/after frames).
+- Shader object binary cache (~/.cache/xray-native/vk-shader-objects): first-draw link time 460 -> 174 ms.
+- First-use texture copies on the upload command buffer (no scope break, 512+ per Bar load).
+- Clear folding into the next scope tried and dropped: A/B 18.30 vs 18.06 ms, inside the noise.
+- Barrier ablation (A1): all full/transfer barriers off = 19.27 -> 18.19 ms (ceiling ~1.1 ms, 6 %);
+  hazard tracking not started.
+- Torch: worst frame gap 29-41 ms per toggle (normal p99), engine-side delay not reproduced.
+- Exit: quit test clean (4 runs); spatial DB detaches items on destruction (old exit crash logs).
+- Open: Outskirts water, mutant bounce / zombie T-pose (need reproductions on that level), push of
+  stage-4-upscale and docs commits (blocked by the auto-mode permission classifier).
+
 ## 2026-12-08: towards v0.1.9 (uncommitted, engine worktree build/mt-wt)
 - Crash fixes: Lua wrappers of destroyed objects detached (tester crash, test zz_stale_object_test);
   level.add_call queue changed while walked (PHCommander from Next Gen, tester crash); Next Gen NULL
