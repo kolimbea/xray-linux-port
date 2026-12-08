@@ -1,0 +1,29 @@
+-- Torch hitch test (test fixture only, not part of GAMMA). Active only while appdata\torch_test.txt exists.
+-- A tester saw a short delay when switching the lamp on. Toggles the torch key every 3 s, six times, and logs
+-- the longest frame gap in the second after each press ("[torch_test] press <n> worst <ms>"), then quits.
+local t0, presses, next_t, prev, worst, watch_until
+local function log(s) printf("[torch_test] %s", s) end
+local function update()
+	local now = time_global()
+	if prev then
+		local gap = now - prev
+		if watch_until and now <= watch_until and gap > worst then worst = gap end
+	end
+	prev = now
+	if not t0 then t0 = now; presses = 0; next_t = now + 8000; log("first update on " .. level.name()); return end
+	if watch_until and now > watch_until then
+		log(string.format("press %d worst %d ms", presses, worst)); watch_until = nil
+	end
+	if now < next_t then return end
+	if presses >= 6 then log("done"); UnregisterScriptCallback("actor_on_update", update); get_console():execute("quit"); return end
+	presses = presses + 1
+	local k = bind_to_dik(key_bindings.kTORCH)
+	level.press_action(k); level.release_action(k)
+	worst, watch_until, next_t = 0, now + 1000, now + 3000
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "torch_test.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end
