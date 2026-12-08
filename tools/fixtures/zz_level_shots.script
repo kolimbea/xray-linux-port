@@ -1,0 +1,43 @@
+-- Level screenshot test (test fixture only, not part of GAMMA). Active only while appdata\level_shots.txt exists;
+-- its first line is a level name. Moves the actor to the northernmost smart terrain of that level, then takes
+-- eight screenshots turning 45 degrees each, one second apart, and quits ("[level_shots] ..." lines).
+local target, t0, shots, moved, next_t
+local function log(s) printf("[level_shots] %s", s) end
+local function update()
+	local now = time_global()
+	if not t0 then t0 = now; next_t = now + 5000; return end
+	if now < next_t then return end
+	if level.name() ~= target then
+		if moved then return end
+		local best
+		for n, sm in pairs(SIMBOARD.smarts_by_names) do
+			if alife():level_name(game_graph():vertex(sm.m_game_vertex_id):level_id()) == target and (not best or sm.position.z > best.position.z) then best = sm end
+		end
+		if not best then log("no smart on " .. target); get_console():execute("quit"); return end
+		log("jumping to " .. best:name())
+		moved = true
+		ChangeLevel(best.position, best.m_level_vertex_id, best.m_game_vertex_id, vector():set(0, 0, 0), true)
+		return
+	end
+	if not shots then
+		shots = 0
+		level.set_weather("w_clear1", true)
+		local h = level.get_time_hours()
+		if h < 10 or h > 15 then level.change_game_time(0, (12 - h) % 24, 0) end
+		db.actor.health = 1
+		log("arrived at " .. tostring(db.actor:position()))
+		next_t = now + 8000
+		return
+	end
+	if shots >= 8 then log("done"); UnregisterScriptCallback("actor_on_update", update); get_console():execute("quit"); return end
+	db.actor:set_actor_direction(shots * math.pi / 4, -0.15)
+	get_console():execute("screenshot 1")
+	shots = shots + 1
+	next_t = now + 1000
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "level_shots.txt", "r")
+	if not f then return end
+	target = f:read("*l"); f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end
