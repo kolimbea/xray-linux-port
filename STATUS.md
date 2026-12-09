@@ -51,6 +51,12 @@ Next (in order):
 4. Perf list A: launcher option for FSR3 quality, A3 shader codegen check, A5 present, A7 shader warm-up.
 5. Launcher data folder (awaiting OK), rebindable modifier keys (awaiting OK).
 
+Done 2026-12-09 morning (engine, committed): d812cfece + f54d858aa radiation color grading was black (color map
+taken before its async load; the map is a cube read as Texture2D -> now its first face, as D3D11). Test
+zz_cmap_test. New fixtures: zz_level_tour_test (every level in turn, 20 s each; 15 levels clean, stops at
+l08u_brainlab whose intro pauses the game), zz_level_shots "spots N pitch P". Marsh water (winter mod):
+4 spots, looks normal, nothing to fix without a tester description.
+
 Known open bugs:
 - Not reproduced: Outskirts water, mutant bounce/zombie T-pose, lamp delay, npc_on_choose_weapon load crash,
   dual-monitor X11 startup freeze (need tester saves/logs). OOM on Ultra needs a log.

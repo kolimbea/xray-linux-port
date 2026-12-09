@@ -1,0 +1,80 @@
+-- Level tour (test fixture only, not part of GAMMA). Active only while appdata\level_tour_test.txt exists.
+-- On each level: stays 20 s with the camera turning, then changes to the next level not yet in the flag
+-- file (level names, one per line, appended before each change), at a smart terrain of that level, so
+-- every level load and unload is exercised in one run. Quits when all levels were visited.
+local flag_path
+local t0
+local done = {}
+
+local function log(s)
+	printf("[level_tour] " .. s)
+	flush()
+end
+
+local function read_done()
+	local f = io.open(flag_path, "r")
+	if not f then return false end
+	for line in f:lines() do
+		line = line:gsub("%s+", "")
+		if line ~= "" then done[line] = true end
+	end
+	f:close()
+	return true
+end
+
+local function next_target()
+	local gg = game_graph()
+	local sim = alife()
+	local by_level = {}
+	for _, smart in pairs(SIMBOARD.smarts) do
+		local se = smart.smrt
+		if se and se.m_game_vertex_id and gg:valid_vertex_id(se.m_game_vertex_id) then
+			local name = sim:level_name(gg:vertex(se.m_game_vertex_id):level_id())
+			if name and not by_level[name] then by_level[name] = se end
+		end
+	end
+	local names = {}
+	for name in pairs(by_level) do names[#names + 1] = name end
+	table.sort(names)
+	for _, name in ipairs(names) do
+		if not done[name] then return name, by_level[name], #names end
+	end
+	return nil, nil, #names
+end
+
+local function update()
+	if db.actor.health < 0.9 then db.actor.health = 1 end
+	local now = time_global()
+	t0 = t0 or now
+	if now - t0 < 20000 then
+		-- turn the camera so the level around the actor is drawn
+		local d = device().cam_dir
+		db.actor:set_actor_direction(-math.atan2(d.x, d.z) + 0.02)
+		return
+	end
+	UnregisterScriptCallback("actor_on_update", update)
+	local current = level.name()
+	done[current] = true
+	local name, se, total = next_target()
+	if not name then
+		log("all " .. total .. " levels visited, quitting")
+		get_console():execute("quit")
+		return
+	end
+	local f = io.open(flag_path, "a")
+	f:write(current .. "\n" .. name .. "\n")
+	f:close()
+	log(string.format("%s -> %s (smart %s, %d levels)", current, name, se:name(), total))
+	ChangeLevel(se.position, se.m_level_vertex_id, se.m_game_vertex_id, VEC_ZERO, false)
+end
+
+local function first_update()
+	log("on " .. level.name())
+	RegisterScriptCallback("actor_on_update", update)
+end
+
+function on_game_start()
+	flag_path = getFS():update_path("$app_data_root$", "") .. "level_tour_test.txt"
+	if not read_done() then return end
+	RegisterScriptCallback("actor_on_first_update", first_update)
+end

@@ -1,0 +1,30 @@
+-- Color map test (test fixture only, not part of GAMMA). Active only while appdata\cmap_test.txt exists.
+-- 10 s after the level starts, adds the radiation post-process (radiation.ppe: color map
+-- grad\grad_actor_radiation, first used here, so its texture is created and loaded right then), takes
+-- a screenshot 3 s later and quits ("[cmap_test] ..." lines).
+local t0, stage = nil, 0
+local function log(s) printf("[cmap_test] %s", s) end
+local function update()
+	local now = time_global()
+	t0 = t0 or now
+	db.actor.health = 1
+	if stage == 0 and now - t0 > 10000 then
+		level.add_pp_effector("radiation.ppe", 7301, true)
+		log("radiation effector added")
+		stage = 1
+	elseif stage == 1 and now - t0 > 13000 then
+		get_console():execute("screenshot 1")
+		log("screenshot")
+		stage = 2
+	elseif stage == 2 and now - t0 > 15000 then
+		log("done")
+		UnregisterScriptCallback("actor_on_update", update)
+		get_console():execute("quit")
+	end
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "cmap_test.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end

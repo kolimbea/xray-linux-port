@@ -1,7 +1,10 @@
 -- Level screenshot test (test fixture only, not part of GAMMA). Active only while appdata\level_shots.txt exists;
--- its first line is a level name. Moves the actor to the northernmost smart terrain of that level, then takes
--- eight screenshots turning 45 degrees each, one second apart, and quits ("[level_shots] ..." lines).
+-- its first line is a level name, an optional second line "spots N pitch P" (default 1 spot, pitch -0.15).
+-- Moves the actor to the northernmost smart terrain of that level, then takes eight screenshots turning
+-- 45 degrees each, one second apart; with N spots also at the next N-1 smart terrains of the level (by name),
+-- then quits ("[level_shots] ..." lines).
 local target, t0, shots, moved, next_t
+local spots, pitch, spot, spot_list = 1, -0.15, 1, nil
 local function log(s) printf("[level_shots] %s", s) end
 local function update()
 	local now = time_global()
@@ -29,8 +32,27 @@ local function update()
 		next_t = now + 8000
 		return
 	end
+	if shots >= 8 and spot < spots then
+		if not spot_list then
+			spot_list = {}
+			for n, sm in pairs(SIMBOARD.smarts_by_names) do
+				if alife():level_name(game_graph():vertex(sm.m_game_vertex_id):level_id()) == target then spot_list[#spot_list + 1] = n end
+			end
+			table.sort(spot_list)
+		end
+		spot = spot + 1
+		local n = spot_list[math.floor((spot - 1) * #spot_list / spots) + 1]
+		if n then
+			local sm = SIMBOARD.smarts_by_names[n]
+			db.actor:set_actor_position(sm.position)
+			log("spot " .. spot .. ": " .. n .. " at " .. tostring(sm.position))
+		end
+		shots = 0
+		next_t = now + 6000
+		return
+	end
 	if shots >= 8 then log("done"); UnregisterScriptCallback("actor_on_update", update); get_console():execute("quit"); return end
-	db.actor:set_actor_direction(shots * math.pi / 4, -0.15)
+	db.actor:set_actor_direction(shots * math.pi / 4, pitch)
 	get_console():execute("screenshot 1")
 	shots = shots + 1
 	next_t = now + 1000
@@ -38,6 +60,12 @@ end
 function on_game_start()
 	local f = io.open(getFS():update_path("$app_data_root$", "") .. "level_shots.txt", "r")
 	if not f then return end
-	target = f:read("*l"); f:close()
+	target = f:read("*l")
+	local opt = f:read("*l")
+	f:close()
+	if opt then
+		spots = tonumber(opt:match("spots%s+(%d+)")) or spots
+		pitch = tonumber(opt:match("pitch%s+(%-?[%d%.]+)")) or pitch
+	end
 	RegisterScriptCallback("actor_on_update", update)
 end
