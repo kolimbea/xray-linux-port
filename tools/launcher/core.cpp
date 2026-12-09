@@ -634,38 +634,56 @@ namespace launcher
         {
             // "<sha256>  <path>": the replacement applies only over that exact file, so a different version of
             // the mod (SSS 24 instead of 23) or another mod's copy keeps its own file instead of losing its
-            // changes; "-" = over the base game's packed file, i.e. only while no mod has a loose copy
-            std::map<std::string, std::string> made_from;
+            // changes; "-" = over the base game's packed file, i.e. only while no mod has a loose copy.
+            // "<sha256>  <path>  <source>": over that version use <source> (a file of the layer, e.g. under
+            // variants/) instead; a path may have one line per version it supports.
+            struct MadeFrom
+            {
+                std::string sum;
+                std::string source; // empty: the layer's own file at <path>
+            };
+            std::map<std::string, std::vector<MadeFrom>> made_from;
             if (plan.layers[li].name.rfind("engine:", 0) == 0)
             {
                 std::ifstream mf(plan.layers[li].dir / "overrides.sha256");
                 for (std::string line; std::getline(mf, line);)
                 {
+                    if (!line.empty() && line.back() == '\r')
+                        line.pop_back();
                     if (line.empty() || line[0] == '#')
                         continue;
                     const size_t sp = line.find("  ");
-                    if (sp != std::string::npos)
-                        made_from[lower(line.substr(sp + 2))] = line.substr(0, sp);
+                    if (sp == std::string::npos)
+                        continue;
+                    const size_t sp2 = line.find("  ", sp + 2);
+                    made_from[lower(line.substr(sp + 2, sp2 == std::string::npos ? std::string::npos : sp2 - sp - 2))]
+                        .push_back({line.substr(0, sp), sp2 == std::string::npos ? std::string() : line.substr(sp2 + 2)});
                 }
             }
-            for (const auto &[rel, file] : *plan.files[li])
+            for (const auto &[rel, layer_file] : *plan.files[li])
             {
+                fs::path file = layer_file;
                 if (const auto m = made_from.find(rel); m != made_from.end())
                 {
                     const auto below = plan.winners.find(rel);
-                    std::string why;
-                    if (m->second == "-")
+                    std::string why, sum;
+                    const MadeFrom *use = nullptr;
+                    if (below != plan.winners.end() &&
+                        !(run("sha256sum " + sh(below->second.file.string()), &sum) && sum.size() >= 64))
+                        sum.clear();
+                    for (const auto &v : m->second)
+                        if (v.sum == "-" ? below == plan.winners.end() : below != plan.winners.end() && sum.compare(0, 64, v.sum) == 0)
+                            use = &v;
+                    if (!use)
+                        why = below == plan.winners.end()            ? "the mod it changes is not installed"
+                              : m->second.size() == 1 && m->second[0].sum == "-" ? "a mod replaces it"
+                                                                                  : "the installed version differs";
+                    else if (!use->source.empty())
                     {
-                        if (below != plan.winners.end())
-                            why = "a mod replaces it";
-                    }
-                    else if (below == plan.winners.end())
-                        why = "the mod it changes is not installed";
-                    else
-                    {
-                        std::string sum;
-                        if (!run("sha256sum " + sh(below->second.file.string()), &sum) || sum.compare(0, 64, m->second) != 0)
-                            why = "the installed version differs";
+                        file = plan.layers[li].dir / use->source;
+                        std::error_code fec;
+                        if (!fs::is_regular_file(file, fec))
+                            why = "its variant " + use->source + " is missing";
                     }
                     if (!why.empty())
                     {

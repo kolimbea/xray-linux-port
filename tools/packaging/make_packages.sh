@@ -85,6 +85,8 @@ for layer in monolith/extras/linux_gamma monolith/extras/dlss_gamma; do
     cp -r "$layer/gamedata" "$P/share/xray-native/gamedata/$(basename $layer)/"
     # the files each override was made from: the launcher skips an override over a different version
     if [ -f "$layer/overrides.sha256" ]; then cp "$layer/overrides.sha256" "$P/share/xray-native/gamedata/$(basename $layer)/"; fi
+    # replacements made for other versions of a mod, picked by the third field of overrides.sha256
+    if [ -d "$layer/variants" ]; then cp -r "$layer/variants" "$P/share/xray-native/gamedata/$(basename $layer)/"; fi
 done
 
 L=$P/share/licenses

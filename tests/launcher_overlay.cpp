@@ -173,6 +173,38 @@ int main(int argc, char **argv)
         check(!t.ok && t.error.rfind(want, 0) == 0, "error for '" + text + "': " + t.error);
     }
 
+    // an engine layer's replacements of mod files (overrides.sha256): only over the version each was made
+    // from, a variant of the layer over another version, skipped over an unknown one or a missing mod
+    {
+        fs::remove(dir / "data" / "xray-native" / "mods.txt");
+        const fs::path gl = dir / "data" / "xray-native" / "versions" / "vtest" / "share" / "xray-native" / "gamedata" / "zz";
+        put(gl / "gamedata" / "shaders" / "r3" / "a.ps", "zz over A\n");
+        put(gl / "variants" / "b" / "gamedata" / "shaders" / "r3" / "a.ps", "zz over B\n");
+        put(gl / "gamedata" / "shaders" / "r3" / "old.ps", "zz over Old\n");
+        put(gl / "gamedata" / "scripts" / "a.script", "zz over A\n");
+        put(gl / "gamedata" / "scripts" / "new.script", "zz new\n");
+        put(gl / "overrides.sha256",
+            "# comment\r\n"
+            "06f961b802bc46ee168555f066d28f4f0e9afdf3f88174c1ee6f9de004fc30a0  gamedata/shaders/r3/a.ps\r\n"
+            "c0cde77fa8fef97d476c10aad3d2d54fcc2f336140d073651c2dcccf1e379fd6  gamedata/shaders/r3/a.ps  variants/b/gamedata/shaders/r3/a.ps\r\n"
+            "4e82898f7e3ddcf8d4782cee34d28cb9ce960afa34d1494e333a42a2f206fa81  gamedata/shaders/r3/old.ps\r\n"
+            "4e82898f7e3ddcf8d4782cee34d28cb9ce960afa34d1494e333a42a2f206fa81  gamedata/scripts/a.script\r\n");
+        Task t;
+        build_overlay(t, c);
+        check(t.ok, "overlay with an engine layer builds: " + t.error);
+        check(from("gamedata/shaders/r3/a.ps", gl / "variants" / "b"), "the variant made for B's a.ps over it");
+        check(from("gamedata/scripts/new.script", gl), "the layer's new file");
+        check(from("gamedata/scripts/a.script", mods / "B"), "B's a.script kept: the override was made for another version");
+        check(!fs::exists(game_dir() / "gamedata/shaders/r3/old.ps"), "no override of a mod that is not installed");
+        // B unticked: A's a.ps wins below the layer, the layer's own file (made for A's) goes over it
+        put(mo2 / "profiles" / "P" / "modlist.txt", "-B\n-Old\n+A\n+Sep_separator\n");
+        Task t2;
+        build_overlay(t2, c);
+        check(t2.ok && from("gamedata/shaders/r3/a.ps", gl), "the layer's own file over the version it was made from");
+        put(mo2 / "profiles" / "P" / "modlist.txt", "+B\n-Old\n+A\n+Sep_separator\n");
+        fs::remove_all(gl);
+    }
+
     std::printf(fails == 0 ? "all checks passed\n" : "FAILED %d\n", fails);
     return fails ? 1 : 0;
 }
