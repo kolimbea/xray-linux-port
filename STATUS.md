@@ -40,22 +40,27 @@ GPU experiments (worktree build/gpu-wt, branch gpu-experiments from e341313e6, b
   The real frame costs ~5 ms more than the FG passes: the second present pass (FSR1 to 2560x1440) + unknown.
 - tools/run_level.sh stops a hung game (HANG_S, default 150 s), commit 1a76b86.
 
+Session 2026-12-09 evening (results):
+- FSR3 works with stock SSS 23/24 shaders as long as the dlss_* files are present (SSS motion vectors already fit;
+  fixture-gamma-mv). SSS 24 "12 - Upscalers" is only a menu over our FSR. Root aa45099: zz_motion_shots fixture.
+- FG (gpu-experiments, local) d7f9f7b98: fg::Reset with the device (quit crash), swapchain recreation under queue_lock.
+- Black scope (tester): survey of 38 scopes: only Bravo4 on AK-104 Alfa is black; mod content (BAS lens uses the
+  PIP shader model_scope_lense.ps, 3DSS has no model for it). Thermals black only with a dead battery. Not engine.
+- GAMMA 920 = upstream; 3DSS 5.02 / GIMP .36 (ModDB 403, newer file not checked).
+
 Next (in order):
-1. VRS is on stage-4-upscale (81985545d, 6fa953821, 1e7a11adc; r__vrs default 0, regression run clean:
-   0 "! vk", 18.91 ms). Next: launcher option for r__vrs 255, player check of SSS shadow edges; then
-   launcher option; ship/document the dlss_gamma shader patch so FSR3 works for players.
-2. Update monolith/ to e341313e6, rebuild packages (`tools/package.sh v0.1.9 --notes ...`), smoke test.
-   Publish only on "публікуй".
-3. FG: user test in motion (look for HUD smear, ghosting);
-   find the extra ~3 ms per real frame; port to stage-4-upscale as opt-in; launcher/menu option.
-4. Perf list A: launcher option for FSR3 quality, A3 shader codegen check, A5 present, A7 shader warm-up.
-5. Rebindable modifier keys (awaiting OK). Launcher mods folder DONE (1107d56, Settings > Folders > Mods folder;
-   tests/launcher_store.cpp). Not checked by eye: the settings card. tests/launcher_install.cpp throws
-   (mods/Wrapped missing) on HEAD before this change too: look at it.
-6. Black scopes (tester, release v0.1.8, SSS 23, no FSR): NOT reproduced: zz_pip_test on wpn_9a91_1p29 (3D lens)
-   renders the lens on the current build and on the v0.1.8 package binary too. Need the weapon/scope name
-   and a log. Side find: v0.1.8 binary SIGSEGVs on quit in the xrLogger thread (crash_1796802898); the
-   current build quits with 0 in 3 runs (fixed since, likely 61e8f255e/e341313e6).
+1. Resolution change in game: old-resolution VRAM not freed (lag on 4 GB GTX 1650 Ti); window keeps the old size
+   (Wayland, surface extent -1). Reproduce with zz_vidmode_test + VRAM log, fix.
+2. MangoHud crash on fullscreen Alt-Tab / settings apply (in its vkCreateSwapchainKHR hook, OnAppDeactivate ->
+   create_swapchain). Without MangoHud no crash. Try: no swapchain recreate when the extent is unchanged.
+3. FSR without the launcher: embed the 14 dlss_* shaders in the engine (offered, awaiting OK); MV fallback without SSS.
+4. FG to stage-4-upscale as opt-in: present thread only when FG is on, menu/launcher option, vsync test with
+   screens on, AMD tester.
+5. v0.1.9: monolith/ update, packages, smoke test; publish only on "публікуй".
+6. VRS launcher option (r__vrs 255), SSS shadow edge check.
+7. Small: launcher_install test throw, settings card eye check, rebindable modifier keys (awaiting OK),
+   Atmospherics grass MV port (awaiting "да").
+8. Tester: reply about Bravo4/AK-104 Alfa (mod side); waiting for their log.
 
 Done 2026-12-09 morning (engine, committed): d812cfece + f54d858aa radiation color grading was black (color map
 taken before its async load; the map is a cube read as Texture2D -> now its first face, as D3D11). Test
