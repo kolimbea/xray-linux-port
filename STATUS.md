@@ -25,14 +25,15 @@ Done 2026-12-09 (engine, committed, author kolimbea):
 GPU experiments (worktree build/gpu-wt, branch gpu-experiments from e341313e6, build dir build/gpu-mt):
 - VRS (dc0cf74b3 + c50d59e53, cvar r__vrs mask, XR_VK_AB in-run A/B): mask 63 GPU 18.57 -> 17.50 ms (-5.8 %),
   screenshot matches; mask 192 (SSR+SSS) -1.08 ms but blocky (a composite writes the scene: exclude it like fog);
-  FSR3+VRS63 GPU 14.28 -> 13.53 ms (stacks). FSR3 needs the dlss_gamma shader patch
+  FSR3+VRS63 GPU 14.28 -> 13.53 ms (stacks). SSR combine excluded (90d9d819d): mask 255 GPU 18.70 -> 16.43 ms
+  (-12.1 %), textures sharp on the screenshot. FSR3 needs the dlss_gamma shader patch
   (fixture-gamma-up): frame 18.5 -> 15.3 ms (-17 %); plain fixture-gamma logs "[FSR3] NOT ACTIVE".
 - FG: vendored FFX SDK is interface 1.0.1; FI/OF host code from SDK v1.1.1 (build/deps/ffx-sdk-v1.1.1) does not
   compile against it. Recommended: official FFX Vulkan backend on our VkImages. Details in the options doc.
 - tools/run_level.sh stops a hung game (HANG_S, default 150 s), commit 1a76b86.
 
 Next (in order):
-1. VRS: find the SSR/SSS composite draws and exclude them; port VRS (mask 63) to stage-4-upscale as an opt-in
+1. VRS: port mask 255 to stage-4-upscale as an opt-in
    launcher option; ship/document the dlss_gamma shader patch so FSR3 works for players.
 2. Update monolith/ to e341313e6, rebuild packages (`tools/package.sh v0.1.9 --notes ...`), smoke test.
    Publish only on "публікуй".
