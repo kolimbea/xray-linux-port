@@ -69,6 +69,13 @@ int main(int argc, char **argv)
     if (argc < 2)
         return std::printf("usage: launcher_install <empty scratch dir> [real archives...]\n"), 2;
     const fs::path dir = fs::absolute(argv[1]);
+    // The checks build archives and an MO2 instance at fixed names; leftovers of an earlier run would make
+    // them fail on "file exists" instead of on what they test.
+    std::error_code ec;
+    if (fs::exists(dir, ec) && !fs::is_empty(dir, ec))
+        return std::printf("launcher_install: %s is not empty, give an empty directory\n", dir.c_str()), 2;
+    if (!fs::create_directories(dir, ec) && ec)
+        return std::printf("launcher_install: cannot create %s: %s\n", dir.c_str(), ec.message().c_str()), 2;
     std::string err;
 
     // paths
