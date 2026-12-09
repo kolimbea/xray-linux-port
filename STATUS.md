@@ -7,7 +7,7 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-09 late night) — read this first, the rest of the file is history
-State: v0.1.8 is the latest PUBLISHED release. v0.1.9 NOT published; notes docs/release-notes/v0.1.9.md (uncommitted,
+State: v0.1.9 PUBLISHED 2026-12-09 (engine c4968665f, pushed). AUR PKGBUILD not pushed.
 updated). Engine commits after 369469ccc on stage-4-upscale are local, NOT pushed (user runs
 `git -C build/mt-wt push kolimbea stage-4-upscale` and `git push origin HEAD`).
 
