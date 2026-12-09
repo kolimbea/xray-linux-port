@@ -5,6 +5,46 @@ Plan: [docs/PLAN.md](docs/PLAN.md) · Architecture: [docs/ARCHITECTURE.md](docs/
 Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-11-27):
 [docs/technical-audit/EXECUTIVE_SUMMARY.md](docs/technical-audit/EXECUTIVE_SUMMARY.md).
 
+
+## NOW (2026-12-09 night) — read this first, the rest of the file is history
+State: v0.1.8 is the latest PUBLISHED release. v0.1.9 NOT published; notes docs/release-notes/v0.1.9.md (uncommitted,
+updated). Engine commits after 369469ccc on stage-4-upscale are local, NOT pushed (user runs
+`git -C build/mt-wt push kolimbea stage-4-upscale` and `git push origin HEAD`).
+
+Done 2026-12-09 (engine, committed, author kolimbea):
+- d7a45d62e destroyed game objects keep section()/name()/clsid() (zz_stale_object_test 3500 calls, 0 bad)
+- ab2cbbb77 script sounds stop when the Lua state closes (Return Menu Music over the game; zz_menu_music_test)
+- 0cd9a869c HUD scene copy skipped when formats differ (the "DXGI 28 -> 10" warning; gone in a Bar run)
+- e341313e6 OpenAL device paused in atexit: exit() on X connection loss -> alc_deinit frees HRTF while the
+  mixer runs (SIGSEGV MixHrtfBlend_SSE). Repro: game on private `Xwayland :7`, kill the server
+  (scratchpad xkill_repro.sh, not in tools/): 4/4 crash before, 0/2 after.
+- docs/perf-audit/2026-12-09-options.ru.md: every optimization option (A..D) with gain/risk, for the user.
+  Finding: FSR 3.1 temporal upscaler already runs on Vulkan (r_upscaler fsr3, 5b519f0d7); FG code exists
+  only behind XR_DX12_BRIDGE; DLSS impossible on the GTX 1650 Ti (no tensor cores); FSR 4 has no Linux build.
+
+GPU experiments (worktree build/gpu-wt, branch gpu-experiments from e341313e6, build dir build/gpu-mt):
+- VRS (dc0cf74b3 + c50d59e53, cvar r__vrs mask, XR_VK_AB in-run A/B): mask 63 GPU 18.57 -> 17.50 ms (-5.8 %),
+  screenshot matches; mask 192 (SSR+SSS) -1.08 ms but blocky (a composite writes the scene: exclude it like fog);
+  FSR3+VRS63 GPU 14.28 -> 13.53 ms (stacks). FSR3 needs the dlss_gamma shader patch
+  (fixture-gamma-up): frame 18.5 -> 15.3 ms (-17 %); plain fixture-gamma logs "[FSR3] NOT ACTIVE".
+- FG: vendored FFX SDK is interface 1.0.1; FI/OF host code from SDK v1.1.1 (build/deps/ffx-sdk-v1.1.1) does not
+  compile against it. Recommended: official FFX Vulkan backend on our VkImages. Details in the options doc.
+- tools/run_level.sh stops a hung game (HANG_S, default 150 s), commit 1a76b86.
+
+Next (in order):
+1. VRS: find the SSR/SSS composite draws and exclude them; port VRS (mask 63) to stage-4-upscale as an opt-in
+   launcher option; ship/document the dlss_gamma shader patch so FSR3 works for players.
+2. Update monolith/ to e341313e6, rebuild packages (`tools/package.sh v0.1.9 --notes ...`), smoke test.
+   Publish only on "публікуй".
+3. Perf list A: launcher option for FSR3 quality, A3 shader codegen check, A5 present, A7 shader warm-up,
+   then FSR 3 FG on Vulkan (A2c).
+4. Launcher data folder (awaiting OK), rebindable modifier keys (awaiting OK).
+
+Known open bugs:
+- Not reproduced: Outskirts water, mutant bounce/zombie T-pose, lamp delay, npc_on_choose_weapon load crash,
+  dual-monitor X11 startup freeze (need tester saves/logs). OOM on Ultra needs a log.
+- Missing texture wpn\wpn_addon_scope_eotech_mark in chansen's modpack (mod side).
+
 - Stage 0 done. Stage 1a done: `libxrCore.so` builds with clang and mounts the Anomaly archives.
   Stage 1b built. Stage 1c: everything compiles and links (`build/monolith/xray`, tag `stage1c-linked`);
   first boot reaches shader compilation (D3D11 device on dxvk is up).
