@@ -8,8 +8,6 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 ## NOW (2026-12-09 late night) — read this first, the rest of the file is history
 State: v0.1.9 PUBLISHED 2026-12-09 (engine c4968665f, pushed). AUR PKGBUILD not pushed.
-updated). Engine commits after 369469ccc on stage-4-upscale are local, NOT pushed (user runs
-`git -C build/mt-wt push kolimbea stage-4-upscale` and `git push origin HEAD`).
 
 Done 2026-12-09 (engine, committed, author kolimbea):
 - d7a45d62e destroyed game objects keep section()/name()/clsid() (zz_stale_object_test 3500 calls, 0 bad)

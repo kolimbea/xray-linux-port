@@ -4,7 +4,7 @@
 -- game_objects, releases the items, waits until they are gone, then calls id() on the old objects (the call the mod
 -- made; methods without a validity check, such as section(), crash on a destroyed object on Windows too).
 -- Logs "[stale_object_test] done" with what the old objects returned, or the game crashes on freed wrappers.
-local t0, phase, ids, objs, wait_until, rounds, calls, bad_ids
+local t0, phase, ids, objs, wait_until, rounds, calls, bad_ids, bad_info
 local ROUNDS, PER_ROUND = 20, 25
 local function log(s) printf("[stale_object_test] %s", s) end
 
@@ -12,7 +12,10 @@ local function update()
 	local now = time_global()
 	db.actor.health = 1
 	if not t0 then
-		t0, phase, rounds, calls, bad_ids = now, "spawn", 0, 0, 0
+		t0, phase, rounds, calls, bad_ids, bad_info = now, "spawn", 0, 0, 0, 0
+		-- the busy-hands check would open GAMMA's Lua error dialog (and pause) on the first destroyed
+		-- object; turn it off so the calls reach the engine methods themselves
+		get_console():execute("lua_busy_hands_debug 0")
 		log("first update on " .. level.name())
 		return
 	end
@@ -51,6 +54,10 @@ local function update()
 					if id ~= 65535 then bad_ids = bad_ids + 1 end
 					calls = calls + 1
 				end
+				-- section(), name() and clsid() have no validity check (tester crash in a level.add_call
+				-- condition); they must return what the object was
+				if o:section() ~= "bandage" or not o:name() or o:clsid() < 0 then bad_info = bad_info + 1 end
+				calls = calls + 3
 			end
 			rounds = rounds + 1
 			-- let the freed memory be reused before the next round
@@ -58,7 +65,7 @@ local function update()
 			phase = rounds < ROUNDS and "spawn" or "end"
 		end
 	elseif phase == "end" then
-		log(string.format("done: %d rounds, %d calls on destroyed objects, %d returned a live id", rounds, calls, bad_ids))
+		log(string.format("done: %d rounds, %d calls on destroyed objects, %d returned a live id, %d lost section/name/clsid", rounds, calls, bad_ids, bad_info))
 		UnregisterScriptCallback("actor_on_update", update)
 		get_console():execute("quit")
 	end
