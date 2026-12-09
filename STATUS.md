@@ -33,7 +33,8 @@ GPU experiments (worktree build/gpu-wt, branch gpu-experiments from e341313e6, b
 - tools/run_level.sh stops a hung game (HANG_S, default 150 s), commit 1a76b86.
 
 Next (in order):
-1. VRS: port mask 255 to stage-4-upscale as an opt-in
+1. VRS is on stage-4-upscale (81985545d, 6fa953821, 1e7a11adc; r__vrs default 0, regression run clean:
+   0 "! vk", 18.91 ms). Next: launcher option for r__vrs 255, player check of SSS shadow edges; then
    launcher option; ship/document the dlss_gamma shader patch so FSR3 works for players.
 2. Update monolith/ to e341313e6, rebuild packages (`tools/package.sh v0.1.9 --notes ...`), smoke test.
    Publish only on "публікуй".
