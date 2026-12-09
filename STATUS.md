@@ -68,8 +68,9 @@ Session 2026-12-09 night (user picked items 1 3 4 5 6 of the "what's left" list)
   fixture-gamma (no launcher, Xwayland): 20 engine files added from the package, FSR3 ACTIVE, menu with FG,
   label DX11, quit by itself, 0 FATAL.
 
-Next (in order): engine roadmap with implementation plans: docs/perf-audit/2026-12-10-engine-roadmap.ru.md
-(1 Reflex, 2 texture residency, 3 shader warm-up, 4 combat profile, 5 SSFX frame graph, 6 XeGTAO); awaiting the user's pick.
+Next: NEW PLAN in docs/perf-audit/2026-12-10-engine-roadmap.ru.md section 9 (stage 1: latency/Reflex, shader
+warm-up; 2: texture residency; 3: lamp + sun shadow caches, GPU Hi-Z culling; 4: combat profile, NPC LOD; 5: SSFX
+frame graph, XeGTAO, XeSS). Start with item 1.
 1. User: FG on a real screen (pacing, ghosting, HUD); AMD tester. Outdoor grass look with FSR on SSS 24 setup.
 2. FSR without SSS: camera motion vector fallback.
 3. v0.1.9 publish on "публікуй" (packages ready in build/dist).
