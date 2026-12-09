@@ -66,12 +66,14 @@ Session 2026-12-09 night (user picked items 1 3 4 5 6 of the "what's left" list)
   (save is indoors). The user's overlay is old (v0.1.3, Dec 4): their next launch rebuilds it.
 - launcher_install test: crashed on a missing/non-empty scratch dir; now creates / refuses (a9362d6).
 - Modifier keys item: no record of what it meant -> ask the user.
-- v0.1.9 packages: built to build/dist (third build at c4968665f), NOT published.
+- v0.1.9 packages: built to build/dist at c4968665f, NOT published. Smoke test of the tar.gz build on
+  fixture-gamma (no launcher, Xwayland): 20 engine files added from the package, FSR3 ACTIVE, menu with FG,
+  label DX11, quit by itself, 0 FATAL.
 
 Next (in order):
 1. User: FG on a real screen (pacing, ghosting, HUD); AMD tester. Outdoor grass look with FSR on SSS 24 setup.
 2. FSR without SSS: camera motion vector fallback.
-3. v0.1.9 publish on "публікуй"; smoke test of the packaged build.
+3. v0.1.9 publish on "публікуй" (packages ready in build/dist).
 4. Tester: reply about Bravo4/AK-104 Alfa (mod side).
 
 Done 2026-12-09 morning (engine, committed): d812cfece + f54d858aa radiation color grading was black (color map
