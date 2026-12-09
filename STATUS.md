@@ -6,7 +6,7 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 [docs/technical-audit/EXECUTIVE_SUMMARY.md](docs/technical-audit/EXECUTIVE_SUMMARY.md).
 
 
-## NOW (2026-12-09 night) — read this first, the rest of the file is history
+## NOW (2026-12-09 late night) — read this first, the rest of the file is history
 State: v0.1.8 is the latest PUBLISHED release. v0.1.9 NOT published; notes docs/release-notes/v0.1.9.md (uncommitted,
 updated). Engine commits after 369469ccc on stage-4-upscale are local, NOT pushed (user runs
 `git -C build/mt-wt push kolimbea stage-4-upscale` and `git push origin HEAD`).
@@ -48,31 +48,31 @@ Session 2026-12-09 evening (results):
   PIP shader model_scope_lense.ps, 3DSS has no model for it). Thermals black only with a dead battery. Not engine.
 - GAMMA 920 = upstream; 3DSS 5.02 / GIMP .36 (ModDB 403, newer file not checked).
 
+Session 2026-12-09 night (user picked items 1 3 4 5 6 of the "what's left" list):
+- Wayland windowed vid_mode was one change behind (engine f40a0b199): selectResolution took the window's
+  client size before updateWindowProps resized it; now vid_mode. Test: nested `kwin_wayland --virtual`
+  (scratch wl_vid.sh, ltx user_bench_win.ltx): 7/7 swapchains at the new size (before: each one step late).
+- In-game options menu seen (fixture zz_options_shot + XR_VK_SCREENSHOT): without the launcher the Upscaling
+  block was MISSING: a folder rescan dropped the engine's own files (67d941d7b keeps them). Now shows Upscaler /
+  FSR quality / CAS / "Frame generation (experimental): AMD FSR 3.1 (2x)". Renderer label said "DirectX 12
+  (Bridge)" on Vulkan -> c4968665f (r_upscaler_support vk=1). The console 'screenshot' with the menu open
+  still saves nothing (use XR_VK_SCREENSHOT).
+- VRS: was already on stage-4-upscale (81985545d..1e7a11adc). Launcher switch (root e19a055, r__vrs 255/0,
+  test in launcher_upscaling). SSS shadow edges with r__vrs 255 vs off (XR_VK_AB, Bar): identical by eye,
+  diff A-B 0.33 vs A-A 0.23 (noise).
+- Atmospherics grass MV (user said yes): variants/atmospherics_rc8.2 of deffer_grass.vs / deffer_impl_flat.ps
+  (f1e4c7572), overrides.sha256 third field picks them (launcher bd3f30e, test launcher_overlay; packages copy
+  variants/). Compiles with SSS 24 + Atmos RC8.2 (fixture-sss24-fsr), FSR ACTIVE; grass not seen by eye
+  (save is indoors). The user's overlay is old (v0.1.3, Dec 4): their next launch rebuilds it.
+- launcher_install test: crashed on a missing/non-empty scratch dir; now creates / refuses (a9362d6).
+- Modifier keys item: no record of what it meant -> ask the user.
+- v0.1.9 packages: built to build/dist (third build at c4968665f), NOT published.
+
 Next (in order):
-1. DONE (engine 1178ad3bc): resolution change leak. surface_get() inline in CopyResource leaked a reference per
-   frame -> 20 full-screen targets never freed; targets 334 -> 1078 MB after 7 vid_mode changes. Fixed with
-   CTexture::surface_peek(); after: 443 MB at 1080p, steady; errors same as baseline (15, mod scripts).
-   Test: tools/fixtures/zz_vidmode_test.script (flag appdata/vidmode_test.txt); with screens off run it on a
-   private `Xwayland :7` (SDL finds no display otherwise). Window size on Wayland not checked yet.
-2. DROPPED by the user: Alt-Tab / MangoHud crash ("not in alt-tab, forget it").
-3. DONE 758ce2f2b: FSR without the launcher. At FS init the engine adds its layers' NEW files (not the ones in
-   overrides.sha256) under $game_data$ when the game lacks them: bin/../share/xray-native/gamedata/<layer>, or
-   XR_ENGINE_LAYERS=<dir with layers> (dev: build/mt-wt/extras). fixture-gamma (no patch): FSR3 NOT ACTIVE -> ACTIVE,
-   GPU 17.7 -> 10.2 ms, 20 files added. Without SSS there are still no motion vectors (open).
-4. FG ported to stage-4-upscale (7 cherry-picks a3fad6542..2b7d74ca4). Bar, FSR3 + r_frame_generation fsr:
-   106 presents/s (Xwayland :7, uneven pacing p10 4.7 / p90 17 ms there); without FG 57 fps, no pacer, same
-   8 errors. Menu: the existing Upscaling section lists FSR frame generation when the engine offers it (not
-   checked by eye). Next: user test on a real screen (pacing, ghosting, HUD), AMD tester.
-   Launcher option DONE (root bbae25c, Settings: Off / FSR 3 / FSR 3 + FG, edits user.ltx; tests/launcher_upscaling.cpp
-   passes; screenshot checked). Menu FG text for Vulkan e9ecb9a17. In-game menu NOT seen: fixture
-   tools/fixtures/zz_options_shot.script opens Settings but the console 'screenshot' saved nothing (investigate).
-   Steam: user asked to install a new game; guessed Drunken Goddess Reflux (4150720), dialog cannot be confirmed
-   with the screen black to pc-control; waiting for the user.
-5. v0.1.9: monolith/ update, packages, smoke test; publish only on "публікуй".
-6. VRS launcher option (r__vrs 255), SSS shadow edge check.
-7. Small: launcher_install test throw, settings card eye check, rebindable modifier keys (awaiting OK),
-   Atmospherics grass MV port (awaiting "да").
-8. Tester: reply about Bravo4/AK-104 Alfa (mod side); waiting for their log.
+1. User: FG on a real screen (pacing, ghosting, HUD); AMD tester. Outdoor grass look with FSR on SSS 24 setup.
+2. FSR without SSS: camera motion vector fallback.
+3. v0.1.9 publish on "публікуй"; smoke test of the packaged build.
+4. Tester: reply about Bravo4/AK-104 Alfa (mod side).
 
 Done 2026-12-09 morning (engine, committed): d812cfece + f54d858aa radiation color grading was black (color map
 taken before its async load; the map is a cube read as Texture2D -> now its first face, as D3D11). Test
