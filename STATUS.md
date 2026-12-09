@@ -55,9 +55,14 @@ Next (in order):
    Test: tools/fixtures/zz_vidmode_test.script (flag appdata/vidmode_test.txt); with screens off run it on a
    private `Xwayland :7` (SDL finds no display otherwise). Window size on Wayland not checked yet.
 2. DROPPED by the user: Alt-Tab / MangoHud crash ("not in alt-tab, forget it").
-3. FSR without the launcher: embed the 14 dlss_* shaders in the engine (offered, awaiting OK); MV fallback without SSS.
-4. FG to stage-4-upscale as opt-in: present thread only when FG is on, menu/launcher option, vsync test with
-   screens on, AMD tester.
+3. DONE 758ce2f2b: FSR without the launcher. At FS init the engine adds its layers' NEW files (not the ones in
+   overrides.sha256) under $game_data$ when the game lacks them: bin/../share/xray-native/gamedata/<layer>, or
+   XR_ENGINE_LAYERS=<dir with layers> (dev: build/mt-wt/extras). fixture-gamma (no patch): FSR3 NOT ACTIVE -> ACTIVE,
+   GPU 17.7 -> 10.2 ms, 20 files added. Without SSS there are still no motion vectors (open).
+4. FG ported to stage-4-upscale (7 cherry-picks a3fad6542..2b7d74ca4). Bar, FSR3 + r_frame_generation fsr:
+   106 presents/s (Xwayland :7, uneven pacing p10 4.7 / p90 17 ms there); without FG 57 fps, no pacer, same
+   8 errors. Menu: the existing Upscaling section lists FSR frame generation when the engine offers it (not
+   checked by eye). Next: user test on a real screen (pacing, ghosting, HUD), launcher option, AMD tester.
 5. v0.1.9: monolith/ update, packages, smoke test; publish only on "публікуй".
 6. VRS launcher option (r__vrs 255), SSS shadow edge check.
 7. Small: launcher_install test throw, settings card eye check, rebindable modifier keys (awaiting OK),
