@@ -62,7 +62,12 @@ Next (in order):
 4. FG ported to stage-4-upscale (7 cherry-picks a3fad6542..2b7d74ca4). Bar, FSR3 + r_frame_generation fsr:
    106 presents/s (Xwayland :7, uneven pacing p10 4.7 / p90 17 ms there); without FG 57 fps, no pacer, same
    8 errors. Menu: the existing Upscaling section lists FSR frame generation when the engine offers it (not
-   checked by eye). Next: user test on a real screen (pacing, ghosting, HUD), launcher option, AMD tester.
+   checked by eye). Next: user test on a real screen (pacing, ghosting, HUD), AMD tester.
+   Launcher option DONE (root bbae25c, Settings: Off / FSR 3 / FSR 3 + FG, edits user.ltx; tests/launcher_upscaling.cpp
+   passes; screenshot checked). Menu FG text for Vulkan e9ecb9a17. In-game menu NOT seen: fixture
+   tools/fixtures/zz_options_shot.script opens Settings but the console 'screenshot' saved nothing (investigate).
+   Steam: user asked to install a new game; guessed Drunken Goddess Reflux (4150720), dialog cannot be confirmed
+   with the screen black to pc-control; waiting for the user.
 5. v0.1.9: monolith/ update, packages, smoke test; publish only on "публікуй".
 6. VRS launcher option (r__vrs 255), SSS shadow edge check.
 7. Small: launcher_install test throw, settings card eye check, rebindable modifier keys (awaiting OK),

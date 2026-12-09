@@ -1,0 +1,29 @@
+-- Fixture-only: while appdata/options_shot.txt exists, opens Settings (first page: Video) 10 s after the level
+-- started, takes a screenshot (appdata/screenshots), then quits. Checks options added by engine layers by eye.
+local t0, step = nil, 0
+local dlg
+local function update()
+	if step < 0 then return end
+	if not t0 then
+		local f = io.open(getFS():update_path("$app_data_root$", "") .. "options_shot.txt", "r")
+		if not f then step = -1 return end
+		f:close(); t0 = time_global(); step = 1
+	end
+	local dt = time_global() - t0
+	if step == 1 and dt > 10000 then
+		dlg = ui_options.UIOptions()
+		dlg:ShowDialog(true)
+		printf("options_shot: opened")
+		step = 2
+	elseif step == 2 and dt > 14000 then
+		get_console():execute("screenshot")
+		printf("options_shot: screenshot")
+		step = 3
+	elseif step == 3 and dt > 17000 then
+		step = -1
+		get_console():execute("quit")
+	end
+end
+function on_game_start()
+	RegisterScriptCallback("actor_on_update", update)
+end
