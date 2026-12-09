@@ -935,7 +935,7 @@ namespace launcher::mo2
 
     namespace
     {
-        fs::path g_write_root;
+        std::vector<fs::path> g_write_roots;
 
         // a file's contents as a reflink (btrfs, XFS: no space, no time), else copied
         bool clone_file(const fs::path &from, const fs::path &to, std::string &error)
@@ -1051,24 +1051,34 @@ namespace launcher::mo2
 
     void set_write_root(const fs::path &root)
     {
+        g_write_roots.clear();
+        add_write_root(root);
+    }
+
+    void add_write_root(const fs::path &root)
+    {
         std::error_code ec;
-        g_write_root = root.empty() ? fs::path() : fs::weakly_canonical(root, ec);
+        if (!root.empty())
+            g_write_roots.push_back(fs::weakly_canonical(root, ec));
     }
 
     bool writable(const fs::path &target, std::string &error)
     {
-        if (g_write_root.empty())
+        if (g_write_roots.empty())
             return true;
         // the folder the file is written or renamed in, links resolved: a mod still linked to the original
         // resolves outside the copy
         std::error_code ec;
         const fs::path dir = fs::weakly_canonical(fs::absolute(target, ec).parent_path(), ec);
-        auto r = g_write_root.begin();
-        auto d = dir.begin();
-        for (; r != g_write_root.end() && d != dir.end() && *r == *d; ++r, ++d)
-            ;
-        if (r == g_write_root.end())
-            return true;
+        for (const fs::path &root : g_write_roots)
+        {
+            auto r = root.begin();
+            auto d = dir.begin();
+            for (; r != root.end() && d != dir.end() && *r == *d; ++r, ++d)
+                ;
+            if (r == root.end())
+                return true;
+        }
         return error = "refused to write " + target.string() + ": outside the launcher's copy of the MO2 instance", false;
     }
 

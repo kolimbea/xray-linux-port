@@ -37,6 +37,7 @@ namespace launcher
         std::string lang = "auto"; // launcher UI language: auto (from LANG), en, ru
         std::string game_args;     // extra game arguments after -nointro, e.g. "-dbg"
         int smap = 0;              // sun shadow map size, passed as -smap<N>; 0 = the engine's default (2048)
+        std::string store_dir;     // where the launcher's copy of the MO2 instance lives; empty: data_dir()/mo2
     };
 
     // Shadow map sizes the engine accepts as -smap<N> (xrCore/xrParams.h), as the Windows Anomaly launcher offers.
@@ -73,10 +74,18 @@ namespace launcher
     // The launcher's copy of the player's MO2 instance (mo2.h sync_copy): every reader and writer of the
     // launcher works on it, the player's instance (Config::mo2_dir) is only read. prepare_mo2 makes it or
     // brings it up to date with the original's mod folders; `lists_changed` = MO2's lists changed since.
+    // It is Config::store_dir once a configuration was loaded (load_config) or the copy was moved.
     fs::path mo2_copy_dir();
     bool prepare_mo2(const Config &c, bool *lists_changed, std::string &error);
     Config load_config();
     void save_config(const Config &c);
+    // Moves the launcher's copy of the MO2 instance (the mods it installed or changed; the player's mods are
+    // links in it) to <folder>/xray-native-mods, or back to data_dir()/mo2 when `folder` is empty, and records
+    // the place in `config` (saved). Within one file system a rename; across file systems a copy, checked
+    // file by file count and size, and the old folder removed only after the new place is recorded.
+    // Refuses a folder that holds links badly (FAT, exFAT), an existing target, and the old folder or one
+    // inside it. The game folder's links point into the copy, so the overlay is marked for a rebuild.
+    void move_store(Task &task, Config &config, const fs::path &folder);
 
     // Finds Anomaly and the MO2 instance from a chosen folder: a root with anomaly/ + gamma/
     // (stalker-gamma-cli), or either folder itself; the other one is taken from MO2's gamePath, the

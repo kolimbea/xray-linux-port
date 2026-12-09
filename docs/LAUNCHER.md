@@ -85,6 +85,13 @@ page offers to take them or keep the launcher's.
 - Installs (install.cpp, mod_archive.cpp with libarchive; fomod.cpp with pugixml): from the file dialog,
   a drop on the window or Downloads; the data folder is found (or picked), FOMOD steps are shown;
   new / replace / merge; extracted beside `mods/` and moved in, so a failure changes nothing.
+- Mods folder (Settings, Folders): where the launcher's copy of the MO2 instance lives (the mods it
+  installs or changes; the player's mods are links in it). Change moves it to `<folder>/xray-native-mods`
+  (a rename, or across file systems a copy checked by file count and size, the old folder removed only
+  after the new place is saved as `store=` in launcher.ini); Default place moves it back. Refused: an
+  existing target, a folder inside the copy, a folder without symbolic links (FAT/exFAT) or not writable
+  (the Flatpak sees the home folder read-only). The overlay is rebuilt on the next Play. Test:
+  tests/launcher_store.cpp.
 - The index of files (mods_index.cpp, plan_overlay in core.cpp) is made on a background thread and keeps
   each folder's scan until it changes; Refresh reads everything again.
 - `mods.txt` (native-only changes) is shown folded at the bottom.

@@ -91,6 +91,14 @@ namespace
             {"game_folder_tip", {"The linked game: links to the winning file of every path, your saves and settings.",
                                  "Собранная игра: ссылки на итоговый файл каждого пути, ваши сохранения и настройки."}},
             {"open_game", {"Open the game folder", "Открыть папку игры"}},
+            {"store_folder", {"Mods folder", "Папка модов"}},
+            {"store_tip", {"Where the mods installed or changed by the launcher are kept. The mods of your MO2 are only linked from "
+                           "here and take no space. Change moves everything already there.",
+                           "Где хранятся моды, установленные или изменённые лаунчером. Моды вашего MO2 здесь только ссылки и места "
+                           "не занимают. При смене всё уже установленное переносится."}},
+            {"store_change", {"Change...", "Изменить..."}},
+            {"store_default", {"Default place", "Место по умолчанию"}},
+            {"store_moved", {"Mods folder: ", "Папка модов: "}},
             {"install_state", {"Installation", "Установка"}},
             {"st_engine", {"Engine", "Движок"}},
             {"st_overlay", {"Mod build", "Сборка модов"}},
@@ -235,6 +243,8 @@ namespace
             {"unpacking", "распаковка"}, {"installed ", "установлена "}, {"reading the mod list", "чтение списка модов"},
             {"scanning ", "сканирование: "}, {" layers", " слоёв"}, {"linking ", "создание ссылок: "}, {"ready: ", "готово: "},
             {" files from ", " файлов из "}, {" files", " файлов"}, {"cannot reach GitHub", "нет связи с GitHub"},
+            {"moving the mods folder", "перенос папки модов"}, {"copying ", "копирование: "},
+            {"removing the old mods folder", "удаление старой папки модов"},
             {"download failed", "ошибка загрузки"}, {"checksum mismatch: the download is damaged", "контрольная сумма не совпала: файл повреждён"},
             {"unpacking failed", "ошибка распаковки"}};
         for (const auto &[en, ru] : parts)
@@ -290,6 +300,8 @@ namespace
         std::atomic<int> game_exit{0};
         int64_t game_started = 0;
         std::string picked_folder; // from the folder dialog (SDL thread)
+        std::string picked_store;  // a new mods folder from its dialog (SDL thread); "\n" = the default place
+        bool store_moving = false; // move_store runs on the worker
         std::mutex pick_lock;
         bool want_play_after_overlay = false;
 
@@ -509,6 +521,16 @@ namespace
                     SDL_DestroyTexture(t);
         }
     };
+
+    void SDLCALL on_store_folder(void *userdata, const char *const *files, int)
+    {
+        auto *app = static_cast<App *>(userdata);
+        if (files && files[0])
+        {
+            std::lock_guard<std::mutex> g(app->pick_lock);
+            app->picked_store = files[0];
+        }
+    }
 
     void SDLCALL on_folder(void *userdata, const char *const *files, int)
     {
@@ -1075,6 +1097,23 @@ namespace
             ImGui::SameLine();
             if (ui::button(tr("open_game"), ui::Kind::Secondary))
                 open_folder(game_dir());
+            ImGui::Dummy(ImVec2(0, 2 * sc()));
+            ui::field(tr("store_folder"), mo2_copy_dir().string(), lw, ui::kSilver, tr("store_tip"));
+            ImGui::BeginDisabled(a.busy() || a.mods.job_busy);
+            if (ui::button(tr("store_change"), ui::Kind::Secondary))
+                SDL_ShowOpenFolderDialog(on_store_folder, &a, window, nullptr, false);
+            if (!a.cfg.store_dir.empty())
+            {
+                ImGui::SameLine();
+                if (ui::button(tr("store_default"), ui::Kind::Ghost))
+                {
+                    std::lock_guard<std::mutex> g(a.pick_lock);
+                    a.picked_store = "\n";
+                }
+            }
+            ImGui::EndDisabled();
+            if (a.store_moving)
+                progress_line(a.task);
         }
         ui::card_end();
         ImGui::EndGroup();
@@ -1850,6 +1889,31 @@ int main(int argc, char **argv)
                 }
                 app.picked_folder.clear();
             }
+        }
+        {
+            std::string store;
+            {
+                std::lock_guard<std::mutex> g(app.pick_lock);
+                store.swap(app.picked_store);
+            }
+            if (!store.empty() && !app.busy() && !app.mods.job_busy)
+            {
+                app.store_moving = true;
+                const fs::path folder = store == "\n" ? fs::path() : fs::path(store);
+                app.start([&app, folder] { move_store(app.task, app.cfg, folder); });
+            }
+        }
+        if (app.store_moving && !app.task.running)
+        {
+            app.store_moving = false;
+            if (app.task.ok)
+                ui::toast(ui::Tone::Success, std::string(tr("store_moved")) + mo2_copy_dir().string());
+            else
+            {
+                std::lock_guard<std::mutex> g(app.task.lock);
+                ui::toast(ui::Tone::Error, tr_status(app.task.error));
+            }
+            app.mods.load(app.cfg, true); // the page held the old place open
         }
         app.poll_check();
         app.poll_probe();

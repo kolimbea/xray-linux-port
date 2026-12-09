@@ -1,7 +1,8 @@
 // Launcher game arguments (tools/launcher core.cpp): split_args, the launcher.ini round trip, and
 // run_game starting a stand-in game (a shell script that writes its arguments) with -nointro followed by
 // the configured arguments.
-//   clang++ -std=c++20 -Itools/launcher -Ibuild/launcher/gen tests/launcher_args.cpp tools/launcher/core.cpp -o launcher_args
+//   clang++ -std=c++20 -Itools/launcher -Ibuild/launcher/gen tests/launcher_args.cpp tools/launcher/core.cpp \
+//       tools/launcher/mo2.cpp tools/launcher/mods_index.cpp -o launcher_args
 //   ./launcher_args <empty scratch dir>   (exit code 0 = pass)
 #include "core.h"
 

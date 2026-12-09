@@ -91,7 +91,18 @@ namespace launcher
     }
     fs::path game_dir() { return data_dir() / "game"; }
     fs::path versions_dir() { return data_dir() / "versions"; }
-    fs::path mo2_copy_dir() { return data_dir() / "mo2"; }
+    namespace
+    {
+        fs::path g_store; // Config::store_dir of the loaded configuration; empty: the default place
+
+        void use_store(const std::string &dir)
+        {
+            g_store = dir;
+            mo2::add_write_root(g_store); // ignores an empty path
+        }
+    } // namespace
+
+    fs::path mo2_copy_dir() { return g_store.empty() ? data_dir() / "mo2" : g_store; }
 
     bool prepare_mo2(const Config &c, bool *lists_changed, std::string &error)
     {
@@ -130,6 +141,8 @@ namespace launcher
                 c.lang = v;
             else if (k == "args")
                 c.game_args = v;
+            else if (k == "store")
+                c.store_dir = v;
             else if (k == "smap")
             {
                 const int n = atoi(v.c_str());
@@ -138,6 +151,7 @@ namespace launcher
                         c.smap = n;
             }
         }
+        use_store(c.store_dir);
         return c;
     }
 
@@ -146,7 +160,7 @@ namespace launcher
         fs::create_directories(data_dir());
         std::ofstream f(data_dir() / "launcher.ini");
         f << "anomaly=" << c.anomaly_dir << "\nmo2=" << c.mo2_dir << "\nprofile=" << c.profile << "\nversion=" << c.version
-          << "\noverlay=" << c.overlay_stamp << "\nlang=" << c.lang << "\nargs=" << c.game_args << "\nsmap=" << c.smap << "\n";
+          << "\noverlay=" << c.overlay_stamp << "\nlang=" << c.lang << "\nargs=" << c.game_args << "\nsmap=" << c.smap << "\nstore=" << c.store_dir << "\n";
     }
 
     namespace
@@ -663,6 +677,136 @@ namespace launcher
             }
         }
         return true;
+    }
+
+    namespace
+    {
+        // `inner` is `outer` or a folder inside it (links resolved as far as the paths exist)
+        bool within(const fs::path &inner, const fs::path &outer)
+        {
+            std::error_code ec;
+            const fs::path i = fs::weakly_canonical(fs::absolute(inner, ec), ec), o = fs::weakly_canonical(fs::absolute(outer, ec), ec);
+            auto a = o.begin();
+            auto b = i.begin();
+            for (; a != o.end() && b != i.end() && *a == *b; ++a, ++b)
+                ;
+            return a == o.end();
+        }
+
+        struct TreeSize
+        {
+            size_t entries = 0;
+            uintmax_t bytes = 0;
+            bool operator==(const TreeSize &) const = default;
+        };
+        // entries and regular-file bytes of a tree, links counted, not followed
+        bool tree_size(const fs::path &dir, TreeSize &out, std::string &error)
+        {
+            std::error_code ec;
+            for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+            {
+                ++out.entries;
+                if (it->is_regular_file(ec) && !it->is_symlink(ec))
+                    out.bytes += it->file_size(ec);
+            }
+            return ec ? (error = "cannot read " + dir.string() + ": " + ec.message(), false) : true;
+        }
+
+        // copies `from` into the new folder `to`: folders, files, and links as links
+        bool copy_tree(const fs::path &from, const fs::path &to, Task &task, size_t total, std::string &error)
+        {
+            std::error_code ec;
+            fs::create_directory(to, ec);
+            size_t done = 0;
+            for (auto it = fs::recursive_directory_iterator(from, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+            {
+                // lexically: fs::relative would resolve a linked mod to the player's folder
+                const fs::path target = to / it->path().lexically_relative(from);
+                if (it->is_symlink(ec))
+                    fs::copy_symlink(it->path(), target, ec);
+                else if (it->is_directory(ec))
+                    fs::create_directory(target, ec);
+                else
+                    fs::copy_file(it->path(), target, ec);
+                if (ec)
+                    return error = "cannot copy " + it->path().string() + ": " + ec.message(), false;
+                task.progress = total ? float(double(++done) / double(total)) : -1.f;
+            }
+            return ec ? (error = "cannot copy " + from.string() + ": " + ec.message(), false) : true;
+        }
+    } // namespace
+
+    void move_store(Task &task, Config &config, const fs::path &folder)
+    {
+        const auto finish = [&](const std::string &err) {
+            if (err.empty())
+                task.ok = true;
+            else
+                task.fail(err);
+            task.running = false;
+        };
+        std::error_code ec;
+        const fs::path from = mo2_copy_dir();
+        const fs::path to = folder.empty() ? data_dir() / "mo2" : fs::absolute(folder, ec) / "xray-native-mods";
+        if (within(to, from) && within(from, to))
+            return finish("");
+        if (within(to, from) || within(from, to))
+            return finish("the new place is inside the mods folder or holds it: " + to.string());
+        if (fs::exists(to, ec) || fs::is_symlink(to, ec))
+            return finish(to.string() + " already exists: choose another folder");
+        fs::create_directories(to.parent_path(), ec);
+        if (ec)
+            return finish("cannot create " + to.parent_path().string() + ": " + ec.message());
+        // the copy links the player's mods: the place must hold symbolic links (not FAT or exFAT) and be
+        // writable (a Flatpak sees the home folder read-only)
+        {
+            const fs::path probe = to.parent_path() / ".xray-native-link-probe";
+            fs::remove(probe, ec);
+            fs::create_directory_symlink(from, probe, ec);
+            const std::string why = ec ? ec.message() : "";
+            fs::remove(probe, ec);
+            if (!why.empty())
+                return finish("cannot make links in " + to.parent_path().string() + " (" + why +
+                              "): choose a writable folder on a Linux file system");
+        }
+        bool copied = false;
+        if (fs::exists(from, ec))
+        {
+            task.set_status("moving the mods folder");
+            fs::rename(from, to, ec);
+            if (ec == std::errc::cross_device_link)
+            {
+                // another file system: a copy beside the target, checked, then put in place
+                std::string err;
+                TreeSize want, got;
+                if (!tree_size(from, want, err))
+                    return finish(err);
+                const fs::path part = to.string() + ".partial";
+                fs::remove_all(part, ec); // the launcher's own leftover of an interrupted move
+                task.set_status("copying " + std::to_string(want.entries) + " files");
+                if (!copy_tree(from, part, task, want.entries, err) || !tree_size(part, got, err) || !(got == want))
+                {
+                    fs::remove_all(part, ec);
+                    return finish(err.empty() ? "the copy in " + part.string() + " differs from " + from.string() : err);
+                }
+                fs::rename(part, to, ec);
+                copied = true;
+            }
+            if (ec)
+                return finish("cannot move " + from.string() + " to " + to.string() + ": " + ec.message());
+        }
+        config.store_dir = folder.empty() ? std::string() : to.string();
+        config.overlay_stamp.clear(); // the game folder links into the old place
+        save_config(config);
+        use_store(config.store_dir);
+        if (copied)
+        {
+            task.set_status("removing the old mods folder");
+            fs::remove_all(from, ec);
+            if (ec)
+                return finish("moved; the old folder " + from.string() + " could not be removed: " + ec.message());
+        }
+        finish("");
     }
 
     void build_overlay(Task &task, Config &config)

@@ -106,6 +106,7 @@ namespace launcher::mo2
     // With a write root set, the writes of this module refuse a folder outside it (a link to the original
     // included): a missed own_mod fails instead of changing the player's files.
     void set_write_root(const fs::path &root);
+    void add_write_root(const fs::path &root); // a second place the launcher writes (its moved copy, core.h move_store)
     bool writable(const fs::path &target, std::string &error); // may `target` (a file to write or rename) change
     bool own_mod(const fs::path &mod_dir, std::string &error);  // a linked mod becomes the copy's own folder
     struct CopyState
