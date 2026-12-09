@@ -1,0 +1,45 @@
+-- Motion screenshots (test fixture only, not part of GAMMA). Active only while appdata\motion_shots.txt exists.
+-- 12 s after the level starts, turns the camera at a steady 40 degrees per second and takes screenshots
+-- in the middle of the turn (where a temporal upscaler shows ghosting and smearing from bad motion
+-- vectors), then one more with the camera still, and quits ("[motion_shots] ..." lines).
+local t0, yaw, shots, next_t
+local SPEED = math.rad(40) -- per second
+local function log(s) printf("[motion_shots] %s", s) end
+local function update()
+	local now = time_global()
+	t0 = t0 or now
+	db.actor.health = 1
+	if now - t0 < 12000 then return end
+	if not yaw then
+		local d = device().cam_dir
+		yaw = -math.atan2(d.x, d.z)
+		shots, next_t = 0, now + 2000
+		log("turning")
+	end
+	if shots < 3 then
+		yaw = yaw + SPEED * device().time_delta / 1000 -- frame time, so the speed holds at any frame rate
+		db.actor:set_actor_direction(yaw, -0.05)
+	end
+	if now < next_t then return end
+	if shots < 3 then
+		get_console():execute("screenshot 1")
+		log("screenshot moving " .. shots)
+		shots = shots + 1
+		next_t = now + (shots < 3 and 1500 or 2500)
+	elseif shots == 3 then
+		get_console():execute("screenshot 1")
+		log("screenshot still")
+		shots = 4
+		next_t = now + 1500
+	else
+		log("done")
+		UnregisterScriptCallback("actor_on_update", update)
+		get_console():execute("quit")
+	end
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "motion_shots.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end
