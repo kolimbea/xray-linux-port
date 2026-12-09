@@ -35,7 +35,7 @@ GPU experiments (worktree build/gpu-wt, branch gpu-experiments from e341313e6, b
   real one half an interval later. Bar, FSR3 Quality, 1600x900 -> 2560x1440 window, no vsync: 65 -> 95-100
   frames shown/s (real 48-50/s), present intervals p10 9.5 / p50 10.6 / p90 11.4 ms; FG GPU 2.4 ms (OF 1.35,
   FI 0.9, prepare 0.13; XR_VK_FG_TIMING). Screenshot of a generated frame clean (XR_VK_FG_GENERATED_ONLY).
-  Needs FSR3 active (depth+MV). Not yet: HUD-less source (HUD gets interpolated), menu/launcher option,
+  Needs FSR3 active (depth+MV). HUD-less source done (back buffer copied before the 2D HUD). Not yet: menu/launcher option,
   vsync check with screens on (DPMS off throttles FIFO to 20 Hz, so vsync runs here are invalid; no hang).
   The real frame costs ~5 ms more than the FG passes: the second present pass (FSR1 to 2560x1440) + unknown.
 - tools/run_level.sh stops a hung game (HANG_S, default 150 s), commit 1a76b86.
@@ -46,7 +46,7 @@ Next (in order):
    launcher option; ship/document the dlss_gamma shader patch so FSR3 works for players.
 2. Update monolith/ to e341313e6, rebuild packages (`tools/package.sh v0.1.9 --notes ...`), smoke test.
    Publish only on "публікуй".
-3. FG: user test in motion (look for HUD smear, ghosting); HUD-less capture (CaptureHudless, as DX12);
+3. FG: user test in motion (look for HUD smear, ghosting);
    find the extra ~3 ms per real frame; port to stage-4-upscale as opt-in; launcher/menu option.
 4. Perf list A: launcher option for FSR3 quality, A3 shader codegen check, A5 present, A7 shader warm-up.
 5. Launcher data folder (awaiting OK), rebindable modifier keys (awaiting OK).
