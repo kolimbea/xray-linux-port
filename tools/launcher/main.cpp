@@ -190,6 +190,15 @@ namespace
                                 "промежуточный кадр между двумя настоящими (плавнее, чуть больше задержка ввода). То же, что "
                                 "Настройки > Видео в игре. Применяется при следующем запуске."}},
             {"upscaling_saved", {"Upscaling saved", "Масштабирование сохранено"}},
+            {"vrs", {"Variable rate shading", "Переменная частота шейдинга"}},
+            {"vrs_hint", {"Draws soft full-screen effects (ambient occlusion, fog, bloom, reflections, screen-space shadows) "
+                          "at a coarser rate: about 10 % less GPU time, edges stay sharp. Only GPUs with fragment shading "
+                          "rate (NVIDIA Turing and newer, AMD RDNA 2 and newer); others ignore it. Applies at the next start.",
+                          "Рисует мягкие полноэкранные эффекты (затенение, туман, свечение, отражения, экранные тени) "
+                          "с меньшей частотой: около 10 % времени видеокарты, края остаются чёткими. Только видеокарты с "
+                          "fragment shading rate (NVIDIA Turing и новее, AMD RDNA 2 и новее); остальные игнорируют. "
+                          "Применяется при следующем запуске."}},
+            {"vrs_saved", {"Shading rate saved", "Частота шейдинга сохранена"}},
             {"shader_cache", {"Clear shader cache", "Очистить кэш шейдеров"}},
             {"shader_cache_tip", {"Deletes the compiled shaders; the game compiles them again at the next start, which then takes longer.",
                                   "Удаляет скомпилированные шейдеры; игра скомпилирует их заново при следующем запуске, он будет дольше."}},
@@ -1280,6 +1289,22 @@ namespace
                 }
                 ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
                 ImGui::TextWrapped("%s", tr("upscaling_hint"));
+                ImGui::PopStyleColor();
+                ImGui::Dummy(ImVec2(0, 2 * sc()));
+            }
+            {
+                const fs::path user_ltx = game_dir() / "appdata" / "user.ltx";
+                bool vrs = read_vrs(user_ltx);
+                if (ImGui::Checkbox(tr("vrs"), &vrs))
+                {
+                    std::string error;
+                    if (write_vrs(user_ltx, vrs, error))
+                        ui::toast(ui::Tone::Info, tr("vrs_saved"));
+                    else
+                        ui::toast(ui::Tone::Error, error);
+                }
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
+                ImGui::TextWrapped("%s", tr("vrs_hint"));
                 ImGui::PopStyleColor();
                 ImGui::Dummy(ImVec2(0, 2 * sc()));
             }

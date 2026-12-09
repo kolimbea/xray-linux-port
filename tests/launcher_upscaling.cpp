@@ -1,4 +1,4 @@
-// Launcher upscaling setting (tools/launcher core.cpp read_upscaling / write_upscaling): the two console lines of
+// Launcher upscaling and VRS settings (tools/launcher core.cpp read_/write_upscaling, read_/write_vrs): the two console lines of
 // the player's user.ltx are replaced in place, appended when missing, line endings kept, other lines untouched.
 //   clang++ -std=c++20 -Itools/launcher -Ibuild/launcher/gen tests/launcher_upscaling.cpp tools/launcher/core.cpp \
 //       tools/launcher/mods_index.cpp tools/launcher/mo2.cpp -o launcher_upscaling
@@ -53,6 +53,17 @@ int main(int argc, char **argv)
     check(write_upscaling(fresh, Upscaling::Fsr, error), "write into a missing file: " + error);
     check(get(fresh) == "r_upscaler fsr3\nr_frame_generation off\n", "new file, LF: [" + get(fresh) + "]");
     check(!fs::exists(fresh.string() + ".tmp"), "no temp file left");
+
+    // variable rate shading (read_vrs / write_vrs): the engine's r__vrs line
+    check(!read_vrs(ltx), "no r__vrs line reads as off");
+    check(write_vrs(ltx, true, error), "write VRS on: " + error);
+    check(read_vrs(ltx), "reads VRS on");
+    check(get(ltx).find("r__vrs " + std::to_string(kVrsMask) + "\r\n") != std::string::npos, "r__vrs appended, CRLF");
+    std::ofstream(ltx, std::ios::app | std::ios::binary) << "r__vrs_other 1\r\n";
+    check(write_vrs(ltx, false, error), "write VRS off: " + error);
+    check(!read_vrs(ltx) && get(ltx).find("r__vrs 0\r\n") != std::string::npos, "VRS off in place");
+    check(get(ltx).find("r__vrs_other 1\r\n") != std::string::npos, "longer key untouched");
+    check(read_upscaling(ltx) == Upscaling::Off, "upscaling lines untouched");
 
     std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails ? 1 : 0;

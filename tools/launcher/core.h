@@ -167,6 +167,11 @@ namespace launcher
     Upscaling read_upscaling(const fs::path &user_ltx);
     // Sets both lines (replaced in place, appended when missing; line endings kept). False with `error` set.
     bool write_upscaling(const fs::path &user_ltx, Upscaling mode, std::string &error);
+    // Variable rate shading (r__vrs): the engine draws the soft full-screen passes of the mask with 2x2 fragments
+    // on GPUs with VK_KHR_fragment_shading_rate (others ignore it). On = r__vrs kVrsMask, off = 0; read: any non-zero.
+    inline constexpr int kVrsMask = 255;
+    bool read_vrs(const fs::path &user_ltx);
+    bool write_vrs(const fs::path &user_ltx, bool on, std::string &error);
     // Deletes appdata/shaders_cache (the engine compiles the shaders again at the next start). False with
     // `error` set if it could not; a missing folder is not an error.
     bool clear_shader_cache(std::string &error);
