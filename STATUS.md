@@ -28,8 +28,16 @@ GPU experiments (worktree build/gpu-wt, branch gpu-experiments from e341313e6, b
   FSR3+VRS63 GPU 14.28 -> 13.53 ms (stacks). SSR combine excluded (90d9d819d): mask 255 GPU 18.70 -> 16.43 ms
   (-12.1 %), textures sharp on the screenshot. FSR3 needs the dlss_gamma shader patch
   (fixture-gamma-up): frame 18.5 -> 15.3 ms (-17 %); plain fixture-gamma logs "[FSR3] NOT ACTIVE".
-- FG: vendored FFX SDK is interface 1.0.1; FI/OF host code from SDK v1.1.1 (build/deps/ffx-sdk-v1.1.1) does not
-  compile against it. Recommended: official FFX Vulkan backend on our VkImages. Details in the options doc.
+- FSR frame generation WORKS on Vulkan (r_frame_generation fsr; f76a90483, 6dbda0f75, 9a6cdbde4, 9b26b48e0):
+  SDK v1.1.1 FI/OF host code ported to the vendored interface (~40 mechanical edits, sdk/FSR3/README.txt),
+  shaders via Fsr3ShadersVK.cpp (tables from SPIR-V reflection, r32ui on atomic images), Dlss/FrameGenerationVK.cpp,
+  a present thread (PresentPacer in vkDXGI.cpp, Core::queue_lock) shows the generated frame once drawn and the
+  real one half an interval later. Bar, FSR3 Quality, 1600x900 -> 2560x1440 window, no vsync: 65 -> 95-100
+  frames shown/s (real 48-50/s), present intervals p10 9.5 / p50 10.6 / p90 11.4 ms; FG GPU 2.4 ms (OF 1.35,
+  FI 0.9, prepare 0.13; XR_VK_FG_TIMING). Screenshot of a generated frame clean (XR_VK_FG_GENERATED_ONLY).
+  Needs FSR3 active (depth+MV). Not yet: HUD-less source (HUD gets interpolated), menu/launcher option,
+  vsync check with screens on (DPMS off throttles FIFO to 20 Hz, so vsync runs here are invalid; no hang).
+  The real frame costs ~5 ms more than the FG passes: the second present pass (FSR1 to 2560x1440) + unknown.
 - tools/run_level.sh stops a hung game (HANG_S, default 150 s), commit 1a76b86.
 
 Next (in order):
@@ -38,9 +46,10 @@ Next (in order):
    launcher option; ship/document the dlss_gamma shader patch so FSR3 works for players.
 2. Update monolith/ to e341313e6, rebuild packages (`tools/package.sh v0.1.9 --notes ...`), smoke test.
    Publish only on "публікуй".
-3. Perf list A: launcher option for FSR3 quality, A3 shader codegen check, A5 present, A7 shader warm-up,
-   then FSR 3 FG on Vulkan (A2c).
-4. Launcher data folder (awaiting OK), rebindable modifier keys (awaiting OK).
+3. FG: user test in motion (look for HUD smear, ghosting); HUD-less capture (CaptureHudless, as DX12);
+   find the extra ~3 ms per real frame; port to stage-4-upscale as opt-in; launcher/menu option.
+4. Perf list A: launcher option for FSR3 quality, A3 shader codegen check, A5 present, A7 shader warm-up.
+5. Launcher data folder (awaiting OK), rebindable modifier keys (awaiting OK).
 
 Known open bugs:
 - Not reproduced: Outskirts water, mutant bounce/zombie T-pose, lamp delay, npc_on_choose_weapon load crash,
