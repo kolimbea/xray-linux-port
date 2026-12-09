@@ -1,0 +1,21 @@
+-- Fixture-only: while appdata/vidmode_test.txt exists, switches the resolution a few times after the level
+-- started (reproduces "crash on resolution change"), then quits.
+local t0, step = nil, 0
+local steps = { {15, "vid_mode 1280x720"}, {25, "vid_mode 1920x1080"}, {35, "vid_mode 1280x720"}, {45, "vid_mode 1920x1080"},
+	{55, "vid_mode 1280x720"}, {65, "vid_mode 1920x1080"}, {75, "vid_mode 1600x900"}, {90, "quit"} }
+local function update()
+	if step < 0 then return end
+	if not t0 then
+		local f = io.open(getFS():update_path("$app_data_root$", "") .. "vidmode_test.txt", "r")
+		if not f then step = -1 return end
+		f:close(); t0 = time_global(); step = 1
+	end
+	local s = steps[step]
+	if s and time_global() - t0 >= s[1] * 1000 then
+		printf("vidmode_test: %s", s[2]); step = step + 1; 
+		get_console():execute(s[2])
+	end
+end
+function on_game_start()
+	RegisterScriptCallback("actor_on_update", update)
+end

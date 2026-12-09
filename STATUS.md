@@ -49,10 +49,12 @@ Session 2026-12-09 evening (results):
 - GAMMA 920 = upstream; 3DSS 5.02 / GIMP .36 (ModDB 403, newer file not checked).
 
 Next (in order):
-1. Resolution change in game: old-resolution VRAM not freed (lag on 4 GB GTX 1650 Ti); window keeps the old size
-   (Wayland, surface extent -1). Reproduce with zz_vidmode_test + VRAM log, fix.
-2. MangoHud crash on fullscreen Alt-Tab / settings apply (in its vkCreateSwapchainKHR hook, OnAppDeactivate ->
-   create_swapchain). Without MangoHud no crash. Try: no swapchain recreate when the extent is unchanged.
+1. DONE (engine 1178ad3bc): resolution change leak. surface_get() inline in CopyResource leaked a reference per
+   frame -> 20 full-screen targets never freed; targets 334 -> 1078 MB after 7 vid_mode changes. Fixed with
+   CTexture::surface_peek(); after: 443 MB at 1080p, steady; errors same as baseline (15, mod scripts).
+   Test: tools/fixtures/zz_vidmode_test.script (flag appdata/vidmode_test.txt); with screens off run it on a
+   private `Xwayland :7` (SDL finds no display otherwise). Window size on Wayland not checked yet.
+2. DROPPED by the user: Alt-Tab / MangoHud crash ("not in alt-tab, forget it").
 3. FSR without the launcher: embed the 14 dlss_* shaders in the engine (offered, awaiting OK); MV fallback without SSS.
 4. FG to stage-4-upscale as opt-in: present thread only when FG is on, menu/launcher option, vsync test with
    screens on, AMD tester.
