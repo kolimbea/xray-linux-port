@@ -53,7 +53,9 @@ Next (in order):
    tests/launcher_store.cpp). Not checked by eye: the settings card. tests/launcher_install.cpp throws
    (mods/Wrapped missing) on HEAD before this change too: look at it.
 6. Black scopes (tester, release v0.1.8, SSS 23, no FSR): NOT reproduced: zz_pip_test on wpn_9a91_1p29 (3D lens)
-   renders the lens on the current build. Need the weapon/scope name and a log.
+   renders the lens on the current build and on the v0.1.8 package binary too. Need the weapon/scope name
+   and a log. Side find: v0.1.8 binary SIGSEGVs on quit in the xrLogger thread (crash_1796802898); the
+   current build quits with 0 in 3 runs (fixed since, likely 61e8f255e/e341313e6).
 
 Done 2026-12-09 morning (engine, committed): d812cfece + f54d858aa radiation color grading was black (color map
 taken before its async load; the map is a cube read as Texture2D -> now its first face, as D3D11). Test
