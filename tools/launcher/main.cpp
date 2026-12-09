@@ -178,6 +178,18 @@ namespace
             {"smap_hint", {"Larger is sharper sun shadows at a GPU and video memory cost. Applies at the next start.",
                            "Больше — чётче тени от солнца, но дороже для видеокарты и видеопамяти. Применяется при следующем запуске."}},
             {"smap_saved", {"Shadow map size saved", "Размер карты теней сохранён"}},
+            {"upscaling", {"Upscaling", "Масштабирование"}},
+            {"up_off", {"Off", "Выкл."}},
+            {"up_fsr", {"AMD FSR 3", "AMD FSR 3"}},
+            {"up_fsr_fg", {"AMD FSR 3 + frame generation", "AMD FSR 3 + генерация кадров"}},
+            {"up_other", {"Set in the game", "Задано в игре"}},
+            {"upscaling_hint", {"FSR renders at a lower resolution and rebuilds the image; frame generation adds an interpolated "
+                                "frame between two real ones (smoother picture, a little more input delay). Same as Settings > "
+                                "Video in the game. Applies at the next start.",
+                                "FSR рисует в меньшем разрешении и восстанавливает картинку; генерация кадров добавляет "
+                                "промежуточный кадр между двумя настоящими (плавнее, чуть больше задержка ввода). То же, что "
+                                "Настройки > Видео в игре. Применяется при следующем запуске."}},
+            {"upscaling_saved", {"Upscaling saved", "Масштабирование сохранено"}},
             {"shader_cache", {"Clear shader cache", "Очистить кэш шейдеров"}},
             {"shader_cache_tip", {"Deletes the compiled shaders; the game compiles them again at the next start, which then takes longer.",
                                   "Удаляет скомпилированные шейдеры; игра скомпилирует их заново при следующем запуске, он будет дольше."}},
@@ -1019,7 +1031,7 @@ namespace
         ui::page_header(tr("nav_game"), tr("game_sub"));
         const float w = ImGui::GetContentRegionAvail().x, gap = ui::kGap * sc();
         const float lw = label_width({"GAMMA (MO2)", tr("game_folder"), tr("st_engine"), tr("st_overlay"), tr("links"),
-                                      tr("game_args"), tr("smap")}) + 14 * sc();
+                                      tr("game_args"), tr("smap"), tr("upscaling")}) + 14 * sc();
         const bool two = w > 900 * sc();
         const float cw = two ? (w - gap) / 2 : w;
 
@@ -1239,6 +1251,38 @@ namespace
             ImGui::TextWrapped("%s", tr("smap_hint"));
             ImGui::PopStyleColor();
             ImGui::Dummy(ImVec2(0, 2 * sc()));
+            {
+                // the player's user.ltx is the setting: what the game menu changed shows here too
+                const fs::path user_ltx = game_dir() / "appdata" / "user.ltx";
+                const Upscaling now = read_upscaling(user_ltx);
+                static const std::pair<Upscaling, const char *> kModes[] = {
+                    {Upscaling::Off, "up_off"}, {Upscaling::Fsr, "up_fsr"}, {Upscaling::FsrFrameGeneration, "up_fsr_fg"}};
+                const char *now_label = "up_other";
+                for (const auto &[mode, key] : kModes)
+                    if (mode == now)
+                        now_label = key;
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(ui::kText2, "%s", tr("upscaling"));
+                ImGui::SameLine(ImGui::GetCursorStartPos().x + lw);
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::BeginCombo("##upscaling", tr(now_label)))
+                {
+                    for (const auto &[mode, key] : kModes)
+                        if (ImGui::Selectable(tr(key), mode == now) && mode != now)
+                        {
+                            std::string error;
+                            if (write_upscaling(user_ltx, mode, error))
+                                ui::toast(ui::Tone::Info, tr("upscaling_saved"));
+                            else
+                                ui::toast(ui::Tone::Error, error);
+                        }
+                    ImGui::EndCombo();
+                }
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
+                ImGui::TextWrapped("%s", tr("upscaling_hint"));
+                ImGui::PopStyleColor();
+                ImGui::Dummy(ImVec2(0, 2 * sc()));
+            }
             if (ui::button(tr("saves"), ui::Kind::Secondary))
                 open_folder(game_dir() / "appdata" / "savedgames");
             ImGui::SameLine();

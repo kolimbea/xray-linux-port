@@ -161,6 +161,12 @@ namespace launcher
     // Starts the game of config.version in game_dir() with -nointro, -smap<N> (config.smap) and config.game_args, and waits for
     // it; returns the exit status.
     int run_game(const Config &config);
+    // Upscaling as the player's user.ltx sets it (r_upscaler, r_frame_generation); Other = a choice the launcher
+    // does not offer (DLSS, or no user.ltx yet). The launcher edits only these two lines, the menu reads the same.
+    enum class Upscaling { Other, Off, Fsr, FsrFrameGeneration };
+    Upscaling read_upscaling(const fs::path &user_ltx);
+    // Sets both lines (replaced in place, appended when missing; line endings kept). False with `error` set.
+    bool write_upscaling(const fs::path &user_ltx, Upscaling mode, std::string &error);
     // Deletes appdata/shaders_cache (the engine compiles the shaders again at the next start). False with
     // `error` set if it could not; a missing folder is not an error.
     bool clear_shader_cache(std::string &error);

@@ -900,6 +900,91 @@ namespace launcher
         return out;
     }
 
+    namespace
+    {
+        // "key value" of a console line, or empty when the line sets another key
+        std::string ltx_value(const std::string &line, const std::string &key)
+        {
+            if (line.size() <= key.size() || line.compare(0, key.size(), key) != 0 || line[key.size()] != ' ')
+                return {};
+            std::string v = line.substr(key.size() + 1);
+            while (!v.empty() && (v.back() == '\r' || v.back() == ' '))
+                v.pop_back();
+            return v;
+        }
+    }
+
+    Upscaling read_upscaling(const fs::path &user_ltx)
+    {
+        std::ifstream f(user_ltx);
+        std::string upscaler, generation = "off";
+        for (std::string line; std::getline(f, line);)
+        {
+            if (auto v = ltx_value(line, "r_upscaler"); !v.empty())
+                upscaler = v;
+            if (auto v = ltx_value(line, "r_frame_generation"); !v.empty())
+                generation = v;
+        }
+        if (upscaler == "off")
+            return Upscaling::Off;
+        if (upscaler == "fsr3")
+            return generation == "fsr" ? Upscaling::FsrFrameGeneration : generation == "off" ? Upscaling::Fsr : Upscaling::Other;
+        return Upscaling::Other;
+    }
+
+    bool write_upscaling(const fs::path &user_ltx, Upscaling mode, std::string &error)
+    {
+        if (mode == Upscaling::Other)
+        {
+            error = "nothing to write";
+            return false;
+        }
+        const std::vector<std::pair<std::string, std::string>> want = {
+            {"r_upscaler", mode == Upscaling::Off ? "off" : "fsr3"},
+            {"r_frame_generation", mode == Upscaling::FsrFrameGeneration ? "fsr" : "off"},
+        };
+        std::vector<std::string> lines;
+        bool crlf = false;
+        {
+            std::ifstream f(user_ltx);
+            for (std::string line; std::getline(f, line);)
+            {
+                if (!line.empty() && line.back() == '\r')
+                    crlf = true, line.pop_back();
+                lines.push_back(line);
+            }
+        }
+        std::set<std::string> done;
+        for (auto &line : lines)
+            for (const auto &[key, value] : want)
+                if (!ltx_value(line, key).empty())
+                    line = key + " " + value, done.insert(key);
+        for (const auto &[key, value] : want)
+            if (!done.count(key))
+                lines.push_back(key + " " + value);
+        std::error_code ec;
+        fs::create_directories(user_ltx.parent_path(), ec);
+        const fs::path tmp = user_ltx.string() + ".tmp";
+        {
+            std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+            for (const auto &line : lines)
+                out << line << (crlf ? "\r\n" : "\n");
+            if (!out.flush())
+            {
+                error = "cannot write " + tmp.string();
+                return false;
+            }
+        }
+        fs::rename(tmp, user_ltx, ec);
+        if (ec)
+        {
+            error = ec.message();
+            fs::remove(tmp, ec);
+            return false;
+        }
+        return true;
+    }
+
     bool clear_shader_cache(std::string &error)
     {
         std::error_code ec;
