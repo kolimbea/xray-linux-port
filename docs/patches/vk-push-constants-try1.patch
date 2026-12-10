@@ -1,0 +1,358 @@
+diff --git a/src/Layers/xrRenderVK/vkBuffer.cpp b/src/Layers/xrRenderVK/vkBuffer.cpp
+index a5022827d..f99f8d3a9 100644
+--- a/src/Layers/xrRenderVK/vkBuffer.cpp
++++ b/src/Layers/xrRenderVK/vkBuffer.cpp
+@@ -135,12 +135,15 @@ namespace xrvk
+             c->heap->release(b->slice, c->recording_value());
+             b->slice = c->heap->alloc(b->desc.ByteWidth);
+             ++b->version;
+-            out->pData = b->slice.ptr;
++            b->shadow_mapped = b->shadow != nullptr;
++            out->pData = b->shadow_mapped ? b->shadow.get() : b->slice.ptr;
+             break;
+         case D3D11_MAP_WRITE_NO_OVERWRITE:
+             if (!b->dynamic())
+                 return E_INVALIDARG;
+-            out->pData = b->slice.ptr; // the caller promises not to touch data in use
++            // the caller promises not to touch data in use (Unmap copies the whole shadow: the same bytes there)
++            b->shadow_mapped = b->shadow != nullptr;
++            out->pData = b->shadow_mapped ? b->shadow.get() : b->slice.ptr;
+             break;
+         default: // READ / WRITE / READ_WRITE: staging buffers only
+             if (!b->mapped)
+diff --git a/src/Layers/xrRenderVK/vkContext.cpp b/src/Layers/xrRenderVK/vkContext.cpp
+index 86a563e49..6103754e5 100644
+--- a/src/Layers/xrRenderVK/vkContext.cpp
++++ b/src/Layers/xrRenderVK/vkContext.cpp
+@@ -601,6 +601,41 @@ namespace xrvk
+         return true;
+     }
+ 
++    void Context::push_constants(VkCommandBuffer cb, const Program *p)
++    {
++        if (!p->pc_size)
++        {
++            // another layout's draws may leave the push constants undefined for the next program that has them
++            pc_program = nullptr;
++            return;
++        }
++        Buffer *b = stage[size_t(Stage::Vertex)].cb[p->pc_reg];
++        const uint8_t *key = b && b->dynamic() && b->slice ? b->slice.ptr : nullptr; // this version of the contents
++        if (p == pc_program && key == pc_data)
++            return;
++        pc_program = p;
++        pc_data = key;
++        if (key && !b->shadow && !b->shadow_mapped)
++        {
++            // from now on its Maps write a cached copy; this one read of the heap is the last
++            b->shadow = std::make_unique<uint8_t[]>(b->desc.ByteWidth);
++            memcpy(b->shadow.get(), key, b->desc.ByteWidth);
++        }
++        const uint8_t *data = key ? b->shadow.get() : nullptr;
++        if (data && b->desc.ByteWidth >= p->pc_size)
++        {
++            vkCmdPushConstants(cb, p->layout, VK_SHADER_STAGE_VERTEX_BIT, 0, p->pc_size, data);
++            return;
++        }
++        // D3D11 reads zeros from an unbound or short constant buffer (the engine's are DYNAMIC and whole)
++        alignas(16) uint8_t padded[kMaxPushConstantBytes] = {};
++        if (data)
++            memcpy(padded, data, b->desc.ByteWidth);
++        else
++            log_once(p, "! vk: the vertex shader's %s is not a bound DYNAMIC buffer: zeros pushed", kPushConstantBuffer);
++        vkCmdPushConstants(cb, p->layout, VK_SHADER_STAGE_VERTEX_BIT, 0, p->pc_size, padded);
++    }
++
+     void Context::bind_vertex_input(VkCommandBuffer cb)
+     {
+         Core *c = core();
+@@ -790,6 +825,7 @@ namespace xrvk
+             dirty = kAll;
+             bound_program = bound_compute = nullptr;
+             pushed_program = nullptr;
++            pc_program = nullptr;
+             std::fill(std::begin(bound_vb), std::end(bound_vb), VK_NULL_HANDLE);
+             bound_ib = VK_NULL_HANDLE;
+         }
+@@ -803,6 +839,7 @@ namespace xrvk
+         }
+         if (!push_descriptors(cb, p, VK_PIPELINE_BIND_POINT_GRAPHICS))
+             return false;
++        push_constants(cb, p);
+         bind_vertex_input(cb);
+         set_dynamic_state(cb);
+         dirty = 0;
+@@ -1402,6 +1439,7 @@ void ID3D11DeviceContext::Dispatch(UINT ThreadGroupCountX, UINT ThreadGroupCount
+     const Program *p = c->bind_program(cb, true);
+     if (!p)
+         return;
++    c->pc_program = nullptr; // a compute layout may leave the graphics push constants undefined
+     full_barrier(cb);
+     if (!c->push_descriptors(cb, p, VK_PIPELINE_BIND_POINT_COMPUTE))
+         return;
+@@ -1435,6 +1473,7 @@ void ID3D11DeviceContext::DispatchIndirect(ID3D11Buffer *pBufferForArgs, UINT Al
+     const Program *p = c->bind_program(cb, true);
+     if (!p)
+         return;
++    c->pc_program = nullptr; // a compute layout may leave the graphics push constants undefined
+     full_barrier(cb); // also makes compute writes of the arguments visible to the indirect read
+     if (!c->push_descriptors(cb, p, VK_PIPELINE_BIND_POINT_COMPUTE))
+         return;
+@@ -1824,8 +1863,18 @@ void ID3D11DeviceContext::Unmap(ID3D11Resource *pResource, UINT Subresource)
+ {
+     // buffers and staging memory are persistently mapped and coherent: nothing to do, and no lock (one Unmap per
+     // constant buffer update made the lock ~2 % of the render thread in a crowded scene). The dimension never changes.
+-    if (!pResource || pResource->xrvk_dimension == D3D11_RESOURCE_DIMENSION_BUFFER)
++    if (!pResource)
+         return;
++    if (pResource->xrvk_dimension == D3D11_RESOURCE_DIMENSION_BUFFER)
++    {
++        Buffer *b = static_cast<Buffer *>(pResource);
++        if (b->shadow_mapped)
++        {
++            b->shadow_mapped = false;
++            memcpy(b->slice.ptr, b->shadow.get(), b->desc.ByteWidth);
++        }
++        return;
++    }
+     auto lk = static_cast<Context *>(this)->guard();
+     if (Image *img = image_of(pResource))
+         unmap_texture(impl(this), img, Subresource);
+diff --git a/src/Layers/xrRenderVK/vkObjects.h b/src/Layers/xrRenderVK/vkObjects.h
+index ee8fa5509..ac9e1f587 100644
+--- a/src/Layers/xrRenderVK/vkObjects.h
++++ b/src/Layers/xrRenderVK/vkObjects.h
+@@ -131,6 +131,10 @@ namespace xrvk
+         uint8_t *mapped = nullptr; // STAGING
+         Slice slice;               // DYNAMIC
+         uint64_t version = 0;      // bumped when `slice` changes (contexts re-bind)
++        // DYNAMIC buffers read as push constants: the heap is write-combined (reading it on the CPU is ~10x
++        // slower than writing), so Map hands out this cached copy and Unmap writes it to the slice.
++        std::unique_ptr<uint8_t[]> shadow;
++        bool shadow_mapped = false; // the last Map returned `shadow` (Map and its Unmap are on one thread)
+ 
+         bool dynamic() const
+         {
+@@ -288,6 +292,12 @@ namespace xrvk
+ 
+     // The shader stages bound for a draw (or one compute shader) as linked shader objects with one
+     // push-descriptor set layout: the union of the stages' bindings (see vkShader.h).
++    // The constant buffer of the engine's shaders (common headers) with the per-object transforms, which changes
++    // on nearly every draw: vertex shaders read it as push constants (Program::pc_size; XR_VK_NO_PUSH_CONSTANTS=1
++    // keeps it a uniform buffer). 256 bytes is the most a program asks for (NVIDIA and RADV allow 256).
++    constexpr const char *kPushConstantBuffer = "dynamic_transforms";
++    constexpr uint32_t kMaxPushConstantBytes = 256;
++
+     struct Program
+     {
+         std::shared_ptr<const ShaderModule> modules[size_t(Stage::Count)];
+@@ -304,6 +314,9 @@ namespace xrvk
+             uint32_t reg;
+         };
+         std::vector<Slot> slots;
++        // The vertex shader's per-object constant buffer (kPushConstantBuffer) read as push constants: its data
++        // goes into the command buffer when it changes instead of a descriptor write per draw. pc_size 0: none.
++        uint32_t pc_reg = 0, pc_size = 0;
+         ~Program();
+     };
+     struct ProgramCache;
+@@ -480,6 +493,9 @@ namespace xrvk
+             double prepare_ms = 0; // CPU time in prepare_draw (state, descriptors, vertex input)
+         } stats;
+ 
++        const Program *pc_program = nullptr; // program and data of the last vkCmdPushConstants
++        const uint8_t *pc_data = nullptr;
++        void push_constants(VkCommandBuffer cb, const Program *p);
+         bool is_attachment(const Image *img) const;
+         void begin_rendering();
+         void end_rendering(VkCommandBuffer cb); // closes open query slots, then vkCmdEndRendering
+diff --git a/src/Layers/xrRenderVK/vkShaderObjects.cpp b/src/Layers/xrRenderVK/vkShaderObjects.cpp
+index 9abefab5b..8405d318c 100644
+--- a/src/Layers/xrRenderVK/vkShaderObjects.cpp
++++ b/src/Layers/xrRenderVK/vkShaderObjects.cpp
+@@ -12,6 +12,8 @@
+ #include <atomic>
+ #include <map>
+ #include <mutex>
++#include <unordered_map>
++#include <unordered_set>
+ 
+ namespace xrvk
+ {
+@@ -132,6 +134,104 @@ namespace xrvk
+                 log("* vk: stage interface semantics differ; linked %zu variables by declaration order as D3D11 does", ins.size());
+         }
+ 
++        // Turns the uniform buffer at `binding` into the push constant block: the variable and every pointer
++        // taken from it change storage class (pointer types to PushConstant are added in front of the variable),
++        // its Binding and DescriptorSet decorations go. False, with the code unchanged, on a use not followed here.
++        bool uniform_to_push_constant(std::vector<uint32_t> &code, uint32_t binding)
++        {
++            constexpr uint32_t kOpTypePointer = 32, kOpFunction = 54,
++                               kOpVariable = 59, kOpLoad = 61, kOpAccessChain = 65, kOpInBoundsAccessChain = 66, kOpDecorate = 71,
++                               kOpCopyObject = 83;
++            constexpr uint32_t kDecBlock = 2, kDecBinding = 33, kDecDescriptorSet = 34, kUniform = 2, kPushConstant = 9;
++            if (code.size() < 5)
++                return false;
++            std::unordered_map<uint32_t, uint32_t> binding_of, pointee; // variable -> binding; Uniform pointer type -> pointee
++            std::unordered_set<uint32_t> blocks;
++            size_t var_at = 0, functions = 0;
++            for (size_t i = 5; i < code.size();)
++            {
++                const uint32_t words = code[i] >> 16, op = code[i] & 0xffff;
++                if (!words || i + words > code.size())
++                    return false;
++                if (op == kOpDecorate && words >= 3 && code[i + 2] == kDecBlock)
++                    blocks.insert(code[i + 1]);
++                else if (op == kOpDecorate && words >= 4 && code[i + 2] == kDecBinding)
++                    binding_of[code[i + 1]] = code[i + 3];
++                else if (op == kOpTypePointer && words == 4 && code[i + 2] == kUniform)
++                    pointee[code[i + 1]] = code[i + 3];
++                else if (op == kOpVariable && words >= 4 && code[i + 3] == kUniform && !functions)
++                {
++                    auto b = binding_of.find(code[i + 2]);
++                    if (b != binding_of.end() && b->second == binding)
++                        var_at = i;
++                }
++                else if (op == kOpFunction && !functions)
++                    functions = i;
++                i += words;
++            }
++            if (!var_at || !functions)
++                return false;
++            const uint32_t var = code[var_at + 2];
++            auto s = pointee.find(code[var_at + 1]);
++            if (s == pointee.end() || !blocks.count(s->second))
++                return false;
++            // pointers taken from the variable (definitions come before uses outside OpPhi, which is not followed)
++            std::unordered_set<uint32_t> derived{var};
++            std::vector<size_t> retype{var_at + 1}; // words holding a Uniform pointer type to replace
++            for (size_t i = functions; i < code.size();)
++            {
++                const uint32_t words = code[i] >> 16, op = code[i] & 0xffff;
++                if ((op == kOpAccessChain || op == kOpInBoundsAccessChain || op == kOpCopyObject) && words >= 4 && derived.count(code[i + 3]))
++                {
++                    if (!pointee.count(code[i + 1]))
++                        return false;
++                    retype.push_back(i + 1);
++                    derived.insert(code[i + 2]);
++                    for (size_t k = 4; k < words; ++k)
++                        if (derived.count(code[i + k]))
++                            return false;
++                }
++                else if (op == kOpLoad && words >= 4 && derived.count(code[i + 3]))
++                {
++                }
++                else
++                    for (size_t k = 1; k < words; ++k)
++                        if (derived.count(code[i + k]))
++                            return false; // a store, a function argument, a phi...: left as a uniform buffer
++                i += words;
++            }
++            uint32_t bound = code[3];
++            std::unordered_map<uint32_t, uint32_t> pc_pointer; // pointee -> new PushConstant pointer type
++            std::vector<uint32_t> types;
++            for (size_t w : retype)
++            {
++                const uint32_t to = pointee[code[w]];
++                auto it = pc_pointer.find(to);
++                if (it == pc_pointer.end())
++                {
++                    it = pc_pointer.emplace(to, bound++).first;
++                    types.insert(types.end(), {(4u << 16) | kOpTypePointer, it->second, kPushConstant, to});
++                }
++                code[w] = it->second;
++            }
++            code[var_at + 3] = kPushConstant;
++            std::vector<uint32_t> out(code.begin(), code.begin() + 5);
++            out.reserve(code.size() + types.size());
++            out[3] = bound;
++            for (size_t i = 5; i < code.size();)
++            {
++                const uint32_t words = code[i] >> 16, op = code[i] & 0xffff;
++                if (i == var_at)
++                    out.insert(out.end(), types.begin(), types.end());
++                const bool drop = op == kOpDecorate && words >= 3 && code[i + 1] == var && (code[i + 2] == kDecBinding || code[i + 2] == kDecDescriptorSet);
++                if (!drop)
++                    out.insert(out.end(), code.begin() + i, code.begin() + i + words);
++                i += words;
++            }
++            code = std::move(out);
++            return true;
++        }
++
+         // D3DCompile gives each semantic a fixed canonical location (vkShader.cpp), up to 29, which is more
+         // than the 16 locations Vulkan guarantees per interface (RADV: maxGeometryInputComponents = 64).
+         // A program knows both sides of each interface, so it renumbers the locations densely there, keeping
+@@ -290,6 +390,28 @@ namespace xrvk
+         {
+             Core *c = core();
+             auto p = std::make_unique<Program>();
++            std::vector<uint32_t> code[size_t(Stage::Count)]; // this program's copies (locations packed)
++            for (size_t s = 0; s < size_t(Stage::Count); ++s)
++                if (stages[s])
++                    code[s] = stages[s]->code;
++            if (!pack_interstage_locations(code))
++            {
++                log("! vk: program: SPIR-V reflection of the stage interfaces failed");
++                return nullptr;
++            }
++            const ShaderResource *pc_resource = nullptr; // the vertex shader's kPushConstantBuffer, if it becomes push constants
++            static const bool no_pc = getenv("XR_VK_NO_PUSH_CONSTANTS") != nullptr;
++            if (const ShaderModule *vs = stages[size_t(Stage::Vertex)].get(); vs && !no_pc)
++                for (const ShaderResource &r : vs->info.resources)
++                    if (r.descriptor == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && r.count == 1 && r.name == kPushConstantBuffer)
++                        for (const ShaderCBuffer &cbuf : vs->info.cbuffers)
++                            if (cbuf.slot == r.slot && cbuf.size && cbuf.size % 4 == 0 && cbuf.size <= kMaxPushConstantBytes &&
++                                cbuf.size <= c->props.limits.maxPushConstantsSize && uniform_to_push_constant(code[size_t(Stage::Vertex)], r.binding))
++                            {
++                                pc_resource = &r;
++                                p->pc_reg = r.slot;
++                                p->pc_size = cbuf.size;
++                            }
+             uint32_t descriptors = 0;
+             for (size_t s = 0; s < size_t(Stage::Count); ++s)
+             {
+@@ -298,6 +420,8 @@ namespace xrvk
+                     continue;
+                 for (const ShaderResource &r : stages[s]->info.resources)
+                 {
++                    if (&r == pc_resource)
++                        continue;
+                     VkDescriptorSetLayoutBinding b{};
+                     b.binding = r.binding;
+                     b.descriptorType = r.descriptor;
+@@ -321,20 +445,13 @@ namespace xrvk
+             sli.bindingCount = uint32_t(p->bindings.size());
+             sli.pBindings = p->bindings.data();
+             XRVK_CHECK(vkCreateDescriptorSetLayout(c->device, &sli, nullptr, &p->set_layout));
++            const VkPushConstantRange pc_range{VK_SHADER_STAGE_VERTEX_BIT, 0, p->pc_size};
+             VkPipelineLayoutCreateInfo pli{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+             pli.setLayoutCount = 1;
+             pli.pSetLayouts = &p->set_layout;
++            pli.pushConstantRangeCount = p->pc_size ? 1 : 0;
++            pli.pPushConstantRanges = &pc_range;
+             XRVK_CHECK(vkCreatePipelineLayout(c->device, &pli, nullptr, &p->layout));
+-
+-            std::vector<uint32_t> code[size_t(Stage::Count)]; // this program's copies (locations packed)
+-            for (size_t s = 0; s < size_t(Stage::Count); ++s)
+-                if (stages[s])
+-                    code[s] = stages[s]->code;
+-            if (!pack_interstage_locations(code))
+-            {
+-                log("! vk: program: SPIR-V reflection of the stage interfaces failed");
+-                return nullptr;
+-            }
+             std::vector<VkShaderCreateInfoEXT> infos;
+             std::vector<size_t> which;
+             for (size_t s = 0; s < size_t(Stage::Count); ++s)
+@@ -349,6 +466,9 @@ namespace xrvk
+                 i.pName = "main";
+                 i.setLayoutCount = 1;
+                 i.pSetLayouts = &p->set_layout;
++                // linked shaders and the layout of the draws agree on the ranges
++                i.pushConstantRangeCount = pli.pushConstantRangeCount;
++                i.pPushConstantRanges = &pc_range;
+                 infos.push_back(i);
+                 which.push_back(s);
+             }
