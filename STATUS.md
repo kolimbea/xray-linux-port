@@ -6,7 +6,22 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 [docs/technical-audit/EXECUTIVE_SUMMARY.md](docs/technical-audit/EXECUTIVE_SUMMARY.md).
 
 
-## NOW (2026-12-09 late night) — read this first, the rest of the file is history
+## NOW (2026-12-10 evening) — read this first, the rest of the file is history
+User asked for 3 big items ("3 4 5 делай"): 5 parallel shadow culling, 3 DLSS on Vulkan, 4 per-frame constants.
+- 5 (in progress, engine uncommitted): sun cascade culling (frustum fit + sector walk + static capture) on a tbb
+  worker started before the main view's culling (r4_sun_parallel_cull, default 1; XR_VK_AB: B = worker).
+  Combat profile first (temporary timers, 1080p, frame ~19 ms): lamp shadows 2.9 ms (capture 0.4, draw 1.75,
+  accum 0.5), sun 2.8 ms (capture 0.7). Lamp static capture is already cached per light (m_moving_frames).
+  In-run A/B, CPU-bound 640x360 combat, 10+10 windows: frame median 16.54 -> 16.11 ms (-2.6 %), mean
+  16.59 -> 16.20. 1080p is GPU-bound here (no change). First try crashed: the cascade function's accumulate
+  tail ran on the worker; fixed (parts & 2). Camera snapshot (sun::view) because HUD swaps Device matrices.
+- 3 (in progress): NGX 310.4.0 Linux libs in build/deps/ngx-310.4.0 (tools/fetch_deps.sh, sha256),
+  Dlss/UpscalerBackendsVK.cpp real backend (XR_NGX), xrRenderVK/vkExternal.h (record_external), device
+  enables VK_NVX_binary_import + VK_NVX_image_view_handle when present (Core::ngx), instance enables
+  VK_KHR_get_physical_device_properties2; package ships libnvidia-ngx-dlss.so beside xray_vk + NVIDIA license.
+  Cannot be tested here (GTX 1650 Ti has no tensor cores): expect "DLSS is unavailable" here, tester checks RTX.
+- 4 (next): per-draw constants via buffer device address in push constants (SPIR-V rewrite), plan first.
+
 State: v0.1.9 PUBLISHED 2026-12-09 (engine c4968665f, pushed). AUR PKGBUILD not pushed.
 
 Done 2026-12-09 (engine, committed, author kolimbea):

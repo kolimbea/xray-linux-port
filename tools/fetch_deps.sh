@@ -64,6 +64,22 @@ if [ ! -f "$d/ffx-fsr/ffx_fsr1.h" ]; then
 fi
 echo "fsr1 a21ffb8: $d"
 
+# NVIDIA NGX SDK v310.4.0 for Linux (the version of the headers in the engine's sdk/DLSS; NVIDIA RTX SDKs
+# license, sdk/DLSS/LICENSE.txt): libnvsdk_ngx.a is linked into xrRender_VK for DLSS on Vulkan, and the
+# DLSS runtime libnvidia-ngx-dlss.so goes beside the game binary. sha256 recorded when first fetched (2026-12-10).
+d="$root/build/deps/ngx-310.4.0"
+mkdir -p "$d"
+while read -r sum f url; do
+  if [ ! -f "$d/$f" ]; then
+    curl -sSfL -o "$d/$f" "https://raw.githubusercontent.com/NVIDIA/DLSS/v310.4.0/lib/Linux_x86_64/$url"
+  fi
+  echo "$sum  $d/$f" | sha256sum -c --quiet -
+done <<'NGX'
+f62ad10369fe2bb5baf26ec132a48ddf1b0c4365c5d88e728516bd75aeba7e90 libnvsdk_ngx.a libnvsdk_ngx.a
+4548c1b28a541988df7ef926b263a0668a2ee76edac652d28a5a9bbdbe4b6d94 libnvidia-ngx-dlss.so.310.4.0 rel/libnvidia-ngx-dlss.so.310.4.0
+NGX
+echo "ngx 310.4.0: $d"
+
 # Dear ImGui 1.91.8 SDL3 + SDL_Renderer backends (MIT), the version compiled into the engine: the
 # launcher (tools/launcher) draws its window with them. sha256 recorded when first fetched (2026-11-27).
 d="$root/build/deps/imgui-sdl3-1.91.8"

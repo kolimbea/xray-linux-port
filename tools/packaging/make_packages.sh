@@ -44,6 +44,9 @@ cp -L $B/sdl3/lib/libSDL3.so.0 $P/lib/
 cp -L $B/openal/lib/libopenal.so.1 $P/lib/
 export LD_LIBRARY_PATH=$PWD/$B/sdl3/lib
 strip --strip-debug $P/bin/* $P/lib/libxrCore.so $P/lib/libxr_winapi.so
+# NVIDIA DLSS runtime, unmodified (NVIDIA RTX SDKs license, sdk/DLSS/LICENSE.txt): NGX loads it from the
+# folder of the game binary
+cp build/deps/ngx-310.4.0/libnvidia-ngx-dlss.so.310.4.0 $P/bin/
 
 # bundle the libraries the binaries need, following direct dependencies (DT_NEEDED) and stopping at
 # the system set: glibc, libstdc++/libgcc, the Vulkan loader, display, audio and IPC client libraries
@@ -98,6 +101,7 @@ cp build/deps/SDL3-3.4.20/LICENSE.txt $L/SDL3-LICENSE.txt
 cp build/deps/libarchive-3.8.11/COPYING $L/libarchive-COPYING.txt
 cp build/deps/pugixml-1.16/LICENSE.md $L/pugixml-LICENSE.md
 cp build/deps/openal-soft-1.19.1/COPYING $L/openal-soft-COPYING.txt
+cp monolith/sdk/DLSS/LICENSE.txt $L/NVIDIA-RTX-SDKs-LICENSE.txt
 for d in /usr/share/doc/libtbb12 /usr/share/doc/libvorbis0a \
          /usr/share/doc/libogg0 /usr/share/doc/libtheora1 /usr/share/doc/libjpeg62-turbo /usr/share/doc/libicu76 \
          /usr/share/doc/libssl3t64 /usr/share/doc/libgif7; do
