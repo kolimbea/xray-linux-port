@@ -106,6 +106,10 @@ Engine plan stage 1 (2026-12-10, after "Продолжай работу"):
   Next (user to pick): VK-side residency (move hot images to VRAM), luabind lookup speedup, Lua FFI fast paths.
   Release notes draft: docs/release-notes/v0.1.10.md.
 MAIN RULE (user): optimization and compatibility; never trade compat for speed.
+  - tools/regress.sh: perf now alternates the stored reference binary (build/regress/ref/bin, kept by --update with
+    its libxrCore.so) with the new one in the same session, RUNS per side (default 2). Check of e778b7272 vs
+    b885ba2d1, RUNS=3: ref GPU 18.27/17.62/18.19, new 15.41/18.20/17.71 -> REGRESS OK (no slowdown; the -12 %
+    is the GPU's fast state hitting one run, not a gain).
 Next: full rewrite scope docs/perf-audit/2026-12-10-engine-rewrite-scope.ru.md; NEW PLAN in docs/perf-audit/2026-12-10-engine-roadmap.ru.md section 9 (stage 1: latency/Reflex, shader
 warm-up; 2: texture residency; 3: lamp + sun shadow caches, GPU Hi-Z culling; 4: combat profile, NPC LOD; 5: SSFX
 frame graph, XeGTAO, XeSS). Start with item 1.

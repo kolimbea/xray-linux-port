@@ -6,7 +6,11 @@
 #     --update   store this build's results as the new reference instead of comparing
 # Env: XR_BIN (absolute; default build/monolith-mt/xray_vk), XR_FIXTURE (default build/fixture-gamma),
 #      LEVELS (default "l05_bar l01_escape"), WINDOWS (stats windows per perf run, default 8),
-#      SHOTS_LTX (settings of the screenshot runs, default user_shots.ltx), XR_REGRESS_DIR (default build/regress), limits: LIM_GPU / LIM_FRAME / LIM_P99 (percent, 4 / 6 / 15).
+#      SHOTS_LTX (settings of the screenshot runs, default user_shots.ltx), XR_REGRESS_DIR (default build/regress), limits: LIM_GPU / LIM_FRAME / LIM_P99 (percent, 4 / 6 / 15),
+#      RUNS (perf runs per binary, default 2), PERF_AB (default 1: when the reference stored its binary, run it
+#      alternately with the new one in this session and compare those runs; 0 = compare with the stored numbers).
+# The laptop GPU switches between two speeds (~15.5 / ~17.7 ms on the Bar) independent of the build, so stored
+# numbers from another session are not comparable: the in-session alternating A/B is the default.
 # Runs on a private Xwayland (:7), so it works with the screens off. GAMMA is mounted read-only.
 # Exit 0 = no regression, 1 = regression or a failed run.
 set -u
@@ -17,6 +21,7 @@ APP=$FIX/appdata
 DIR=${XR_REGRESS_DIR:-$ROOT/build/regress}
 LEVELS=${LEVELS:-l05_bar l01_escape}
 WINDOWS=${WINDOWS:-8}
+RUNS=${RUNS:-2}; PERF_AB=${PERF_AB:-1}
 LIM_GPU=${LIM_GPU:-4}; LIM_FRAME=${LIM_FRAME:-6}; LIM_P99=${LIM_P99:-15}
 LOG=$APP/logs/xray_$(id -un).log
 update=0; perf=1; shots=1
@@ -65,17 +70,30 @@ fi
 # median of column $2 of "vk stats" in-level lines (first 2 windows skipped)
 stat_median() { grep -aE "vk stats.* [0-9]{4,} draws" "$1" | tail -n +3 | sed -E "$2" | sort -n |
     awk '{a[NR]=$1} END{if (NR) printf "%.2f", a[int((NR+1)/2)]; else printf "0"}'; }
+# perf_run <binary> <libxrCore dir> <tag>: one run_level.sh run, appends "frame F gpu G p99 P" to $NEW/perf_<tag>.txt
+perf_run() {
+    local k=$(( $(cat "$NEW/perf_$3.txt" 2>/dev/null | wc -l) + 1 ))
+    DISPLAY=:7 XR_BIN=$1 LD_LIBRARY_PATH=$2 HANG_S=150 "$ROOT/tools/run_level.sh" "$WINDOWS" 500 > "$NEW/perf_$3$k.out" 2>&1
+    cp "$LOG" "$NEW/perf_$3$k.log" 2>/dev/null
+    local f g p
+    f=$(stat_median "$NEW/perf_$3$k.log" 's/.*stats: ([0-9.]+) ms\/frame.*/\1/')
+    g=$(stat_median "$NEW/perf_$3$k.log" 's/.*GPU ([0-9.]+) ms.*/\1/')
+    p=$(stat_median "$NEW/perf_$3$k.log" 's/.*p99 ([0-9.]+) ms.*/\1/')
+    echo "frame $f gpu $g p99 $p" >> "$NEW/perf_$3.txt"
+    echo "perf $3 run $k: frame $f ms, GPU $g ms, p99 $p ms"
+    [ "$g" = 0 ] && fail=1
+}
+NEW_LIB=$(dirname "$BIN")/src/xrCore
+ab=0
+[ $update = 0 ] && [ "$PERF_AB" = 1 ] && [ -x "$REF/bin/xray_vk" ] && ab=1
 if [ $perf = 1 ]; then
-    for r in 1 2; do
-        DISPLAY=:7 XR_BIN=$BIN HANG_S=150 "$ROOT/tools/run_level.sh" "$WINDOWS" 500 > "$NEW/perf$r.out" 2>&1
-        cp "$LOG" "$NEW/perf$r.log" 2>/dev/null
-        f=$(stat_median "$NEW/perf$r.log" 's/.*stats: ([0-9.]+) ms\/frame.*/\1/')
-        g=$(stat_median "$NEW/perf$r.log" 's/.*GPU ([0-9.]+) ms.*/\1/')
-        p=$(stat_median "$NEW/perf$r.log" 's/.*p99 ([0-9.]+) ms.*/\1/')
-        echo "frame $f gpu $g p99 $p" >> "$NEW/perf.txt"
-        echo "perf run $r: frame $f ms, GPU $g ms, p99 $p ms ($(head -1 "$NEW/perf$r.out"))"
-        [ "$g" = 0 ] && fail=1
+    for r in $(seq "$RUNS"); do
+        # ref first in odd rounds, new first in even ones: neither side always gets the warm/cold slot
+        if [ $ab = 1 ] && [ $((r % 2)) = 1 ]; then perf_run "$REF/bin/xray_vk" "$REF/bin" ref; fi
+        perf_run "$BIN" "$NEW_LIB" new
+        if [ $ab = 1 ] && [ $((r % 2)) = 0 ]; then perf_run "$REF/bin/xray_vk" "$REF/bin" ref; fi
     done
+    cp "$NEW/perf_new.txt" "$NEW/perf.txt" 2>/dev/null
 fi
 
 if [ $update = 1 ]; then
@@ -83,6 +101,9 @@ if [ $update = 1 ]; then
     mkdir -p "$REF"
     [ $shots = 1 ] && { rm -rf "$REF/shots"; cp -r "$NEW/shots" "$REF/"; }
     [ $perf = 1 ] && cp "$NEW/perf.txt" "$REF/perf.txt"
+    # keep the binary (and its libxrCore.so: the RUNPATH points at the build dir) for in-session A/B later
+    mkdir -p "$REF/bin" && cp "$BIN" "$REF/bin/xray_vk" && cp "$NEW_LIB/libxrCore.so" "$REF/bin/" ||
+        echo "warning: reference binary not stored, later checks compare with stored numbers"
     git -C "$ROOT/build/mt-wt" log --oneline -1 > "$REF/engine.txt" 2>/dev/null
     echo "reference updated ($(cat "$REF/engine.txt" 2>/dev/null))"; exit 0
 fi
@@ -93,15 +114,18 @@ if [ $shots = 1 ]; then
     python3 "$ROOT/tools/imgdiff.py" "$REF/shots" "$NEW/shots" --diff-dir "$NEW/diff" || fail=1
 fi
 if [ $perf = 1 ] && [ -f "$REF/perf.txt" ]; then
-    # the better (lower) of the two runs on each side: a slow run from background load is not a regression
+    REFP=$REF/perf.txt; [ $ab = 1 ] && REFP=$NEW/perf_ref.txt
+    echo "perf compared with: $([ $ab = 1 ] && echo "reference binary run in this session" || echo "stored reference numbers")"
+    # the best (lowest) run on each side: a slow run from background load or the slow GPU state is not a regression
     best() { awk -v k="$2" '{for (i = 1; i < NF; i++) if ($i == k) v = $(i + 1); if (m == "" || v < m) m = v} END{print m}' "$1"; }
     for k in gpu frame p99; do
         lim=$LIM_GPU; [ $k = frame ] && lim=$LIM_FRAME; [ $k = p99 ] && lim=$LIM_P99
-        o=$(best "$REF/perf.txt" $k); n=$(best "$NEW/perf.txt" $k)
+        o=$(best "$REFP" $k); n=$(best "$NEW/perf.txt" $k)
         verdict=$(awk -v o="$o" -v n="$n" -v l="$lim" 'BEGIN{d = (n - o) / o * 100; printf "%+.1f %% %s", d, (d > l ? "OVER" : "ok")}')
         echo "perf $k: $o -> $n ms ($verdict, limit +$lim %)"
         case $verdict in *OVER) fail=1 ;; esac
     done
 fi
+[ $perf = 1 ] && echo "note: best-of runs only rule out a slowdown; a gain is a claim only with XR_VK_AB or many runs"
 [ $fail = 0 ] && echo "REGRESS: OK" || echo "REGRESS: FAILED (details in $NEW)"
 exit $fail
