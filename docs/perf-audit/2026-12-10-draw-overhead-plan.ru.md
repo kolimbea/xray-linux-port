@@ -37,7 +37,7 @@ In-run A/B, Бар 640x360 в окне (CPU-bound), 18+18 окон: B пропу
 - HostHeap выдаёт куски по 256 байт выравнивания внутри больших VkBuffer-блоков: для dynamic UB нужен
   дескриптор на (VkBuffer блока, размер CB); наборы set 1 держать в постоянном пуле с кэшем по ключу
   (layout set 1, буферы блоков), смещения — в vkCmdBindDescriptorSets.
-- Лимит `maxDescriptorSetUniformBuffersDynamic` на NVIDIA — 15 на набор: программа с большим числом CB по всем
+- Лимит `maxDescriptorSetUniformBuffersDynamic` на NVIDIA — 15, на RADV — 16 (vulkaninfo на этой машине): программа с большим числом CB по всем
   стадиям остаётся на текущем push-пути (проверять при создании программы).
 - Совместимость layout: set 0 push + set 1 обычный в одном pipeline layout; при смене программы set 1 надо
   перепривязать, если его layout другой.
