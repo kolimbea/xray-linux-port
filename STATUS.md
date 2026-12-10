@@ -31,7 +31,7 @@ Engine commits NOT pushed (fadf198bd, d07be2a4a on top of caf59633d); root b033b
   + vkCmdPushConstants: first 20 % SLOWER (reading the write-combined host heap; prepare 2.7 -> 5.9 ms), with a
   cached shadow copy for Map: 16.0 vs 16.0 ms (2+2 runs) = zero. NVIDIA's push-constant cost ~= a push descriptor.
   Dynamic UBO try (earlier) also lost. Remaining idea there: fewer draws (instancing), not cheaper constants.
-Next (pick): push after the user's OK; release v0.1.10 with DLSS-VK (needs "публікуй"); FG menu option.
+Next (pick): push after the user's OK; release v0.2 (renamed from v0.1.10 by the user; packages built locally, needs "публікуй"); FG menu option.
 
 State: v0.1.9 PUBLISHED 2026-12-09 (engine c4968665f, pushed). AUR PKGBUILD not pushed.
 
