@@ -91,7 +91,11 @@ Engine plan stage 1 (2026-12-10, after "Продолжай работу"):
   - b885ba2d1 XR_VK_VRAM_LIMIT_MB (test switch). Small-card runs: no failures (VMA spills to RAM), standing
     +2.5 %, turning +12 % at 2000 MB. Residency worth it for 2-3 GB cards; needs swap-based design (1-2 weeks).
   - Lamp shadow cache from Next Gen needs their per-light parallel cull (GMLight): too big to port blind.
-  Next (user to pick): texture residency (swap design), luabind lookup speedup, Lua FFI fast paths.
+  - Residency try 1 (drop 2 top mips of textures unseen 10 s when VRAM > 92 %): A/B at 2000 MB, no gain
+    (18.1/18.4 vs 20.3/18.1 ms); freed VRAM is refilled by new uploads, hot textures stay in RAM. Reverted,
+    patch docs/patches/tex-residency-mipdrop-try1.patch. A working version must move hot allocations
+    RAM->VRAM inside the Vulkan backend (VMA knows the memory type of each image): 1-2 weeks.
+  Next (user to pick): VK-side residency (move hot images to VRAM), luabind lookup speedup, Lua FFI fast paths.
   Release notes draft: docs/release-notes/v0.1.10.md.
 MAIN RULE (user): optimization and compatibility; never trade compat for speed.
 Next: full rewrite scope docs/perf-audit/2026-12-10-engine-rewrite-scope.ru.md; NEW PLAN in docs/perf-audit/2026-12-10-engine-roadmap.ru.md section 9 (stage 1: latency/Reflex, shader
