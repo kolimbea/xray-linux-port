@@ -105,6 +105,23 @@ Engine plan stage 1 (2026-12-10, after "Продолжай работу"):
     Pictures: 0 views over on Bar and Cordon.
   Next (user to pick): VK-side residency (move hot images to VRAM), luabind lookup speedup, Lua FFI fast paths.
   Release notes draft: docs/release-notes/v0.1.10.md.
+PLAN 2026-12-10 day (user at work, "8 hours without a break"): CPU-bound combat scene, ABAB for every claim.
+  1 shadow CPU profile (render thread 36 %) -> 2 fix + ABAB -> 3 luabind property lookup (compat checked)
+  -> 4 engine calls behind GAMMA actor_on_update -> 5 combined ABAB + regress.sh with shots -> 6 30-40 min
+  combat soak (crashes, memory) -> 7 release notes v0.1.10, STATUS. No push without "так".
+  Day 2026-12-10 results:
+  - Main-thread flat profile in combat (perf, 30 s): flat, nothing above 3 %; 15 % of the thread's user time is in
+    the NVIDIA driver (command recording, push descriptors per draw: already deduplicated; descriptor buffers would
+    be the next step, big). Lua+luabind < 10 %, luabind itself < 1 %: the luabind lookup speedup is not worth it.
+  - Engine fac5a8678 d8216233f f69665968 e50805e49: physics debug draw walk only with its flags, no lock in Unmap of
+    a buffer, constant buffer slots swapped, GetCustomStatic docks once. Neutral: ABBAAB twice (A 17.76 / B 17.69
+    ms mean of 6) and instructions per frame (A 34.4/33.0, B 33.6/34.2 M) show no difference beyond noise; kept
+    as compatible removals of useless work. regress.sh: 0 views over on Bar/Cordon, no slowdown.
+  - Soak (zz_combat_bench, second flag line = seconds; 35 min, 6 squads every 5 min, 119 dead): no crash, mean
+    17.9 ms, p99 34, max 277 ms once; Lua heap 55-67 MB, no trend; RSS 13.80 -> 14.04 GB over 30 min
+    (new objects and corpses; not a clear leak).
+  - Between-run measurements cannot see changes under ~3 % on this laptop: use in-run XR_VK_AB toggles for CPU
+    micro changes (scratch ab2.py gives frame medians per variant).
 MAIN RULE (user): optimization and compatibility; never trade compat for speed.
   - tools/regress.sh: perf now alternates the stored reference binary (build/regress/ref/bin, kept by --update with
     its libxrCore.so) with the new one in the same session, RUNS per side (default 2). Check of e778b7272 vs
