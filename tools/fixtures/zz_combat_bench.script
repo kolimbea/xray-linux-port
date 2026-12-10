@@ -1,8 +1,10 @@
 -- Combat benchmark (test fixture only, not part of GAMMA). Active only while appdata\combat_bench.txt exists;
--- its first line is the number of squads per side (default 3). On the loaded save: spawns bandit and dog
--- squads 40-60 m around the actor (they fight each other and the locals), the actor cannot die; after 10 s
--- every frame time is recorded for 60 s, the summary goes to the log as "[combat_bench] ..." and the game quits.
-local start, t0, last, frames, done, spawned
+-- its first line is the number of squads per side (default 3), the optional second line the measured seconds
+-- (default 60; a soak test runs longer: then fresh squads come every 5 min and every minute logs its frames and
+-- the Lua heap). On the loaded save: spawns bandit and dog squads 40-60 m around the actor (they fight each other
+-- and the locals), the actor cannot die; after 10 s every frame time is recorded for the measured time, the
+-- summary goes to the log as "[combat_bench] ..." and the game quits.
+local start, t0, last, frames, done, spawned, squads, duration, minute, respawn
 local function log(s) printf("[combat_bench] %s", s) end
 
 local function spawn(section, n, dist)
@@ -44,10 +46,13 @@ local function update()
 		if now - t0 < 5000 then return end
 		local f = io.open(getFS():update_path("$app_data_root$", "") .. "combat_bench.txt", "r")
 		local n = f and tonumber(f:read("*l") or "") or 3
+		duration = (f and tonumber(f:read("*l") or "") or 60) * 1000
 		if f then f:close() end
+		squads = n
 		spawned = spawn("simulation_bandit", n, 40) + spawn("simulation_dog", n, 60)
 		log(string.format("spawned %d squads", spawned))
 		start = now + 10000
+		minute, respawn = start + 60000, start + 300000
 		return
 	end
 	if now < start then return end
@@ -57,7 +62,21 @@ local function update()
 	end
 	frames[#frames + 1] = now - last
 	last = now
-	if now - start < 60000 then return end
+	if duration > 60000 and now >= minute then
+		local from, mx, sum = minute - 60000, 0, 0
+		local n0 = #frames
+		local i = n0
+		local t = now
+		while i > 0 and t > from do sum = sum + frames[i]; mx = math.max(mx, frames[i]); t = t - frames[i]; i = i - 1 end
+		log(string.format("minute %d: %d frames, mean %.1f ms, max %d ms, Lua heap %d KB", (minute - start) / 60000, n0 - i,
+			sum / math.max(1, n0 - i), mx, collectgarbage("count")))
+		minute = minute + 60000
+	end
+	if duration > 60000 and now >= respawn then
+		log(string.format("respawned %d squads", spawn("simulation_bandit", squads, 40) + spawn("simulation_dog", squads, 60)))
+		respawn = respawn + 300000
+	end
+	if now - start < duration then return end
 	done = true
 	local online = 0
 	for id, o in pairs(db.storage) do if o.object and (IsStalker(o.object) or IsMonster(o.object)) and o.object:alive() then online = online + 1 end end
@@ -69,8 +88,8 @@ local function update()
 	local dead = 0
 	for id, o in pairs(db.storage) do if o.object and (IsStalker(o.object) or IsMonster(o.object)) and not o.object:alive() then dead = dead + 1 end end
 	log(string.format("dead NPCs and monsters: %d", dead))
-	log(string.format("%d frames in 60 s, mean %.1f ms, p50 %d, p95 %d, p99 %d, max %d ms; > 33 ms: %d, > 50 ms: %d; %d live NPCs and monsters online",
-		#frames, sum / #frames, pct(0.5), pct(0.95), pct(0.99), frames[#frames], over(33), over(50), online))
+	log(string.format("%d frames in %d s, mean %.1f ms, p50 %d, p95 %d, p99 %d, max %d ms; > 33 ms: %d, > 50 ms: %d; %d live NPCs and monsters online",
+		#frames, duration / 1000, sum / #frames, pct(0.5), pct(0.95), pct(0.99), frames[#frames], over(33), over(50), online))
 	get_console():execute("quit")
 end
 
