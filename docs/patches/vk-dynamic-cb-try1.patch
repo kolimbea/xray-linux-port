@@ -1,0 +1,499 @@
+diff --git a/src/Layers/xrRenderVK/vkContext.cpp b/src/Layers/xrRenderVK/vkContext.cpp
+index 5f58ba2b9..5996c31ba 100644
+--- a/src/Layers/xrRenderVK/vkContext.cpp
++++ b/src/Layers/xrRenderVK/vkContext.cpp
+@@ -250,6 +250,11 @@ namespace xrvk
+                 r->Release();
+         if (null.buffer)
+             null.buffer->Release();
++        for (const DynPool &dp : dyn_pools)
++        {
++            VkDescriptorPool pool = dp.pool;
++            c->defer([c, pool] { vkDestroyDescriptorPool(c->device, pool, nullptr); });
++        }
+     }
+ 
+     // ---- recording ----------------------------------------------------------------------------------------
+@@ -384,6 +389,16 @@ namespace xrvk
+                 present[size_t(s)] = bool(stage[size_t(s)].module);
+         for (size_t s = 0; s < size_t(Stage::Count); ++s)
+             key[s] = present[s] ? stage[s].module->id : 0;
++        // constant buffers as dynamic uniform buffers (Program::dyn_*); XR_VK_DYN_CB=0 turns it off, and with
++        // XR_VK_AB only variant B uses it (in-run comparison)
++        static const bool dyn_on = [] {
++            const char *e = getenv("XR_VK_DYN_CB");
++            return !(e && *e == '0');
++        }();
++        static const bool ab = getenv("XR_VK_AB") != nullptr;
++        const bool dyn = !compute && dyn_on && (!ab || c->ab_b);
++        if (dyn)
++            key[0] |= 1ull << 63;
+         auto cached = program_cache.find(key);
+         if (cached == program_cache.end())
+         {
+@@ -391,7 +406,7 @@ namespace xrvk
+             for (size_t s = 0; s < size_t(Stage::Count); ++s)
+                 if (present[s])
+                     set[s] = stage[s].module;
+-            cached = program_cache.emplace(key, static_cast<Device *>(xrvk_device)->program(set)).first;
++            cached = program_cache.emplace(key, static_cast<Device *>(xrvk_device)->program(set, dyn)).first;
+         }
+         const Program *p = cached->second;
+         if (!p)
+@@ -758,6 +773,137 @@ namespace xrvk
+         }
+     }
+ 
++    VkDescriptorSet Context::alloc_dyn_set(VkDescriptorSetLayout layout)
++    {
++        Core *c = core();
++        constexpr uint32_t kSets = 512;
++        for (int attempt = 0; attempt < 3; ++attempt)
++        {
++            if (dyn_pool == SIZE_MAX)
++            {
++                // a pool the GPU is done with, else a new one
++                const uint64_t completed = c->completed_value();
++                for (size_t i = 0; i < dyn_pools.size() && dyn_pool == SIZE_MAX; ++i)
++                    if (dyn_pools[i].last_use <= completed)
++                    {
++                        XRVK_CHECK(vkResetDescriptorPool(c->device, dyn_pools[i].pool, 0));
++                        dyn_pool = i;
++                    }
++                if (dyn_pool == SIZE_MAX)
++                {
++                    VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, kSets * 16};
++                    VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
++                    pi.maxSets = kSets;
++                    pi.poolSizeCount = 1;
++                    pi.pPoolSizes = &size;
++                    DynPool np;
++                    XRVK_CHECK(vkCreateDescriptorPool(c->device, &pi, nullptr, &np.pool));
++                    dyn_pools.push_back(np);
++                    dyn_pool = dyn_pools.size() - 1;
++                }
++            }
++            VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
++            ai.descriptorPool = dyn_pools[dyn_pool].pool;
++            ai.descriptorSetCount = 1;
++            ai.pSetLayouts = &layout;
++            VkDescriptorSet set = VK_NULL_HANDLE;
++            const VkResult r = vkAllocateDescriptorSets(c->device, &ai, &set);
++            if (r == VK_SUCCESS)
++            {
++                dyn_pools[dyn_pool].last_use = c->recording_value();
++                return set;
++            }
++            if (r != VK_ERROR_OUT_OF_POOL_MEMORY && r != VK_ERROR_FRAGMENTED_POOL)
++            {
++                log_once(this, "! vk: vkAllocateDescriptorSets for dynamic constant buffers failed: %s", result_name(r));
++                return VK_NULL_HANDLE;
++            }
++            dyn_pool = SIZE_MAX; // full: take another
++        }
++        return VK_NULL_HANDLE;
++    }
++
++    // Set 1 of a program with dynamic constant buffers: one descriptor per constant buffer (its VkBuffer, offset
++    // 0, its size), the version's place in that buffer as a dynamic offset. Consecutive draws mostly differ only in
++    // the offsets: then this is one vkCmdBindDescriptorSets and no descriptor write.
++    bool Context::bind_dynamic_cbs(VkCommandBuffer cb, const Program *p)
++    {
++        const size_t n = p->dyn_slots.size();
++        if (!n)
++        {
++            dyn_program = nullptr; // set 0 of this program's layout may have disturbed set 1
++            return true;
++        }
++        Core *c = core();
++        const uint64_t part = c->recording_value();
++        if (part != dyn_part)
++        {
++            dyn_part = part;
++            dyn_sets.clear();
++            dyn_last_key.clear();
++            dyn_last_set = VK_NULL_HANDLE;
++        }
++        uint32_t offsets[16];
++        dyn_key.clear();
++        for (size_t i = 0; i < n; ++i)
++        {
++            const Program::Slot &sl = p->dyn_slots[i];
++            const Buffer *cbuf = sl.reg < D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT ? stage[size_t(sl.stage)].cb[sl.reg] : nullptr;
++            if (!cbuf)
++                cbuf = null.buffer;
++            VkDeviceSize range = cbuf->desc.ByteWidth;
++            if (range > c->props.limits.maxUniformBufferRange)
++                range = c->props.limits.maxUniformBufferRange;
++            dyn_key.push_back(p->dyn_bindings[i]);
++            dyn_key.push_back(reinterpret_cast<uint64_t>(cbuf->vk()));
++            dyn_key.push_back(range);
++            offsets[i] = uint32_t(cbuf->base());
++        }
++        VkDescriptorSet set;
++        if (dyn_key == dyn_last_key)
++            set = dyn_last_set;
++        else
++        {
++            auto it = dyn_sets.find(dyn_key);
++            if (it != dyn_sets.end())
++                set = it->second;
++            else
++            {
++                set = alloc_dyn_set(p->dyn_set_layout);
++                if (!set)
++                    return false;
++                VkWriteDescriptorSet w[16];
++                VkDescriptorBufferInfo bi[16];
++                for (size_t i = 0; i < n; ++i)
++                {
++                    bi[i] = {reinterpret_cast<VkBuffer>(dyn_key[i * 3 + 1]), 0, dyn_key[i * 3 + 2]};
++                    w[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
++                    w[i].dstSet = set;
++                    w[i].dstBinding = p->dyn_bindings[i];
++                    w[i].descriptorCount = 1;
++                    w[i].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
++                    w[i].pBufferInfo = &bi[i];
++                }
++                vkUpdateDescriptorSets(c->device, uint32_t(n), w, 0, nullptr);
++                dyn_sets.emplace(dyn_key, set);
++            }
++            dyn_last_key = dyn_key;
++            dyn_last_set = set;
++        }
++        if (p != dyn_program || set != dyn_set || memcmp(offsets, dyn_offsets, n * sizeof(uint32_t)) != 0)
++        {
++            // binding with this layout disturbs a set 0 pushed with an incompatible one (a program whose set 0 is
++            // empty pushes nothing): the next program then pushes its set 0 in full
++            if (pushed_program != p)
++                pushed_program = nullptr;
++            vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p->layout, 1, 1, &set, uint32_t(n), offsets);
++            dyn_program = p;
++            dyn_set = set;
++            memcpy(dyn_offsets, offsets, n * sizeof(uint32_t));
++        }
++        return true;
++    }
++
+     bool Context::prepare_draw()
+     {
+         // Every 32nd draw is timed and counted 32 times: reading the clock twice per draw cost ~20 ms
+@@ -789,6 +935,7 @@ namespace xrvk
+             dirty = kAll;
+             bound_program = bound_compute = nullptr;
+             pushed_program = nullptr;
++            dyn_program = nullptr;
+             std::fill(std::begin(bound_vb), std::end(bound_vb), VK_NULL_HANDLE);
+             bound_ib = VK_NULL_HANDLE;
+         }
+@@ -802,6 +949,8 @@ namespace xrvk
+         }
+         if (!push_descriptors(cb, p, VK_PIPELINE_BIND_POINT_GRAPHICS))
+             return false;
++        if (!bind_dynamic_cbs(cb, p))
++            return false;
+         bind_vertex_input(cb);
+         set_dynamic_state(cb);
+         dirty = 0;
+@@ -1393,6 +1542,9 @@ void ID3D11DeviceContext::Dispatch(UINT ThreadGroupCountX, UINT ThreadGroupCount
+         c->state_cb = cb;
+         c->dirty = kAll;
+         c->bound_program = c->bound_compute = nullptr;
++        // a new command buffer holds no descriptors: the next draw pushes and binds all of them
++        c->pushed_program = nullptr;
++        c->dyn_program = nullptr;
+         std::fill(std::begin(c->bound_vb), std::end(c->bound_vb), VK_NULL_HANDLE);
+         c->bound_ib = VK_NULL_HANDLE;
+     }
+@@ -1424,6 +1576,9 @@ void ID3D11DeviceContext::DispatchIndirect(ID3D11Buffer *pBufferForArgs, UINT Al
+         c->state_cb = cb;
+         c->dirty = kAll;
+         c->bound_program = c->bound_compute = nullptr;
++        // a new command buffer holds no descriptors: the next draw pushes and binds all of them
++        c->pushed_program = nullptr;
++        c->dyn_program = nullptr;
+         std::fill(std::begin(c->bound_vb), std::end(c->bound_vb), VK_NULL_HANDLE);
+         c->bound_ib = VK_NULL_HANDLE;
+     }
+diff --git a/src/Layers/xrRenderVK/vkObjects.h b/src/Layers/xrRenderVK/vkObjects.h
+index ee8fa5509..e37f91f19 100644
+--- a/src/Layers/xrRenderVK/vkObjects.h
++++ b/src/Layers/xrRenderVK/vkObjects.h
+@@ -304,6 +304,13 @@ namespace xrvk
+             uint32_t reg;
+         };
+         std::vector<Slot> slots;
++        // Constant buffers as UNIFORM_BUFFER_DYNAMIC in set 1, an ordinary set bound with dynamic offsets: a new
++        // version of a constant buffer (Map WRITE_DISCARD, every draw) then changes an offset instead of a pushed
++        // descriptor, which costs the driver much more. Empty when the program keeps them in set 0 (compute
++        // programs, XR_VK_DYN_CB=0, more constant buffers than the device allows as dynamic ones).
++        VkDescriptorSetLayout dyn_set_layout = VK_NULL_HANDLE;
++        std::vector<uint32_t> dyn_bindings; // binding numbers in set 1, ascending (the order of the dynamic offsets)
++        std::vector<Slot> dyn_slots;
+         ~Program();
+     };
+     struct ProgramCache;
+@@ -325,7 +332,8 @@ namespace xrvk
+         ~Device() override;
+         // The program of these stages (null where a stage is unbound; compute alone or graphics without
+         // compute), created on first use; null with a logged reason if Vulkan rejects it.
+-        const Program *program(const std::shared_ptr<const ShaderModule> (&stages)[size_t(Stage::Count)]);
++        // dyn: constant buffers in set 1 as dynamic uniform buffers (see Program), when the program allows it
++        const Program *program(const std::shared_ptr<const ShaderModule> (&stages)[size_t(Stage::Count)], bool dyn);
+     };
+ 
+     // Resources bound to one shader stage (D3D11 keeps a reference to every bound object).
+@@ -458,6 +466,34 @@ namespace xrvk
+         std::vector<VkDescriptorBufferInfo> pushed_buffers;
+         std::vector<VkBufferView> pushed_texels;
+         NullResources null;
++        // set 1 of programs with dynamic constant buffers (bind_dynamic_cbs). Sets are cached by their buffers
++        // within one submitted part (a buffer released in it is destroyed only after the GPU finished it, so no
++        // handle in the cache can be reused meanwhile) and come from pools reset once the GPU passed their use.
++        struct DynPool
++        {
++            VkDescriptorPool pool = VK_NULL_HANDLE;
++            uint64_t last_use = 0; // timeline value of the last part that took a set from it
++        };
++        std::vector<DynPool> dyn_pools;
++        size_t dyn_pool = SIZE_MAX; // pool sets are taken from
++        uint64_t dyn_part = 0;      // recording value the cache belongs to
++        struct KeyHash
++        {
++            size_t operator()(const std::vector<uint64_t> &k) const
++            {
++                uint64_t h = 0x9e3779b97f4a7c15ull;
++                for (uint64_t v : k)
++                    h = (h ^ v) * 0xff51afd7ed558ccdull;
++                return size_t(h ^ (h >> 32));
++            }
++        };
++        std::unordered_map<std::vector<uint64_t>, VkDescriptorSet, KeyHash> dyn_sets; // (binding, buffer, range)...
++        std::vector<uint64_t> dyn_key, dyn_last_key;
++        VkDescriptorSet dyn_last_set = VK_NULL_HANDLE;
++        // what set 1 holds in state_cb
++        const Program *dyn_program = nullptr;
++        VkDescriptorSet dyn_set = VK_NULL_HANDLE;
++        uint32_t dyn_offsets[16] = {};
+         // programs by stage module ids, without the device cache's lock and shared_ptr copies
+         struct ProgramKeyHash
+         {
+@@ -486,6 +522,8 @@ namespace xrvk
+         void begin_query_slot(VkCommandBuffer cb, Query *q);
+         const Program *bind_program(VkCommandBuffer cb, bool compute);
+         bool push_descriptors(VkCommandBuffer cb, const Program *p, VkPipelineBindPoint bind_point);
++        bool bind_dynamic_cbs(VkCommandBuffer cb, const Program *p);
++        VkDescriptorSet alloc_dyn_set(VkDescriptorSetLayout layout);
+         void bind_vertex_input(VkCommandBuffer cb);
+         void set_dynamic_state(VkCommandBuffer cb);
+         bool prepare_draw();
+diff --git a/src/Layers/xrRenderVK/vkShaderObjects.cpp b/src/Layers/xrRenderVK/vkShaderObjects.cpp
+index 9abefab5b..88a2e009a 100644
+--- a/src/Layers/xrRenderVK/vkShaderObjects.cpp
++++ b/src/Layers/xrRenderVK/vkShaderObjects.cpp
+@@ -47,6 +47,8 @@ namespace xrvk
+             vkDestroyPipelineLayout(c->device, layout, nullptr);
+         if (set_layout)
+             vkDestroyDescriptorSetLayout(c->device, set_layout, nullptr);
++        if (dyn_set_layout)
++            vkDestroyDescriptorSetLayout(c->device, dyn_set_layout, nullptr);
+     }
+ 
+     namespace
+@@ -132,6 +134,45 @@ namespace xrvk
+                 log("* vk: stage interface semantics differ; linked %zu variables by declaration order as D3D11 does", ins.size());
+         }
+ 
++        // Moves the variables bound at `bindings` (set 0) to descriptor set 1: rewrites their DescriptorSet
++        // decorations. Returns how many it moved.
++        size_t move_to_set1(std::vector<uint32_t> &code, const std::vector<uint32_t> &bindings)
++        {
++            constexpr uint32_t kOpDecorate = 71, kDecBinding = 33, kDecDescriptorSet = 34;
++            std::unordered_map<uint32_t, uint32_t> binding_of; // variable id -> binding
++            std::vector<size_t> set_words;                     // word index of each DescriptorSet literal
++            std::vector<uint32_t> set_ids;
++            for (size_t i = 5; i < code.size();)
++            {
++                const uint32_t words = code[i] >> 16, op = code[i] & 0xffff;
++                if (!words || i + words > code.size())
++                    return 0;
++                if (op == kOpDecorate && words >= 4)
++                {
++                    if (code[i + 2] == kDecBinding)
++                        binding_of[code[i + 1]] = code[i + 3];
++                    else if (code[i + 2] == kDecDescriptorSet)
++                    {
++                        set_words.push_back(i + 3);
++                        set_ids.push_back(code[i + 1]);
++                    }
++                }
++                i += words;
++            }
++            size_t moved = 0;
++            for (size_t k = 0; k < set_words.size(); ++k)
++            {
++                auto b = binding_of.find(set_ids[k]);
++                if (b != binding_of.end() && code[set_words[k]] == 0 &&
++                    std::find(bindings.begin(), bindings.end(), b->second) != bindings.end())
++                {
++                    code[set_words[k]] = 1;
++                    ++moved;
++                }
++            }
++            return moved;
++        }
++
+         // D3DCompile gives each semantic a fixed canonical location (vkShader.cpp), up to 29, which is more
+         // than the 16 locations Vulkan guarantees per interface (RADV: maxGeometryInputComponents = 64).
+         // A program knows both sides of each interface, so it renumbers the locations densely there, keeping
+@@ -215,6 +256,7 @@ namespace xrvk
+                 mix(&i.nextStage, sizeof(i.nextStage));
+                 mix(&i.flags, sizeof(i.flags));
+                 mix(&i.codeSize, sizeof(i.codeSize));
++                mix(&i.setLayoutCount, sizeof(i.setLayoutCount));
+                 mix(i.pCode, i.codeSize);
+             }
+             char name[32];
+@@ -286,11 +328,31 @@ namespace xrvk
+             std::filesystem::rename(tmp, path, ec);
+         }
+ 
+-        std::unique_ptr<Program> create_program(const std::shared_ptr<const ShaderModule> (&stages)[size_t(Stage::Count)])
++        std::unique_ptr<Program> create_program(const std::shared_ptr<const ShaderModule> (&stages)[size_t(Stage::Count)], bool dyn)
+         {
+             Core *c = core();
+             auto p = std::make_unique<Program>();
+             uint32_t descriptors = 0;
++            if (stages[size_t(Stage::Compute)])
++                dyn = false;
++            uint32_t cbs = 0;
++            if (dyn)
++                for (size_t s = 0; s < size_t(Stage::Count); ++s)
++                    if (stages[s])
++                        for (const ShaderResource &r : stages[s]->info.resources)
++                        {
++                            Stage st;
++                            RegClass cls;
++                            uint32_t reg;
++                            if (r.descriptor != VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER || r.count != 1 || !decode_binding(r.binding, st, cls, reg) ||
++                                cls != RegClass::CBuffer)
++                                continue;
++                            ++cbs;
++                        }
++            // the device's limit, and the context's offset array
++            if (!cbs || cbs > std::min<uint32_t>(c->props.limits.maxDescriptorSetUniformBuffersDynamic, 16))
++                dyn = false;
++            std::vector<std::pair<uint32_t, Program::Slot>> moved; // set 1 bindings
+             for (size_t s = 0; s < size_t(Stage::Count); ++s)
+             {
+                 p->modules[s] = stages[s];
+@@ -305,12 +367,23 @@ namespace xrvk
+                     b.stageFlags = vk_stage(Stage(s));
+                     Program::Slot slot{};
+                     decode_binding(b.binding, slot.stage, slot.cls, slot.reg);
++                    if (dyn && r.descriptor == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER && r.count == 1 && slot.cls == RegClass::CBuffer)
++                    {
++                        moved.emplace_back(b.binding, slot);
++                        continue;
++                    }
+                     p->bindings.push_back(b);
+                     p->resources.push_back(&r);
+                     p->slots.push_back(slot);
+                     descriptors += r.count;
+                 }
+             }
++            std::sort(moved.begin(), moved.end(), [](const auto &x, const auto &y) { return x.first < y.first; });
++            for (const auto &m : moved)
++            {
++                p->dyn_bindings.push_back(m.first);
++                p->dyn_slots.push_back(m.second);
++            }
+             if (descriptors > c->max_push_descriptors)
+             {
+                 log("! vk: program needs %u descriptors, the push-descriptor limit is %u", descriptors, c->max_push_descriptors);
+@@ -321,9 +394,28 @@ namespace xrvk
+             sli.bindingCount = uint32_t(p->bindings.size());
+             sli.pBindings = p->bindings.data();
+             XRVK_CHECK(vkCreateDescriptorSetLayout(c->device, &sli, nullptr, &p->set_layout));
++            if (!p->dyn_bindings.empty())
++            {
++                std::vector<VkDescriptorSetLayoutBinding> db;
++                for (size_t i = 0; i < p->dyn_bindings.size(); ++i)
++                {
++                    VkDescriptorSetLayoutBinding b{};
++                    b.binding = p->dyn_bindings[i];
++                    b.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
++                    b.descriptorCount = 1;
++                    b.stageFlags = vk_stage(p->dyn_slots[i].stage);
++                    db.push_back(b);
++                }
++                VkDescriptorSetLayoutCreateInfo dli{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
++                dli.bindingCount = uint32_t(db.size());
++                dli.pBindings = db.data();
++                XRVK_CHECK(vkCreateDescriptorSetLayout(c->device, &dli, nullptr, &p->dyn_set_layout));
++            }
++            const VkDescriptorSetLayout set_layouts[2] = {p->set_layout, p->dyn_set_layout};
++            const uint32_t set_count = p->dyn_set_layout ? 2 : 1;
+             VkPipelineLayoutCreateInfo pli{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+-            pli.setLayoutCount = 1;
+-            pli.pSetLayouts = &p->set_layout;
++            pli.setLayoutCount = set_count;
++            pli.pSetLayouts = set_layouts;
+             XRVK_CHECK(vkCreatePipelineLayout(c->device, &pli, nullptr, &p->layout));
+ 
+             std::vector<uint32_t> code[size_t(Stage::Count)]; // this program's copies (locations packed)
+@@ -335,6 +427,20 @@ namespace xrvk
+                 log("! vk: program: SPIR-V reflection of the stage interfaces failed");
+                 return nullptr;
+             }
++            if (!p->dyn_bindings.empty())
++            {
++                size_t n = 0;
++                for (size_t s = 0; s < size_t(Stage::Count); ++s)
++                    if (stages[s])
++                        n += move_to_set1(code[s], p->dyn_bindings);
++                if (n != p->dyn_bindings.size())
++                {
++                    static std::atomic<int> logged{0};
++                    if (logged++ < 4)
++                        log("! vk: program: %zu of %zu constant buffers found in the SPIR-V; kept in set 0", n, p->dyn_bindings.size());
++                    return create_program(stages, false);
++                }
++            }
+             std::vector<VkShaderCreateInfoEXT> infos;
+             std::vector<size_t> which;
+             for (size_t s = 0; s < size_t(Stage::Count); ++s)
+@@ -347,8 +453,8 @@ namespace xrvk
+                 i.codeSize = code[s].size() * 4;
+                 i.pCode = code[s].data();
+                 i.pName = "main";
+-                i.setLayoutCount = 1;
+-                i.pSetLayouts = &p->set_layout;
++                i.setLayoutCount = set_count;
++                i.pSetLayouts = set_layouts;
+                 infos.push_back(i);
+                 which.push_back(s);
+             }
+@@ -426,18 +532,20 @@ namespace xrvk
+         }
+     } // namespace
+ 
+-    const Program *Device::program(const std::shared_ptr<const ShaderModule> (&stages)[size_t(Stage::Count)])
++    const Program *Device::program(const std::shared_ptr<const ShaderModule> (&stages)[size_t(Stage::Count)], bool dyn)
+     {
+         std::array<uint64_t, size_t(Stage::Count)> key{};
+         for (size_t s = 0; s < key.size(); ++s)
+             key[s] = stages[s] ? stages[s]->id : 0;
++        if (dyn)
++            key[0] |= 1ull << 63; // module ids never reach bit 63
+         std::lock_guard<std::mutex> g(programs->lock);
+         auto it = programs->programs.find(key);
+         if (it == programs->programs.end())
+         {
+             // linking runs on the draw thread the first time a stage combination is drawn: a slow one is a hitch
+             const auto t0 = std::chrono::steady_clock::now();
+-            it = programs->programs.emplace(key, create_program(stages)).first; // a failure is cached as null
++            it = programs->programs.emplace(key, create_program(stages, dyn)).first; // a failure is cached as null
+             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+             static std::atomic<int> slow{0};
+             if (ms > 2.0 && slow++ < 200)
