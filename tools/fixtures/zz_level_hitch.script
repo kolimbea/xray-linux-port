@@ -56,6 +56,8 @@ local function update()
 	if not start then start, last, frames = now, now, {}; return end
 	if mode == "turn" then db.actor:set_actor_direction(-((now - start) % 8000) / 8000 * 2 * math.pi) end
 	frames[#frames + 1] = { t = now - start, d = now - last }
+	-- at once, so the engine's own log lines around it show what the long frame did
+	if now - last > 50 then log(string.format("live hitch at %.2f s: %d ms", (now - start) / 1000, now - last)) end
 	last = now
 	if now - start < 90000 then return end
 	done = true
