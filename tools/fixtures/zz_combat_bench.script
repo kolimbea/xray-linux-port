@@ -1,0 +1,82 @@
+-- Combat benchmark (test fixture only, not part of GAMMA). Active only while appdata\combat_bench.txt exists;
+-- its first line is the number of squads per side (default 3). On the loaded save: spawns bandit and dog
+-- squads 40-60 m around the actor (they fight each other and the locals), the actor cannot die; after 10 s
+-- every frame time is recorded for 60 s, the summary goes to the log as "[combat_bench] ..." and the game quits.
+local start, t0, last, frames, done, spawned
+local function log(s) printf("[combat_bench] %s", s) end
+
+local function spawn(section, n, dist)
+	local ap = db.actor:position()
+	local made = 0
+	for i = 1, n do
+		local lv, p
+		for try = 0, 15 do -- points off the AI mesh (walls, rooms): turn and come closer
+			local a = (i / n + try * 0.13) * 2 * math.pi
+			local d = dist * (1 - try * 0.05)
+			p = vector():set(ap.x + math.cos(a) * d, ap.y, ap.z + math.sin(a) * d)
+			lv = level.vertex_id(p)
+			if lv and lv < 4294967295 and (function(v) local dx, dz = v.x - p.x, v.z - p.z return dx * dx + dz * dz < 25 end)(level.vertex_position(lv)) then break end
+			lv = nil
+		end
+		if not lv then log("no AI node for squad " .. i .. " of " .. section) end
+		if lv then
+			p = level.vertex_position(lv)
+			local ok, err = pcall(function()
+				local sq = alife_create(section, p, lv, db.actor:game_vertex_id())
+				sq:create_npc(nil, p, lv, db.actor:game_vertex_id())
+				sq:set_squad_relation()
+			end)
+			if ok then made = made + 1 else log("spawn " .. section .. " failed: " .. tostring(err)) end
+		end
+	end
+	return made
+end
+
+local function update()
+	if done then return end
+	local now = time_global()
+	db.actor.health = 1
+	if not t0 then
+		t0 = now
+		return
+	end
+	if not spawned then
+		if now - t0 < 5000 then return end
+		local f = io.open(getFS():update_path("$app_data_root$", "") .. "combat_bench.txt", "r")
+		local n = f and tonumber(f:read("*l") or "") or 3
+		if f then f:close() end
+		spawned = spawn("simulation_bandit", n, 40) + spawn("simulation_dog", n, 60)
+		log(string.format("spawned %d squads", spawned))
+		start = now + 10000
+		return
+	end
+	if now < start then return end
+	if not frames then
+		frames, last = {}, now
+		return
+	end
+	frames[#frames + 1] = now - last
+	last = now
+	if now - start < 60000 then return end
+	done = true
+	local online = 0
+	for id, o in pairs(db.storage) do if o.object and (IsStalker(o.object) or IsMonster(o.object)) and o.object:alive() then online = online + 1 end end
+	table.sort(frames)
+	local sum = 0
+	for _, v in ipairs(frames) do sum = sum + v end
+	local function pct(q) return frames[math.max(1, math.ceil(#frames * q))] end
+	local over = function(ms) local c = 0 for _, v in ipairs(frames) do if v > ms then c = c + 1 end end return c end
+	local dead = 0
+	for id, o in pairs(db.storage) do if o.object and (IsStalker(o.object) or IsMonster(o.object)) and not o.object:alive() then dead = dead + 1 end end
+	log(string.format("dead NPCs and monsters: %d", dead))
+	log(string.format("%d frames in 60 s, mean %.1f ms, p50 %d, p95 %d, p99 %d, max %d ms; > 33 ms: %d, > 50 ms: %d; %d live NPCs and monsters online",
+		#frames, sum / #frames, pct(0.5), pct(0.95), pct(0.99), frames[#frames], over(33), over(50), online))
+	get_console():execute("quit")
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "combat_bench.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end
