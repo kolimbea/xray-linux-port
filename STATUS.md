@@ -79,8 +79,20 @@ Engine plan stage 1 (2026-12-10, after "Продолжай работу"):
 - tools/regress.sh + tools/imgdiff.py (root 10b7e09): speed x2 + 8 views on Bar and Cordon vs build/regress/ref
   (ref = a045c7e54). Calibrated: same build passes, sun shadows off fails 8/8 Cordon. Run before claiming any gain.
 - c2149355e r_low_latency (default 1, off under FG) + "latency" in vk stats: Bar 48.6 -> 27.7 ms, frames unchanged.
-- Next: Reflex sleep (VK_NV_low_latency2 is on this driver; Mesa anti-lag layer for AMD) if it beats mode 1;
-  then shader warm-up (stage 1 item 2). Release notes draft: docs/release-notes/v0.1.10.md.
+- Night 2026-12-10/11 (user asleep, "продолжай работать максимально долго"):
+  - Just-in-time start (mode 3: sleep gpu-cpu before the frame) tried and dropped: latency 34 vs 27 ms, GPU
+    15.3 -> 18 ms (the GPU clocks down while idle). Reflex-style pacing needs the driver's boost; not now.
+  - Shader warm-up: cached programs still cost 2-3 ms each, 175-314 ms total, all in the first ~10 s of a
+    level; none later. Low value; not done.
+  - Post-load hitches explained (docs/perf-audit/2026-12-10-load-hitches.ru.md): GAMMA luagc_cleanup full GC
+    (~230 ms) and GAMMA squad scripts in A-Life update_scheduled (60-150 ms every ~0.45 s, 14-25 s after
+    load). luabind property get ~90 ns (Lua table 0.8 ns; zz_luabind_bench); map->hash would save ~5 % of
+    Lua time: not done (risk vs gain).
+  - b885ba2d1 XR_VK_VRAM_LIMIT_MB (test switch). Small-card runs: no failures (VMA spills to RAM), standing
+    +2.5 %, turning +12 % at 2000 MB. Residency worth it for 2-3 GB cards; needs swap-based design (1-2 weeks).
+  - Lamp shadow cache from Next Gen needs their per-light parallel cull (GMLight): too big to port blind.
+  Next (user to pick): texture residency (swap design), luabind lookup speedup, Lua FFI fast paths.
+  Release notes draft: docs/release-notes/v0.1.10.md.
 MAIN RULE (user): optimization and compatibility; never trade compat for speed.
 Next: full rewrite scope docs/perf-audit/2026-12-10-engine-rewrite-scope.ru.md; NEW PLAN in docs/perf-audit/2026-12-10-engine-roadmap.ru.md section 9 (stage 1: latency/Reflex, shader
 warm-up; 2: texture residency; 3: lamp + sun shadow caches, GPU Hi-Z culling; 4: combat profile, NPC LOD; 5: SSFX
