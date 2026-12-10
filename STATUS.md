@@ -68,6 +68,19 @@ Session 2026-12-09 night (user picked items 1 3 4 5 6 of the "what's left" list)
   fixture-gamma (no launcher, Xwayland): 20 engine files added from the package, FSR3 ACTIVE, menu with FG,
   label DX11, quit by itself, 0 FATAL.
 
+Tester report 2026-12-10: launcher broken on 4K Wayland with display scaling (UI cut off, hover off). Fixed
+root d2473bb (+39bf605): SDL_SetRenderScale = framebuffer scale, UI scale = display scale / pixel density, glyphs
+at full density, reload on scale change. Verified in nested `kwin_wayland --virtual` + `kscreen-doctor
+output.1.scale.N`: 100/150/200 % same layout, scripted hover lands on the right item. Not released yet.
+Tester crash 2026-12-10 (dgarcia, v0.1.9): SIGSEGV in CPHSimpleCharacter::UpdateDynamicDamage (virtual call on a
+destroyed geom owner; Windows hides it with __try). Engine a045c7e54: live-holder registry, owner checked first.
+NOT reproduced (no repro found); sanity Bar run OK, 0 FATAL. Not released.
+Engine plan stage 1 (2026-12-10, after "Продолжай работу"):
+- tools/regress.sh + tools/imgdiff.py (root 10b7e09): speed x2 + 8 views on Bar and Cordon vs build/regress/ref
+  (ref = a045c7e54). Calibrated: same build passes, sun shadows off fails 8/8 Cordon. Run before claiming any gain.
+- c2149355e r_low_latency (default 1, off under FG) + "latency" in vk stats: Bar 48.6 -> 27.7 ms, frames unchanged.
+- Next: Reflex sleep (VK_NV_low_latency2 is on this driver; Mesa anti-lag layer for AMD) if it beats mode 1;
+  then shader warm-up (stage 1 item 2). Release notes draft: docs/release-notes/v0.1.10.md.
 MAIN RULE (user): optimization and compatibility; never trade compat for speed.
 Next: full rewrite scope docs/perf-audit/2026-12-10-engine-rewrite-scope.ru.md; NEW PLAN in docs/perf-audit/2026-12-10-engine-roadmap.ru.md section 9 (stage 1: latency/Reflex, shader
 warm-up; 2: texture residency; 3: lamp + sun shadow caches, GPU Hi-Z culling; 4: combat profile, NPC LOD; 5: SSFX
