@@ -33,7 +33,7 @@ Engine commits NOT pushed (fadf198bd, d07be2a4a on top of caf59633d); root b033b
   Dynamic UBO try (earlier) also lost. Remaining idea there: fewer draws (instancing), not cheaper constants.
 Next (pick): push after the user's OK; release v0.2 (renamed from v0.1.10 by the user; packages built locally, needs "публікуй"); FG menu option.
 
-State: v0.1.9 PUBLISHED 2026-12-09 (engine c4968665f, pushed). AUR PKGBUILD not pushed.
+State: v0.2 PUBLISHED 2026-12-10 (engine ca04e72a7 pushed, root 1454ab0 pushed). AUR PKGBUILD not pushed.
 
 Done 2026-12-09 (engine, committed, author kolimbea):
 - d7a45d62e destroyed game objects keep section()/name()/clsid() (zz_stale_object_test 3500 calls, 0 bad)
