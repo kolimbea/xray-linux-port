@@ -1,0 +1,107 @@
+#!/bin/bash
+# Regression check of an engine build against a stored reference: speed (two run_level.sh runs) and
+# picture (zz_level_shots: 8 views per level, compared by tools/imgdiff.py). Every engine change that
+# claims "faster" or "same picture" goes through this (main rule: optimization and compatibility).
+#   tools/regress.sh [--update] [--no-perf] [--no-shots]
+#     --update   store this build's results as the new reference instead of comparing
+# Env: XR_BIN (absolute; default build/monolith-mt/xray_vk), XR_FIXTURE (default build/fixture-gamma),
+#      LEVELS (default "l05_bar l01_escape"), WINDOWS (stats windows per perf run, default 8),
+#      SHOTS_LTX (settings of the screenshot runs, default user_shots.ltx), XR_REGRESS_DIR (default build/regress), limits: LIM_GPU / LIM_FRAME / LIM_P99 (percent, 4 / 6 / 15).
+# Runs on a private Xwayland (:7), so it works with the screens off. GAMMA is mounted read-only.
+# Exit 0 = no regression, 1 = regression or a failed run.
+set -u
+ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+BIN=${XR_BIN:-$ROOT/build/monolith-mt/xray_vk}
+FIX=${XR_FIXTURE:-$ROOT/build/fixture-gamma}
+APP=$FIX/appdata
+DIR=${XR_REGRESS_DIR:-$ROOT/build/regress}
+LEVELS=${LEVELS:-l05_bar l01_escape}
+WINDOWS=${WINDOWS:-8}
+LIM_GPU=${LIM_GPU:-4}; LIM_FRAME=${LIM_FRAME:-6}; LIM_P99=${LIM_P99:-15}
+LOG=$APP/logs/xray_$(id -un).log
+update=0; perf=1; shots=1
+for a in "$@"; do case $a in
+    --update) update=1 ;; --no-perf) perf=0 ;; --no-shots) shots=0 ;;
+    *) echo "unknown option $a"; exit 2 ;;
+esac; done
+case $BIN in /*) ;; *) echo "XR_BIN must be absolute"; exit 2 ;; esac
+[ -x "$BIN" ] || { echo "no binary $BIN"; exit 2; }
+[ -f "$FIX/gamedata/scripts/zz_level_shots.script" ] || { echo "no zz_level_shots.script in $FIX"; exit 2; }
+if pgrep -x xray_vk >/dev/null || pgrep -x "X-RAY Primary t" >/dev/null; then echo "a game is already running"; exit 2; fi
+
+NEW=$DIR/new; REF=$DIR/ref
+rm -rf "$NEW"; mkdir -p "$NEW/shots"
+
+Xwayland :7 -geometry 1920x1080 >/dev/null 2>&1 &
+XP=$!
+trap 'kill $XP 2>/dev/null; rm -f "$APP/level_shots.txt"' EXIT
+sleep 3
+export DISPLAY=:7 SDL_VIDEO_DRIVER=x11
+fail=0
+
+if [ $shots = 1 ]; then
+    mkdir -p "$APP/screenshots"
+    for lv in $LEVELS; do
+        before=$(ls "$APP/screenshots" | wc -l)
+        echo "$lv" > "$APP/level_shots.txt"
+        rm -f "$LOG"
+        ( cd "$FIX" && XR_NO_MSGBOX=1 timeout 600 bwrap --die-with-parent --dev-bind / / \
+            --ro-bind "$HOME/Games/gamma" "$HOME/Games/gamma" "$BIN" -nointro -ltx "${SHOTS_LTX:-user_shots.ltx}" \
+            -start "server(autotest/single/alife/load) client(localhost)" < /dev/null > "$NEW/$lv.out" 2>&1 )
+        rc=$?
+        rm -f "$APP/level_shots.txt"
+        cp "$LOG" "$NEW/$lv.log" 2>/dev/null
+        n=$(( $(ls "$APP/screenshots" | wc -l) - before ))
+        i=0
+        ls -tr "$APP/screenshots" | tail -n "$n" | while read -r f; do
+            mv "$APP/screenshots/$f" "$NEW/shots/${lv}_$i.${f##*.}"; i=$((i + 1))
+        done
+        fatal=$(grep -caE "FATAL|stack trace" "$NEW/$lv.log" 2>/dev/null)
+        echo "shots $lv: exit $rc, $n screenshots, ${fatal:-0} fatal lines"
+        { [ "$n" -ne 8 ] || [ "${fatal:-0}" -ne 0 ]; } && fail=1
+    done
+fi
+
+# median of column $2 of "vk stats" in-level lines (first 2 windows skipped)
+stat_median() { grep -aE "vk stats.* [0-9]{4,} draws" "$1" | tail -n +3 | sed -E "$2" | sort -n |
+    awk '{a[NR]=$1} END{if (NR) printf "%.2f", a[int((NR+1)/2)]; else printf "0"}'; }
+if [ $perf = 1 ]; then
+    for r in 1 2; do
+        DISPLAY=:7 XR_BIN=$BIN HANG_S=150 "$ROOT/tools/run_level.sh" "$WINDOWS" 500 > "$NEW/perf$r.out" 2>&1
+        cp "$LOG" "$NEW/perf$r.log" 2>/dev/null
+        f=$(stat_median "$NEW/perf$r.log" 's/.*stats: ([0-9.]+) ms\/frame.*/\1/')
+        g=$(stat_median "$NEW/perf$r.log" 's/.*GPU ([0-9.]+) ms.*/\1/')
+        p=$(stat_median "$NEW/perf$r.log" 's/.*p99 ([0-9.]+) ms.*/\1/')
+        echo "frame $f gpu $g p99 $p" >> "$NEW/perf.txt"
+        echo "perf run $r: frame $f ms, GPU $g ms, p99 $p ms ($(head -1 "$NEW/perf$r.out"))"
+        [ "$g" = 0 ] && fail=1
+    done
+fi
+
+if [ $update = 1 ]; then
+    [ $fail = 1 ] && { echo "runs failed: reference NOT updated"; exit 1; }
+    mkdir -p "$REF"
+    [ $shots = 1 ] && { rm -rf "$REF/shots"; cp -r "$NEW/shots" "$REF/"; }
+    [ $perf = 1 ] && cp "$NEW/perf.txt" "$REF/perf.txt"
+    git -C "$ROOT/build/mt-wt" log --oneline -1 > "$REF/engine.txt" 2>/dev/null
+    echo "reference updated ($(cat "$REF/engine.txt" 2>/dev/null))"; exit 0
+fi
+
+[ -d "$REF" ] || { echo "no reference in $REF: run with --update on a known-good build first"; exit 1; }
+echo "reference: $(cat "$REF/engine.txt" 2>/dev/null)"
+if [ $shots = 1 ]; then
+    python3 "$ROOT/tools/imgdiff.py" "$REF/shots" "$NEW/shots" --diff-dir "$NEW/diff" || fail=1
+fi
+if [ $perf = 1 ] && [ -f "$REF/perf.txt" ]; then
+    # the better (lower) of the two runs on each side: a slow run from background load is not a regression
+    best() { awk -v k="$2" '{for (i = 1; i < NF; i++) if ($i == k) v = $(i + 1); if (m == "" || v < m) m = v} END{print m}' "$1"; }
+    for k in gpu frame p99; do
+        lim=$LIM_GPU; [ $k = frame ] && lim=$LIM_FRAME; [ $k = p99 ] && lim=$LIM_P99
+        o=$(best "$REF/perf.txt" $k); n=$(best "$NEW/perf.txt" $k)
+        verdict=$(awk -v o="$o" -v n="$n" -v l="$lim" 'BEGIN{d = (n - o) / o * 100; printf "%+.1f %% %s", d, (d > l ? "OVER" : "ok")}')
+        echo "perf $k: $o -> $n ms ($verdict, limit +$lim %)"
+        case $verdict in *OVER) fail=1 ;; esac
+    done
+fi
+[ $fail = 0 ] && echo "REGRESS: OK" || echo "REGRESS: FAILED (details in $NEW)"
+exit $fail
