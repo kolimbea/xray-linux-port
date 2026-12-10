@@ -1,0 +1,228 @@
+diff --git a/src/Layers/xrRender/ResourceManager.cpp b/src/Layers/xrRender/ResourceManager.cpp
+index 4c3076105..c99281dd1 100644
+--- a/src/Layers/xrRender/ResourceManager.cpp
++++ b/src/Layers/xrRender/ResourceManager.cpp
+@@ -605,6 +605,106 @@ void CResourceManager::PromoteStagedTextures()
+ #endif // USE_DX11
+ }
+ 
++// Texture residency. On a card with less VRAM than the level's textures, new uploads land in system memory
++// and every frame reads them over the bus (Bar, turning, VRAM capped at 2000 MB: 17.5 -> 19.6 ms). Above
++// r__tex_residency_high % of the driver's budget, textures unused for 10 s are reloaded on a worker without
++// their two top mips (1/16 of the memory) and swapped in on this thread, like ProcessStaging swaps; below
++// r__tex_residency_low %, reduced textures in use again get their full mips back the same way. The old surface
++// stays bound until the new one is ready, so nothing samples a missing texture; with enough VRAM nothing changes.
++extern xr_task_group textures_load_tasks;
++extern thread_local int g_texture_extra_lod;
++extern int ps_r__tex_residency, ps_r__tex_residency_high, ps_r__tex_residency_low;
++
++void CResourceManager::BalanceTextureResidency()
++{
++#if defined(USE_DX11)
++	if (!ps_r__tex_residency || !RDEVICE.b_is_Ready || RDEVICE.dwPrecacheFrame)
++		return;
++	static IDXGIAdapter3* adapter = nullptr;
++	static bool no_adapter = false;
++	if (!adapter && !no_adapter && FAILED(HW.m_pAdapter->QueryInterface(__uuidof(IDXGIAdapter3), (void**)&adapter)))
++		no_adapter = true;
++	if (no_adapter)
++		return;
++	DXGI_QUERY_VIDEO_MEMORY_INFO local = {};
++	if (FAILED(adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &local)) || !local.Budget)
++		return;
++	const u64 used_pct = local.CurrentUsage * 100 / local.Budget;
++	const bool reduce = used_pct >= u64(ps_r__tex_residency_high);
++	const bool restore = used_pct < u64(ps_r__tex_residency_low);
++
++	static xr_string cursor;
++	static u32 reduced = 0, restored = 0, last_report = 0;
++	const u32 frame = RDEVICE.dwFrame;
++	u32 started = 0;
++	creationGuard.Enter();
++	map_Texture::iterator I = cursor.empty() ? m_textures.begin() : m_textures.lower_bound(cursor.c_str());
++	for (u32 scanned = 0; I != m_textures.end() && scanned < 256; ++I, ++scanned)
++	{
++		CTexture* tex = I->second;
++		if (!tex || tex->residency_busy.load())
++			continue;
++		// a finished reload: swap it in while the texture is still a loaded GPU texture, else drop it
++		if (ID3DBaseTexture* p = tex->residency_pending.exchange(nullptr))
++		{
++			if (tex->flags.bLoaded && !tex->flags.bLoading && !tex->flags.bLoadedAsStaging && tex->pSurface)
++			{
++				tex->surface_set(p);
++				tex->residency_skip = tex->residency_pending_skip;
++				tex->flags.MemoryUsage = tex->residency_pending_mem.load();
++				++(tex->residency_skip ? reduced : restored);
++			}
++			p->Release();
++			continue;
++		}
++		if (started >= 4 || (!reduce && !restore))
++			continue;
++		const u32 age = frame - tex->dwLastUsedFrame;
++		u8 skip;
++		if (reduce && !tex->residency_skip && age >= 600)
++			skip = 2;
++		else if (restore && tex->residency_skip && age < 60)
++			skip = 0;
++		else
++			continue;
++		if (tex->flags.bUser || tex->bNoEvict || !tex->flags.bLoaded || tex->flags.bLoading || tex->flags.bLoadedAsStaging ||
++			!tex->pSurface || !tex->seqDATA.empty())
++			continue;
++		LPCSTR name = I->first;
++		if (name[0] == '$' || strncmp(name, "ui\\", 3) == 0 || strncmp(name, "ui/", 3) == 0)
++			continue;
++		D3D_RESOURCE_DIMENSION type;
++		tex->pSurface->GetType(&type);
++		if (type != D3D_RESOURCE_DIMENSION_TEXTURE2D)
++			continue;
++		D3D_TEXTURE2D_DESC d;
++		static_cast<ID3DTexture2D*>(tex->pSurface)->GetDesc(&d);
++		if (skip && (d.MipLevels < 5 || d.Width < 512 || d.Height < 512 || (d.MiscFlags & D3D_RESOURCE_MISC_TEXTURECUBE)))
++			continue;
++		tex->residency_pending_skip = skip;
++		tex->residency_busy = true;
++		++started;
++		textures_load_tasks.run([tex, skip]() {
++			g_texture_extra_lod = skip;
++			u32 mem = 0;
++			ID3DBaseTexture* s = ::RImplementation.texture_load(*tex->cName, mem, false);
++			g_texture_extra_lod = 0;
++			tex->residency_pending_mem = mem;
++			tex->residency_pending = s;
++			tex->residency_busy = false;
++		});
++	}
++	cursor = I == m_textures.end() ? xr_string() : xr_string(I->first);
++	creationGuard.Leave();
++	if ((reduced || restored) && frame - last_report >= 600)
++	{
++		Msg("* textures: %u reduced, %u restored to full mips (VRAM %llu %% of budget)", reduced, restored, used_pct);
++		reduced = restored = 0;
++		last_report = frame;
++	}
++#endif // USE_DX11
++}
++
+ void CResourceManager::EvictStalledTextures() {
+ #if defined(USE_DX11)
+   if (!ps_r__tex_evict_enabled)
+diff --git a/src/Layers/xrRender/ResourceManager.h b/src/Layers/xrRender/ResourceManager.h
+index 3da93458a..fc3d677c0 100644
+--- a/src/Layers/xrRender/ResourceManager.h
++++ b/src/Layers/xrRender/ResourceManager.h
+@@ -241,6 +241,7 @@ public:
+ 	void Evict();
+     void EvictStalledTextures();
+     void PromoteStagedTextures();
++    void BalanceTextureResidency();
+ 	void StoreNecessaryTextures();
+ 	void DestroyNecessaryTextures();
+ 	void PinShader(const ref_shader& S);
+diff --git a/src/Layers/xrRender/SH_Texture.h b/src/Layers/xrRender/SH_Texture.h
+index 259b774f1..fe67452e0 100644
+--- a/src/Layers/xrRender/SH_Texture.h
++++ b/src/Layers/xrRender/SH_Texture.h
+@@ -1,6 +1,7 @@
+ #ifndef SH_TEXTURE_H
+ #define SH_TEXTURE_H
+ #pragma once
++#include <atomic>
+ 
+ #include "../../xrCore/xr_resource.h"
+ 
+@@ -103,6 +104,15 @@ public: //	Public class members (must be encapsulated furthur)
+ 	} flags;
+ 
+     u32 dwLastUsedFrame = 0; // frame index of last Apply() call — used for eviction
++#if defined(USE_DX11)
++	// Texture residency under VRAM pressure (CResourceManager::BalanceTextureResidency): a surface reloaded on a
++	// worker with fewer top mips (or all of them again) waits in residency_pending for the swap on the render thread.
++	std::atomic<ID3DBaseTexture*> residency_pending{nullptr};
++	std::atomic<bool> residency_busy{false};
++	std::atomic<u32> residency_pending_mem{0};
++	u8 residency_skip = 0;         // top mips the current surface lacks
++	u8 residency_pending_skip = 0; // ... and the pending one
++#endif
+     // Set by owners that copy the surface instead of applying it, eviction skips these
+     bool bNoEvict = false;
+ 
+diff --git a/src/Layers/xrRender/xrRender_console.cpp b/src/Layers/xrRender/xrRender_console.cpp
+index 4fe70bfc5..4410a1956 100644
+--- a/src/Layers/xrRender/xrRender_console.cpp
++++ b/src/Layers/xrRender/xrRender_console.cpp
+@@ -586,6 +586,9 @@ Flags32 ps_actor_shadow_flags = {0}; //Swartz: actor shadow
+ int ps_r__tex_evict_enabled    = 0;
+ int ps_r__tex_promote_vram     = 75; // % of the driver's VRAM budget promotion may fill
+ int ps_r__tex_promote          = 1; // staged textures to VRAM in spare frame time (ResourceManager.cpp)
++int ps_r__tex_residency        = 1; // under VRAM pressure unused textures drop 2 top mips (ResourceManager.cpp)
++int ps_r__tex_residency_high   = 92; // % of the VRAM budget above which unused textures are reduced
++int ps_r__tex_residency_low    = 85; // % below which reduced textures in use get their full mips back
+ int ps_r__tex_evict_age_frames = 1800;
+ int ps_r__tex_evict_batch_size = 200;
+ int ps_r__tex_evict_interval   = 600;
+@@ -2163,6 +2166,9 @@ void xrRender_initconsole()
+ 	CMD4(CCC_Integer, "r__tex_evict_enabled",    &ps_r__tex_evict_enabled,    0,   1    );
+ 	CMD4(CCC_Integer, "r__tex_promote",          &ps_r__tex_promote,          0,   1    );
+ 	CMD4(CCC_Integer, "r__tex_promote_vram",     &ps_r__tex_promote_vram,     10,  95   );
++	CMD4(CCC_Integer, "r__tex_residency",        &ps_r__tex_residency,        0,   1    );
++	CMD4(CCC_Integer, "r__tex_residency_high",   &ps_r__tex_residency_high,   50,  99   );
++	CMD4(CCC_Integer, "r__tex_residency_low",    &ps_r__tex_residency_low,    40,  98   );
+ 	CMD4(CCC_Integer, "r__tex_evict_age_frames", &ps_r__tex_evict_age_frames, 300, 36000);
+ 	CMD4(CCC_Integer, "r__tex_evict_batch_size", &ps_r__tex_evict_batch_size, 10,  1000 );
+ 	CMD4(CCC_Integer, "r__tex_evict_interval",   &ps_r__tex_evict_interval,   60,  3600 );
+diff --git a/src/Layers/xrRenderDX10/dx10SH_Texture.cpp b/src/Layers/xrRenderDX10/dx10SH_Texture.cpp
+index 1a73a00d3..f6040cd3d 100644
+--- a/src/Layers/xrRenderDX10/dx10SH_Texture.cpp
++++ b/src/Layers/xrRenderDX10/dx10SH_Texture.cpp
+@@ -821,6 +821,13 @@ void CTexture::Unload()
+ 		SwitchToThread();
+ 	}
+ 
++	// a residency reload in flight writes residency_pending: let it finish, then drop its surface
++	while (residency_busy.load())
++		SwitchToThread();
++	if (ID3DBaseTexture* p = residency_pending.exchange(nullptr))
++		p->Release();
++	residency_skip = 0;
++
+ 	// Already unloaded or never loaded: nothing to do.
+ 	if (!flags.bLoaded)
+ 		return;
+diff --git a/src/Layers/xrRenderDX10/dx10Texture.cpp b/src/Layers/xrRenderDX10/dx10Texture.cpp
+index fd26c8716..3571b884d 100644
+--- a/src/Layers/xrRenderDX10/dx10Texture.cpp
++++ b/src/Layers/xrRenderDX10/dx10Texture.cpp
+@@ -28,6 +28,9 @@ void fix_texture_name(LPSTR fn)
+ 		*_ext = 0;
+ }
+ 
++// Extra top mips to leave out, for the texture_load calls of this thread (texture residency reloads).
++thread_local int g_texture_extra_lod = 0;
++
+ int get_texture_load_lod(LPCSTR fn)
+ {
+ 	CInifile::Sect& sect = pSettings->r_section("reduce_lod_texture_list");
+@@ -519,6 +522,8 @@ _DDS:
+ 			//	), fn);
+ 
+ 			img_loaded_lod = get_texture_load_lod(fn);
++			if (g_texture_extra_lod > 0) // a residency reload (ResourceManager.cpp): fewer top mips, never below one
++				img_loaded_lod = std::min(img_loaded_lod + g_texture_extra_lod, int(IMG.MipLevels) - 1);
+ 
+ 			//	Inited to default by provided default constructor
+ #ifdef USE_DX11
+diff --git a/src/Layers/xrRenderPC_R4/r4_R_render.cpp b/src/Layers/xrRenderPC_R4/r4_R_render.cpp
+index 188ca9e21..de831c495 100644
+--- a/src/Layers/xrRenderPC_R4/r4_R_render.cpp
++++ b/src/Layers/xrRenderPC_R4/r4_R_render.cpp
+@@ -129,6 +129,7 @@ void CRender::Render()
+ 	if ((Device.dwFrame % (u32)ps_r__tex_evict_interval) == 0)
+ 		dxRenderDeviceRender::Instance().Resources->EvictStalledTextures();
+ 	dxRenderDeviceRender::Instance().Resources->PromoteStagedTextures();
++	dxRenderDeviceRender::Instance().Resources->BalanceTextureResidency();
+ 
+ 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
+ 
