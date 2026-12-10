@@ -1840,7 +1840,7 @@ int main(int argc, char **argv)
                                                  : App::Home;
     // XR_LAUNCHER_INPUT=<file>: scripted input for UI tests, one event per line, "<frame> <event> ...":
     //   move x y | down x y | up x y (left button) | rdown x y | rup x y | wheel dy | key <SDL key name>
-    //   | ctrl 0/1 | shift 0/1 | shot <file.bmp> | drop <archive> | quit      (x, y in window pixels)
+    //   | ctrl 0/1 | shift 0/1 | shot <file.bmp> | drop <archive> | quit      (x, y in window coordinates)
     struct ScriptedInput
     {
         int frame;
