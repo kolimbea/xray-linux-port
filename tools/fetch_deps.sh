@@ -66,7 +66,8 @@ echo "fsr1 a21ffb8: $d"
 
 # NVIDIA NGX SDK v310.4.0 for Linux (the version of the headers in the engine's sdk/DLSS; NVIDIA RTX SDKs
 # license, sdk/DLSS/LICENSE.txt): libnvsdk_ngx.a is linked into xrRender_VK for DLSS on Vulkan, and the
-# DLSS runtime libnvidia-ngx-dlss.so goes beside the game binary. sha256 recorded when first fetched (2026-12-10).
+# DLSS runtimes go beside the game binary: libnvidia-ngx-dlss.so (upscaling), libnvidia-ngx-dlssg.so (frame
+# generation). sha256 recorded when first fetched (2026-12-10).
 d="$root/build/deps/ngx-310.4.0"
 mkdir -p "$d"
 while read -r sum f url; do
@@ -77,6 +78,7 @@ while read -r sum f url; do
 done <<'NGX'
 f62ad10369fe2bb5baf26ec132a48ddf1b0c4365c5d88e728516bd75aeba7e90 libnvsdk_ngx.a libnvsdk_ngx.a
 4548c1b28a541988df7ef926b263a0668a2ee76edac652d28a5a9bbdbe4b6d94 libnvidia-ngx-dlss.so.310.4.0 rel/libnvidia-ngx-dlss.so.310.4.0
+2651db487d0960d283466f684307ae2cef74b1d8d058766d059a0fafba08707a libnvidia-ngx-dlssg.so.310.4.0 rel/libnvidia-ngx-dlssg.so.310.4.0
 NGX
 echo "ngx 310.4.0: $d"
 

@@ -47,6 +47,7 @@ strip --strip-debug $P/bin/* $P/lib/libxrCore.so $P/lib/libxr_winapi.so
 # NVIDIA DLSS runtime, unmodified (NVIDIA RTX SDKs license, sdk/DLSS/LICENSE.txt): NGX loads it from the
 # folder of the game binary
 cp build/deps/ngx-310.4.0/libnvidia-ngx-dlss.so.310.4.0 $P/bin/
+cp build/deps/ngx-310.4.0/libnvidia-ngx-dlssg.so.310.4.0 $P/bin/
 
 # bundle the libraries the binaries need, following direct dependencies (DT_NEEDED) and stopping at
 # the system set: glibc, libstdc++/libgcc, the Vulkan loader, display, audio and IPC client libraries

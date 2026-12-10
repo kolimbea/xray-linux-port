@@ -7,6 +7,14 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+Later the same night (user: "VRS and generation into the patch, add NVIDIA's, all in the game settings"):
+- VRS and FSR FG were ALREADY in v0.1.9 (engine 81985545d.., 0d9337f33..; menu FG row e9ecb9a17). New engine
+  ca04e72a7: DLSS-G on Vulkan via NGX (FrameGenerationVK.cpp DlssGenerator, shared NGX dlss::ngxvk), menu tokens
+  dlss/dlss3x/dlss4x filtered by NGX probe; r_vrs menu switch. GTX 1650 Ti: probe "unavailable (arch 190 > 160)",
+  FSR FG still works, menu rows checked by fixture (fixture-gamma-up zz_options_shot prints video/basic ids).
+  DLSS-G UNTESTED (needs RTX 40+): ask a tester. Root: fetch_deps + package add libnvidia-ngx-dlssg.so.
+- Music report ("фикс музики не сработал"): not reproduced in 3 paths (tools/fixtures/zz_menu_music_test2.script,
+  XR_SND_DEBUG temp patch not committed); waiting for the user's details.
 User asked for 3 big items ("3 4 5 делай"): 5 parallel shadow culling, 3 DLSS on Vulkan, 4 per-draw constants.
 Engine commits NOT pushed (fadf198bd, d07be2a4a on top of caf59633d); root b033b46 + this STATUS not pushed.
 - 5 DONE fadf198bd: sun cascade culling (frustum fit + sector walk + static capture) on a tbb worker started

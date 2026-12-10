@@ -1,0 +1,61 @@
+-- Return Menu Music through the main menu (test fixture only, not part of GAMMA). Active only while
+-- appdata\menu_music_test2.txt exists. In a game it opens the main menu (Return Menu Music starts its theme)
+-- and 3 s later the menu loads the save "autotest" as Load Last Save does ("main_menu off", then the load);
+-- If the flag file says "disconnect", the game is left for the main menu instead (as Quit to Main Menu does). 15 s after the load it quits. Run with XR_SND_DEBUG=1: the engine logs
+-- the music emitters still playing. Delete appdata\menu_music_test2.loaded before a run.
+local t0
+local function log(s) printf("[menu_music_test2] %s", s) end
+local function path(n) return getFS():update_path("$app_data_root$", "") .. n end
+local function exists(n) local f = io.open(path(n), "r") if f then f:close() return true end return false end
+
+local menu_t
+local function on_menu()
+	if not exists("menu_music_test2.txt") or exists("menu_music_test2.loaded") then return end
+	menu_t = device():time_continual()
+	log("menu open")
+end
+
+local base_update = ui_main_menu.main_menu.Update
+function ui_main_menu.main_menu:Update()
+	base_update(self)
+	if menu_t and device():time_continual() - menu_t > 3000 then
+		menu_t = nil
+		local f = io.open(path("menu_music_test2.loaded"), "w") f:write("1") f:close()
+		log("loading the save from the menu")
+		exec_console_cmd("main_menu off")
+		if level.present() then
+			exec_console_cmd("load autotest")
+		else -- as the load dialog starts a save without a game
+			exec_console_cmd("start server(autotest/single/alife/load) client(localhost)")
+		end
+	end
+end
+
+local function update()
+	local now = time_global()
+	if not t0 then t0 = now return end
+	if not exists("menu_music_test2.loaded") then
+		if now - t0 > 5000 then
+			t0 = now + 1e9
+			local f = io.open(path("menu_music_test2.txt"), "r") local mode = f:read("*a") f:close()
+			if mode:find("disconnect") then
+				log("leaving for the main menu")
+				menu_t = device():time_continual()
+				get_console():execute("disconnect")
+			else
+				log("opening the main menu")
+				get_console():execute("main_menu on")
+			end
+		end
+	elseif now - t0 > 15000 then
+		t0 = now + 1e9
+		log("done after load")
+		get_console():execute("quit")
+	end
+end
+
+function on_game_start()
+	if not exists("menu_music_test2.txt") then return end
+	RegisterScriptCallback("main_menu_on_init", on_menu)
+	RegisterScriptCallback("actor_on_update", update)
+end
