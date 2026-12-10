@@ -95,6 +95,14 @@ Engine plan stage 1 (2026-12-10, after "Продолжай работу"):
     (18.1/18.4 vs 20.3/18.1 ms); freed VRAM is refilled by new uploads, hot textures stay in RAM. Reverted,
     patch docs/patches/tex-residency-mipdrop-try1.patch. A working version must move hot allocations
     RAM->VRAM inside the Vulkan backend (VMA knows the memory type of each image): 1-2 weeks.
+  - Morning 2026-12-10: zz_combat_bench (6 squads fight around the actor; CPU-bound: frame ~21 ms, GPU 15).
+    perf (host binary from the xray-perf image overlay, cycles:u without call graphs works; -g fails):
+    render thread ~36 % shadows (sun cascades + lamps), ~17 % GAMMA actor_on_update Lua.
+    e778b7272 lighter context lock: CPU-bound Bar 640x360 window ABAB 18.64/18.46 -> 18.14/18.12 ms.
+    82848bf9b display modes smallest first (unknown vid_mode in full screen gave 5120x2880, 4 fps).
+    Regress perf after these: bimodal GPU on this laptop today (15.5 or 17.7 ms, both binaries, ABAB
+    base 16.8/18.2 vs new 18.2/16.6): not a regression; regress.sh needs more runs to be trusted.
+    Pictures: 0 views over on Bar and Cordon.
   Next (user to pick): VK-side residency (move hot images to VRAM), luabind lookup speedup, Lua FFI fast paths.
   Release notes draft: docs/release-notes/v0.1.10.md.
 MAIN RULE (user): optimization and compatibility; never trade compat for speed.
