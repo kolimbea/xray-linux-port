@@ -1787,7 +1787,16 @@ int main(int argc, char **argv)
     ImGui::CreateContext();
     ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = nullptr;
-    const float scale = SDL_GetWindowDisplayScale(window) > 0 ? SDL_GetWindowDisplayScale(window) : 1.f;
+    // SDL_GetWindowDisplayScale = pixel density (Wayland's output scale, a high-density window) times the
+    // content scale (X11's Xft.dpi). The UI is laid out in window coordinates, so it scales itself only by
+    // the content part; the renderer maps window coordinates to pixels (SDL_SetRenderScale below).
+    auto ui_scales = [window](float &ui_scale, float &density) {
+        const float d = SDL_GetWindowPixelDensity(window), s = SDL_GetWindowDisplayScale(window);
+        density = d > 0 ? d : 1.f;
+        ui_scale = s > 0 ? s / density : 1.f;
+    };
+    float scale = 1.f, density = 1.f;
+    ui_scales(scale, density);
     bool cyrillic = false;
     const std::string font = find_font(cyrillic);
     g_cyrillic = cyrillic;
@@ -1796,7 +1805,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "no TrueType font found (install fonts-dejavu or noto-fonts)\n");
         return 1;
     }
-    if (!ui::load_fonts(font, find_bold_font(font), scale))
+    const std::string bold_font = find_bold_font(font);
+    if (!ui::load_fonts(font, bold_font, scale, density))
     {
         fprintf(stderr, "cannot load the font %s\n", font.c_str());
         return 1;
@@ -1940,6 +1950,20 @@ int main(int argc, char **argv)
             }
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                 quit = !app.game_running; // keep the launcher while the game runs (crash report)
+            if (e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
+            {
+                // moved to an output with another scale, or the scale was changed: new glyphs and sizes
+                float s = 1.f, d = 1.f;
+                ui_scales(s, d);
+                if (s != scale || d != density)
+                {
+                    scale = s, density = d;
+                    if (!ui::load_fonts(font, bold_font, scale, density))
+                        fprintf(stderr, "cannot reload the font %s\n", font.c_str());
+                    ui::apply_style();
+                    ImGui_ImplSDLRenderer3_DestroyFontsTexture(); // rebuilt by the next NewFrame
+                }
+            }
         }
         {
             std::lock_guard<std::mutex> g(app.pick_lock);
@@ -2056,6 +2080,9 @@ int main(int argc, char **argv)
         ImGui::Render();
         SDL_SetRenderDrawColor(renderer, 16, 18, 20, 255);
         SDL_RenderClear(renderer);
+        // ImGui draws in window coordinates; a high-density window has more pixels than that (the backend
+        // scales only the clip rectangles, so without this the UI filled a corner and was cut off oddly)
+        SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
         for (const auto &si : script)
             if (si.frame == frames && si.what == "shot")

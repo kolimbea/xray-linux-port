@@ -43,7 +43,10 @@ namespace launcher::ui
         Count
     };
     // `bold` may equal `regular` when the system has no bold face
-    bool load_fonts(const std::string &regular, const std::string &bold, float scale);
+    // `scale`: the UI's size in window coordinates (1 = 100 %); `density`: pixels per window coordinate
+    // (SDL_GetWindowPixelDensity: 2 on a 200 % Wayland output). Glyphs are rasterized at scale * density
+    // so text stays sharp on a high-density window. Clears fonts loaded before (a scale change).
+    bool load_fonts(const std::string &regular, const std::string &bold, float scale, float density = 1.f);
     ImFont *font(Font f);
     float scale();
     void apply_style();

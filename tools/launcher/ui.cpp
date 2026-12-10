@@ -56,12 +56,15 @@ namespace launcher::ui
         return ImVec4(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t);
     }
 
-    bool load_fonts(const std::string &regular, const std::string &bold, float scale)
+    bool load_fonts(const std::string &regular, const std::string &bold, float scale, float density)
     {
         g_scale = scale;
+        if (density <= 0.f)
+            density = 1.f;
         // Latin-1, Cyrillic (Russian, Ukrainian), general punctuation (dashes, quotes, the ellipsis)
         static const ImWchar ranges[] = {0x0020, 0x00FF, 0x0400, 0x04FF, 0x2010, 0x205E, 0};
         ImGuiIO &io = ImGui::GetIO();
+        io.Fonts->Clear();
         struct Spec
         {
             Font f;
@@ -72,9 +75,10 @@ namespace launcher::ui
         for (const Spec s : {Spec{Font::Body, 16.f, false}, {Font::Small, 13.f, false}, {Font::Caps, 12.f, true}, {Font::Strong, 16.f, true},
                              {Font::H2, 20.f, true}, {Font::H1, 30.f, true}, {Font::Hero, 46.f, true}})
         {
-            ImFont *f = io.Fonts->AddFontFromFileTTF((s.heavy && !bold.empty() ? bold : regular).c_str(), s.size * scale, nullptr, ranges);
+            ImFont *f = io.Fonts->AddFontFromFileTTF((s.heavy && !bold.empty() ? bold : regular).c_str(), s.size * scale * density, nullptr, ranges);
             if (!f)
                 return false;
+            f->Scale = 1.f / density; // laid out in window coordinates, drawn 1:1 in pixels
             g_fonts[size_t(s.f)] = f;
         }
         return true;
@@ -231,10 +235,10 @@ namespace launcher::ui
             const char *c = s;
             unsigned cp;
             next_cp(s, end, cp);
-            w += f->CalcTextSizeA(f->FontSize, FLT_MAX, 0.f, c, s).x;
+            w += f->CalcTextSizeA(f->FontSize * f->Scale, FLT_MAX, 0.f, c, s).x;
             ++n;
         }
-        return ImVec2(w + tracking() * float(std::max(0, n - 1)), f->FontSize);
+        return ImVec2(w + tracking() * float(std::max(0, n - 1)), f->FontSize * f->Scale);
     }
 
     void caps(const char *text, const ImVec4 &color)
@@ -251,10 +255,10 @@ namespace launcher::ui
             const char *c = s;
             unsigned cp;
             next_cp(s, end, cp);
-            dl->AddText(f, f->FontSize, ImVec2(x, at.y), col, c, s);
-            x += f->CalcTextSizeA(f->FontSize, FLT_MAX, 0.f, c, s).x + tracking();
+            dl->AddText(f, f->FontSize * f->Scale, ImVec2(x, at.y), col, c, s);
+            x += f->CalcTextSizeA(f->FontSize * f->Scale, FLT_MAX, 0.f, c, s).x + tracking();
         }
-        ImGui::Dummy(ImVec2(std::max(0.f, x - at.x - tracking()), f->FontSize));
+        ImGui::Dummy(ImVec2(std::max(0.f, x - at.x - tracking()), f->FontSize * f->Scale));
     }
 
     void page_header(const char *title, const char *subtitle)
@@ -275,7 +279,7 @@ namespace launcher::ui
     {
         ImFont *f = font(kind == Kind::Ghost ? Font::Body : Font::Strong);
         const char *end = label_end(label);
-        const ImVec2 ts = f->CalcTextSizeA(f->FontSize, FLT_MAX, 0.f, label, end);
+        const ImVec2 ts = f->CalcTextSizeA(f->FontSize * f->Scale, FLT_MAX, 0.f, label, end);
         if (size.x <= 0)
             size.x = ts.x + px(kind == Kind::Ghost ? 8.f : 36.f);
         if (size.y <= 0)
@@ -308,7 +312,7 @@ namespace launcher::ui
             text = mix(kCopper, rgb(0xD08A63), h);
             break;
         }
-        dl->AddText(f, f->FontSize, ImVec2(a.x + (size.x - ts.x) / 2, a.y + (size.y - ts.y) / 2), u32(text), label, end);
+        dl->AddText(f, f->FontSize * f->Scale, ImVec2(a.x + (size.x - ts.x) / 2, a.y + (size.y - ts.y) / 2), u32(text), label, end);
         if (tip)
             tooltip(tip);
         return pressed;
