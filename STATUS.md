@@ -125,7 +125,7 @@ PLAN 2026-12-10 day (user at work, "8 hours without a break"): CPU-bound combat 
   - In-run A/B confirms d8216233f (no lock in Unmap of a buffer): frame median 15.67 -> 15.64, mean 15.71 -> 15.62 ms
     (-0.6 %). Queue sort by index: no difference (15.28 vs 15.25), dropped. tools/ab_frames.py added.
   Next (big, user to pick): per-draw constants as dynamic uniform buffers (docs/perf-audit/2026-12-10-draw-overhead-plan.ru.md,
-    step 1 is a go/no-go measurement); VK-side texture residency; parallel shadow capture.
+    step 1 DONE: skipping offset-only CB pushes = -7.6 % frame in the CPU scene (upper bound) -> GO, 3-5 days); VK-side texture residency; parallel shadow capture.
 MAIN RULE (user): optimization and compatibility; never trade compat for speed.
   - tools/regress.sh: perf now alternates the stored reference binary (build/regress/ref/bin, kept by --update with
     its libxrCore.so) with the new one in the same session, RUNS per side (default 2). Check of e778b7272 vs
