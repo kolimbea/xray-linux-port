@@ -1,11 +1,12 @@
 -- Level screenshot test (test fixture only, not part of GAMMA). Active only while appdata\level_shots.txt exists;
 -- its first line is a level name, an optional second line "spots N pitch P [slot S]" (default 1 spot,
--- pitch -0.15, positive looks down; slot: inventory slot to take in hands, e.g. 2/3 for weapons).
+-- pitch -0.15, positive looks down; slot: inventory slot to take in hands, e.g. 2/3 for weapons; hour H: game
+-- time of day for the shots, default noon).
 -- Moves the actor to the northernmost smart terrain of that level, then takes eight screenshots turning
 -- 45 degrees each, one second apart; with N spots also at the next N-1 smart terrains of the level (by name),
 -- then quits ("[level_shots] ..." lines).
 local target, t0, shots, moved, next_t
-local spots, pitch, spot, spot_list, slot = 1, -0.15, 1, nil, nil
+local spots, pitch, spot, spot_list, slot, hour = 1, -0.15, 1, nil, nil, nil
 local function log(s) printf("[level_shots] %s", s) end
 local function update()
 	local now = time_global()
@@ -27,7 +28,8 @@ local function update()
 		shots = 0
 		level.set_weather("w_clear1", true)
 		local h = level.get_time_hours()
-		if h < 10 or h > 15 then level.change_game_time(0, (12 - h) % 24, 0) end
+		if hour then level.change_game_time(0, (hour - h) % 24, 0)
+		elseif h < 10 or h > 15 then level.change_game_time(0, (12 - h) % 24, 0) end
 		db.actor.health = 1
 		if slot then db.actor:activate_slot(slot) end
 		log("arrived at " .. tostring(db.actor:position()))
@@ -69,6 +71,7 @@ function on_game_start()
 		spots = tonumber(opt:match("spots%s+(%d+)")) or spots
 		pitch = tonumber(opt:match("pitch%s+(%-?[%d%.]+)")) or pitch
 		slot = tonumber(opt:match("slot%s+(%d+)"))
+		hour = tonumber(opt:match("hour%s+(%d+)"))
 	end
 	RegisterScriptCallback("actor_on_update", update)
 end
