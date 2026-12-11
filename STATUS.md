@@ -7,6 +7,12 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+06:40 (2026-12-11, user awake, "продолжай"): DIGI answered (GAMMA 0.9.5.1 + extra mods: Dynamic Reloads,
+Reload Timing Fix, Scripted Magazines, Immersive ammo check...): our lower_weapon_sprint.script has no '|', so one
+of his mods overrides it -> asked him for the file. lastchansen asked whether the 12-08 crash / odd menu items
+still happen on v0.2 (old Discord messages do not load by script scrolling). Jupiter outdoor shots (jup_sim_21,
+cascade cache 4): fine, only the known POSITIONT0 input-layout line. Skipped: bindable Shift/Ctrl (feature, waits
+for the user's OK), black scopes (mod content, line ~123), staging RAM (not a leak).
 03:45 resume (2026-12-11): Discord: no new tester messages since 01:14. Checked:
 - Summer fixture built: build/fixture-summer = make_fixture_gamma.py with the user's SSS24 RC6 + Atmospherics 8.2 +
   demonized top (~/.local/share/xray-native/mods), --drop-anomaly-gamedata, INVERNO's 3 entries --disable; autotest
