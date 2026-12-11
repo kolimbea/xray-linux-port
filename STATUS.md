@@ -7,6 +7,13 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+17:00 (2026-12-11) GAMMA 0.9.5.1 check (user asked): needs Modded Exes MT-TEST 2026.11.27, our engine has upstream to
+2026-12-03 (no upstream commits since). build/gamma-0951 = Stalker_GAMMA repo clone; root/ = fake MO2 tree: installed
+mods + repo addons laid ON TOP (both numbered and GAMMA's own: large files live in the installed copy), repo modlist,
+4 GitHub-hosted new mods in dl/; ModDB-only new mods missing (494 Pathfinder, 496 UI Fixes, 498 Smart Melee,
+499 Drop Disassemble, 501 Zone Recycle Bin: ModDB 403). Fixture build/fixture-0951: autotest save, l05_bar +
+l01_escape 4 spots each: 0 FATAL, 0 script errors (only MCM "bad path" from the old save), shots render fine.
+mod_audit --api: nothing new (burer_get_force_anti_aim is vanilla, get_hud_motion_time guarded).
 16:30 (2026-12-11, user awake): engine (not pushed) 9fbd99cd0 FG pacing with vsync (repro'd on 144 Hz without
 mangohud: p10 0.04 ms), f76fc9879 bindable drag_body/stack_move. Root: d494458 launcher DLSS upscaling choice,
 43ab4c6 zz_level_shots "hour H". Floating shadow (user circled a wide dark area around the player on the tester
