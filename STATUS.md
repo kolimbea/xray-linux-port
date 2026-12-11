@@ -12,8 +12,9 @@ mangohud: p10 0.04 ms), f76fc9879 bindable drag_body/stack_move. Root: d494458 l
 43ab4c6 zz_level_shots "hour H". Floating shadow (user circled a wide dark area around the player on the tester
 video, 08:27 low sun): summer fixture (build/fixture-summer, SSS24+Atmos 8.2) hour 8 shows the actor shadow plus a
 wide soft dark area; A/B by settings (user_v_noactor/nosss/noao.ltx in fixture-summer/appdata) inconclusive: the
-spots differ between runs. Next: same-spot A/B in ONE run (console toggles between shot sets), then compare.
-Asked Discord who made the video (the floating open box next to the companion is a separate thing).
+spots differ between runs. User's verdict: grass/tree shadows at low sun (ssfx_grass_shadows) = NOT a bug.
+The tester's "floating rectangle" = the big open box floating next to the companion: asked Discord whose video /
+which mod / Windows; wait for the answer.
 14:30 (2026-12-11): FIXED engine ff8fa210f (not pushed): fps loss after changing an upscaler setting (Slothboi +
 user): vid_restart allocated new render targets before the deferred release of the old ones -> VRAM full ->
 targets in system memory. ResizeBuffers now runs finished releases (collect_completed(true)). Balanced GPU ms
