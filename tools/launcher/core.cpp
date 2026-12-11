@@ -961,6 +961,8 @@ namespace launcher
             return Upscaling::Off;
         if (upscaler == "fsr3")
             return generation == "fsr" ? Upscaling::FsrFrameGeneration : generation == "off" ? Upscaling::Fsr : Upscaling::Other;
+        if (upscaler == "dlss")
+            return generation == "dlss" ? Upscaling::DlssFrameGeneration : generation == "off" ? Upscaling::Dlss : Upscaling::Other;
         return Upscaling::Other;
     }
 
@@ -1021,10 +1023,22 @@ namespace launcher
             error = "nothing to write";
             return false;
         }
-        return write_ltx_values(user_ltx,
-                                {{"r_upscaler", mode == Upscaling::Off ? "off" : "fsr3"},
-                                 {"r_frame_generation", mode == Upscaling::FsrFrameGeneration ? "fsr" : "off"}},
-                                error);
+        const bool dlss = mode == Upscaling::Dlss || mode == Upscaling::DlssFrameGeneration;
+        std::vector<std::pair<std::string, std::string>> want{
+            {"r_upscaler", mode == Upscaling::Off ? "off" : dlss ? "dlss" : "fsr3"},
+            {"r_frame_generation", mode == Upscaling::FsrFrameGeneration ? "fsr" : mode == Upscaling::DlssFrameGeneration ? "dlss" : "off"}};
+        if (dlss)
+        {
+            // r_dlss_quality off keeps DLSS from starting (DlssIntegration.cpp): pick the menu's Quality then
+            std::ifstream f(user_ltx);
+            std::string quality;
+            for (std::string line; std::getline(f, line);)
+                if (auto v = ltx_value(line, "r_dlss_quality"); !v.empty())
+                    quality = v;
+            if (quality.empty() || quality == "off")
+                want.push_back({"r_dlss_quality", "quality"});
+        }
+        return write_ltx_values(user_ltx, want, error);
     }
 
     bool read_vrs(const fs::path &user_ltx)

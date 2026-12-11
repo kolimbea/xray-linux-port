@@ -183,10 +183,12 @@ namespace
             {"up_fsr", {"AMD FSR 3", "AMD FSR 3"}},
             {"up_fsr_fg", {"AMD FSR 3 + frame generation", "AMD FSR 3 + генерация кадров"}},
             {"up_other", {"Set in the game", "Задано в игре"}},
-            {"upscaling_hint", {"FSR renders at a lower resolution and rebuilds the image; frame generation adds an interpolated "
+            {"up_dlss", {"NVIDIA DLSS", "NVIDIA DLSS"}},
+            {"up_dlss_fg", {"NVIDIA DLSS + frame generation", "NVIDIA DLSS + генерация кадров"}},
+            {"upscaling_hint", {"FSR and DLSS render at a lower resolution and rebuild the image (DLSS: NVIDIA RTX cards); frame generation adds an interpolated "
                                 "frame between two real ones (smoother picture, a little more input delay). Same as Settings > "
                                 "Video in the game. Applies at the next start.",
-                                "FSR рисует в меньшем разрешении и восстанавливает картинку; генерация кадров добавляет "
+                                "FSR и DLSS рисуют в меньшем разрешении и восстанавливают картинку (DLSS: карты NVIDIA RTX); генерация кадров добавляет "
                                 "промежуточный кадр между двумя настоящими (плавнее, чуть больше задержка ввода). То же, что "
                                 "Настройки > Видео в игре. Применяется при следующем запуске."}},
             {"upscaling_saved", {"Upscaling saved", "Масштабирование сохранено"}},
@@ -1264,8 +1266,19 @@ namespace
                 // the player's user.ltx is the setting: what the game menu changed shows here too
                 const fs::path user_ltx = game_dir() / "appdata" / "user.ltx";
                 const Upscaling now = read_upscaling(user_ltx);
-                static const std::pair<Upscaling, const char *> kModes[] = {
+                // DLSS needs an NVIDIA RTX card, its frame generation an RTX 40 or newer (the engine checks again and
+                // falls back); offered only when the probe saw one, or when user.ltx already chose it
+                int rtx = 0; // series of the newest RTX card: 20, 30, 40, 50
+                if (a.probe_done)
+                    for (const probe::Gpu &g : a.sys.gpus)
+                        if (const size_t at = g.name.find("RTX "); at != std::string::npos && g.name.find("NVIDIA") != std::string::npos)
+                            rtx = std::max(rtx, atoi(g.name.c_str() + at + 4) / 100);
+                std::vector<std::pair<Upscaling, const char *>> kModes = {
                     {Upscaling::Off, "up_off"}, {Upscaling::Fsr, "up_fsr"}, {Upscaling::FsrFrameGeneration, "up_fsr_fg"}};
+                if (rtx >= 20 || now == Upscaling::Dlss || now == Upscaling::DlssFrameGeneration)
+                    kModes.push_back({Upscaling::Dlss, "up_dlss"});
+                if (rtx >= 40 || now == Upscaling::DlssFrameGeneration)
+                    kModes.push_back({Upscaling::DlssFrameGeneration, "up_dlss_fg"});
                 const char *now_label = "up_other";
                 for (const auto &[mode, key] : kModes)
                     if (mode == now)

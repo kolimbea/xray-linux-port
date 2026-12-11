@@ -162,8 +162,9 @@ namespace launcher
     // it; returns the exit status.
     int run_game(const Config &config);
     // Upscaling as the player's user.ltx sets it (r_upscaler, r_frame_generation); Other = a choice the launcher
-    // does not offer (DLSS, or no user.ltx yet). The launcher edits only these two lines, the menu reads the same.
-    enum class Upscaling { Other, Off, Fsr, FsrFrameGeneration };
+    // does not offer (DLSS 3x/4x generation, or no user.ltx yet). The launcher edits only these lines (and
+    // r_dlss_quality when it is off, which would keep DLSS from starting); the menu reads the same.
+    enum class Upscaling { Other, Off, Fsr, FsrFrameGeneration, Dlss, DlssFrameGeneration };
     Upscaling read_upscaling(const fs::path &user_ltx);
     // Sets both lines (replaced in place, appended when missing; line endings kept). False with `error` set.
     bool write_upscaling(const fs::path &user_ltx, Upscaling mode, std::string &error);

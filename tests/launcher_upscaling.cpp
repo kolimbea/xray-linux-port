@@ -33,7 +33,7 @@ int main(int argc, char **argv)
     const fs::path ltx = dir / "appdata" / "user.ltx";
     fs::create_directories(ltx.parent_path());
     std::ofstream(ltx, std::ios::binary) << "r_upscaler dlss\r\nr_upscaler_automipmap 1\r\nvid_mode 1600x900\r\n";
-    check(read_upscaling(ltx) == Upscaling::Other, "DLSS reads as Other");
+    check(read_upscaling(ltx) == Upscaling::Dlss, "DLSS without a generation line reads as DLSS");
     check(!write_upscaling(ltx, Upscaling::Other, error), "Other is not written");
 
     check(write_upscaling(ltx, Upscaling::FsrFrameGeneration, error), "write FSR + FG: " + error);
@@ -46,6 +46,26 @@ int main(int argc, char **argv)
     check(write_upscaling(ltx, Upscaling::Off, error), "write Off: " + error);
     check(read_upscaling(ltx) == Upscaling::Off, "reads Off");
     check(get(ltx).find("r_upscaler_automipmap 1\r\n") != std::string::npos, "other upscaler line untouched");
+
+    // DLSS: r_dlss_quality off would keep it from starting, so the launcher sets Quality; a chosen level is kept
+    std::ofstream(ltx, std::ios::app | std::ios::binary) << "r_dlss_quality off\r\n";
+    check(write_upscaling(ltx, Upscaling::DlssFrameGeneration, error), "write DLSS + FG: " + error);
+    check(read_upscaling(ltx) == Upscaling::DlssFrameGeneration, "reads DLSS + FG");
+    check(get(ltx).find("r_upscaler dlss\r\n") != std::string::npos && get(ltx).find("r_frame_generation dlss\r\n") != std::string::npos,
+          "DLSS lines: [" + get(ltx) + "]");
+    check(get(ltx).find("r_dlss_quality quality\r\n") != std::string::npos && get(ltx).find("r_dlss_quality off") == std::string::npos,
+          "r_dlss_quality off -> quality in place");
+    {
+        std::string t = get(ltx);
+        t.replace(t.find("r_dlss_quality quality"), 22, "r_dlss_quality balanced");
+        std::ofstream(ltx, std::ios::binary) << t;
+    }
+    check(write_upscaling(ltx, Upscaling::Dlss, error), "write DLSS: " + error);
+    check(read_upscaling(ltx) == Upscaling::Dlss, "reads DLSS");
+    check(get(ltx).find("r_dlss_quality balanced\r\n") != std::string::npos, "chosen DLSS quality kept");
+    std::ofstream(ltx, std::ios::app | std::ios::binary) << "r_frame_generation dlss4x\r\n";
+    check(read_upscaling(ltx) == Upscaling::Other, "DLSS 4x generation reads as Other");
+    check(write_upscaling(ltx, Upscaling::Off, error) && read_upscaling(ltx) == Upscaling::Off, "back to Off");
 
     // first start: no user.ltx yet
     const fs::path fresh = dir / "fresh" / "user.ltx";
