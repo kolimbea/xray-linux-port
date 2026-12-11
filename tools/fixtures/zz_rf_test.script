@@ -1,0 +1,41 @@
+-- RF receiver display test (test fixture only, not part of GAMMA). Active only while appdata\rf_test.txt exists.
+-- Gives the actor an RF receiver (detector_radio), puts it in the detector slot, shows it, looks slightly down and
+-- takes 12 screenshots 0.8 s apart (logs the engine frame of the first; consecutive frames: XR_VK_SCREENSHOT series) (do the frequency digits drop out in some?), logs "[rf_test] ...", then quits.
+local t0, stage, next_t, obj_id, shots = nil, 0, 0, nil, 0
+local function log(s) printf("[rf_test] %s", s) end
+local function update()
+	local now = time_global()
+	if not t0 then t0 = now; next_t = now + 4000; return end
+	if now < next_t then return end
+	if stage == 0 then
+		local se = alife_create_item("detector_radio", db.actor)
+		obj_id = se and se.id
+		log("created " .. tostring(obj_id))
+		stage = 1; next_t = now + 2000
+	elseif stage == 1 then
+		local obj = obj_id and level.object_by_id(obj_id)
+		if not obj then log("no object"); get_console():execute("quit"); return end
+		db.actor:move_to_slot(obj, 9)
+		db.actor:activate_slot(0)
+		stage = 2; next_t = now + 1500
+	elseif stage == 2 then
+		db.actor:show_detector(true)
+		db.actor:set_actor_direction(db.actor:direction():getH(), 0.25)
+		stage = 3; next_t = now + 4000
+	elseif stage == 3 then
+		local d = db.actor:active_detector()
+		if shots == 0 then log("active detector: " .. (d and d:section() or "none") .. ", frame " .. device().frame) end
+		get_console():execute("screenshot 1")
+		shots = shots + 1
+		next_t = now + 800 -- ~10 s held in hands: room for an XR_VK_SCREENSHOT series of consecutive frames
+		if shots >= 12 then
+			log("done"); UnregisterScriptCallback("actor_on_update", update); get_console():execute("quit")
+		end
+	end
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "rf_test.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end

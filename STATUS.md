@@ -7,6 +7,14 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+21:30 (2026-12-11) tester bugs: (2) save delete from the menu did nothing on disk: FIXED engine 591ea58c5
+(LocatorAPI unlink/rename with backslash names; fixture zz_delete_save_test: v0.2.2 3 files left, now 0).
+(1) RF receiver digits flicker: fixture zz_rf_test (gives detector_radio, shows it). Digits = item_radio.script
+UI3D_RF (CUIScriptWnd drawn by CHudItem::render_item_3d_ui, textures green_N, shader hud\p3d). Temp counter:
+render_item_3d_ui runs every frame with script_ui. Yet XR_VK_SCREENSHOT series (FROM=640, 20 consecutive frames,
+fixture-gamma, r_upscaler dlss on a GTX = no upscaler) shows NO digits, while the game's own "screenshot 1" shots
+show "697". Next: find where the 3D UI draw is lost (depth vs the LCD surface / rmNear viewport / which target
+the screenshot command reads vs what is presented).
 20:30 (2026-12-11): dgarcia crash on v0.2.2 (RTX 4070 SUPER, driver 620.85, DLSS FG, ~240 fps):
 "vkAcquireNextImageKHR: VK_NOT_READY" with UINT64_MAX timeout -> fail(). Engine (not pushed) skips the present on
 VK_NOT_READY/VK_TIMEOUT now; regress OK; cannot reproduce (no RTX 40). His power-saving fps drops: the engine

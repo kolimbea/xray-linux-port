@@ -1,0 +1,18 @@
+-- Save deletion test (test fixture only, not part of GAMMA). Active only while appdata\delete_save_test.txt exists.
+-- Once in game, deletes the save "deltest" (the caller copies autotest.* to deltest.* first) through the same
+-- function the Load menu uses, logs whether the engine still lists it, then quits. The caller checks the disk.
+local done
+local function update()
+	if done then return end
+	done = true
+	ui_load_dialog.delete_save_game("deltest")
+	local listed = getFS():exist("$game_saves$", "deltest" .. ui_load_dialog.saved_game_extension) ~= nil
+	printf("[delete_save_test] deleted, still listed by the engine: %s", tostring(listed))
+	get_console():execute("quit")
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "delete_save_test.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_first_update", update)
+end
