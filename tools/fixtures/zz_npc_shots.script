@@ -1,0 +1,70 @@
+-- NPC shots (test fixture only, not part of GAMMA). Active only while appdata\npc_shots.txt exists: line 1 a smart
+-- terrain to jump to, line 2 the NPC profile name (npc:profile_name(), e.g. guid_dv_mal_mlr), optional line 3
+-- "hour H" (default 22). Finds the NPC, stands about 2 m away (snapped to the AI grid) facing it from 8 directions and takes a screenshot each,
+-- then the same 8 with "r2_volumetric_lights off". Logs "[npc_shots] ...", then quits.
+local target, profile, hour, t0, next_t, moved, npc_pos, step
+local function log(s) printf("[npc_shots] %s", s) end
+local function find_npc()
+	for id = 1, 65534 do
+		local o = level.object_by_id(id)
+		if o and IsStalker(o) and o:profile_name() == profile then return o end
+	end
+end
+local function place(k)
+	local a = (k % 8) * math.pi / 4
+	local p = vector():set(npc_pos.x + 2 * math.sin(a), npc_pos.y, npc_pos.z + 2 * math.cos(a))
+	-- snap to the AI grid so the actor never ends up inside a wall
+	local v = level.vertex_id(p)
+	if v and v < 4294967295 then p = level.vertex_position(v) end
+	db.actor:set_actor_position(p)
+	db.actor:set_actor_direction(-(a + math.pi), 0.1)
+end
+local function update()
+	local now = time_global()
+	if not t0 then t0 = now; next_t = now + 5000; return end
+	if step and step >= 1 and step <= 16 then place(step - 1) end
+	if now < next_t then return end
+	if step and not db.actor:alive() then log("actor dead"); get_console():execute("quit"); return end
+	if not step then
+		local sm = SIMBOARD.smarts_by_names[target]
+		if not sm then log("no smart " .. target); get_console():execute("quit"); return end
+		local lvl = alife():level_name(game_graph():vertex(sm.m_game_vertex_id):level_id())
+		if level.name() ~= lvl then
+			if not moved then
+				moved = true
+				log("jumping to " .. target)
+				ChangeLevel(sm.position, sm.m_level_vertex_id, sm.m_game_vertex_id, vector():set(0, 0, 0), true)
+			end
+			return
+		end
+		local npc = find_npc()
+		if not npc then log("no npc " .. profile); get_console():execute("quit"); return end
+		npc_pos = npc:position()
+		log("npc at " .. npc_pos.x .. " " .. npc_pos.y .. " " .. npc_pos.z)
+		local h = level.get_time_hours()
+		level.change_game_time(0, (hour - h) % 24, 0)
+		db.actor.health = 1
+		step = 1
+		next_t = now + 6000
+		return
+	end
+	get_console():execute("screenshot 1")
+	log(step .. (step > 8 and " volumetric off" or " volumetric on"))
+	step = step + 1
+	if step == 9 then get_console():execute("r2_volumetric_lights off") end
+	if step > 16 then
+		get_console():execute("r2_volumetric_lights on")
+		log("done"); UnregisterScriptCallback("actor_on_update", update); get_console():execute("quit")
+		return
+	end
+	next_t = now + 2500
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "npc_shots.txt", "r")
+	if not f then return end
+	target, profile = f:read("*l"), f:read("*l")
+	local opt = f:read("*l")
+	f:close()
+	hour = opt and tonumber(opt:match("hour%s+(%d+)")) or 22
+	RegisterScriptCallback("actor_on_update", update)
+end

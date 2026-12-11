@@ -7,6 +7,12 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+20:30 (2026-12-11): dgarcia crash on v0.2.2 (RTX 4070 SUPER, driver 620.85, DLSS FG, ~240 fps):
+"vkAcquireNextImageKHR: VK_NOT_READY" with UINT64_MAX timeout -> fail(). Engine (not pushed) skips the present on
+VK_NOT_READY/VK_TIMEOUT now; regress OK; cannot reproduce (no RTX 40). His power-saving fps drops: the engine
+already inhibits the screensaver (SDL default); CPU governor is the OS (suggest gamemoderun / performance profile).
+Guide-room volumetric light (Dark Valley, guid_dv_mal_mlr at 20.3 0.43 -14.7, val_smart_terrain_7_4): fixture
+tools/fixtures/zz_npc_shots.script (AI-grid snap added, not run yet after the fix; user stopped the run).
 17:00 (2026-12-11) GAMMA 0.9.5.1 check (user asked): needs Modded Exes MT-TEST 2026.11.27, our engine has upstream to
 2026-12-03 (no upstream commits since). build/gamma-0951 = Stalker_GAMMA repo clone; root/ = fake MO2 tree: installed
 mods + repo addons laid ON TOP (both numbered and GAMMA's own: large files live in the installed copy), repo modlist,
