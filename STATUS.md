@@ -7,6 +7,31 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+DONE 2026-12-11 (engine, not pushed): f9f851763 menu theme stopped when a save loads from the start menu (repro
+  tools/fixtures/console_type.py: 14 -> 0 theme samples in game; theme back after Quit to menu);
+  d8a0989b6 crash SIGSEGV play_object after a headshot (DIGI, v0.2): owner checked in the live registry. Not reproduced.
+PLAN v0.2.1 (proposed 2026-12-11, waiting for the user's pick):
+  1. Memory leak on settings change (below). 2. Big shadow following the player (tester video): summer fixture,
+  weapon in hands (zz_level_shots slot 3), SSS on/off. 3. Menu music (needs user details). 4. Testers: DLSS-G on
+  RTX 40/50, DLSS speed on RTX. 5. FSR FG: vsync with screens on, real frame +5 ms. 6. AUR PKGBUILD push.
+  7. Perf: fewer draws (instancing of repeated meshes), measured with XR_VK_AB.
+  Discord thread read 2026-12-11 (344 msgs). Open from testers: music = lastchansen v0.1.9 "after loading a save the
+  menu theme is the first in-game track, sometimes 2 tracks at once"; floating shadow also Slothboi "on atmos 8.2"
+  (Lu: fine for him); Slothboi 30-40 fps for the first seconds after a load; Painter of the Zone maybe broken
+  (Lu: works); DIGI weird light aiming at a table, Jupiter tunnel entrance; lastchansen "menu items look odd"
+  (12-08 screenshot) + first crash 12-08 (att); Gandhararara black scopes on SSS23 (12-09); Lu: mods installed by
+  the launcher go to ~/.local/share (wants them in the GAMMA drive) - PROMISED "next patch" 12-09, not done;
+  Crni Barun: launcher shader-cache/shadow-size options (done?); keys alt/ctrl/shift bindable; PiP scopes wish;
+  Slothboi (RTX 3070) volunteers for DLSS test; Outskirts water, mutant bounce still open.
+OPEN (user, paused "потом"): "memory leak again when changing settings" on v0.2 (GTX 1650 Ti, user's real game).
+  Log copy: build/leak_settings_2026-12-10.log ("vk memory" lines 7631-7975: settings changes with restarts).
+  VRAM sits at budget 3511/3646; staging textures ~4.9 GB system / 2200 (never shrink?), system heap 2.4 -> 2.9 GB.
+  Resolution leak fix 1178ad3bc IS in v0.2. Next: reproduce with zz_vidmode_test-like fixture toggling menu
+  settings (presets / r_upscaler / textures quality), compare vk memory before/after.
+Other: tester video "floating rectangle shadow" = big dark shadow following the player (likely HUD weapon in SSS
+  screen-space shadows); not reproduced (fixture is winter/overcast). zz_level_shots got option "slot S" (uncommitted).
+User setup changed tonight: ~/.local/share/xray-native/mods.txt = INVERNO on, SSS24 block commented out (SSS 23);
+  saves restored from ~/appdata-backup-2026-12-01 (cp -n). Backups in the session scratchpad.
 Later the same night (user: "VRS and generation into the patch, add NVIDIA's, all in the game settings"):
 - VRS and FSR FG were ALREADY in v0.1.9 (engine 81985545d.., 0d9337f33..; menu FG row e9ecb9a17). New engine
   ca04e72a7: DLSS-G on Vulkan via NGX (FrameGenerationVK.cpp DlssGenerator, shared NGX dlss::ngxvk), menu tokens
