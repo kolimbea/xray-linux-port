@@ -7,6 +7,10 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+v0.2.1 PUBLISHED 2026-12-11 (user: "Делай 2.1"): engine b31b30ce8 (monolith/ detached there), pushed
+kolimbea stage-4-upscale + origin main; packaged NGX libs byte-identical to NVIDIA's; packaged binary passed
+6 x vid_restart. Announced on Discord. AUR PKGBUILD (build/dist/aur) not pushed.
+NEXT: Slothboi upscaler-setting fps loss; Pro_Triforcer FG pacing answer; DLSS confirmation from an RTX tester.
 13:30 (2026-12-11): DLSS IS BROKEN IN v0.2 PACKAGES: make_packages.sh patchelf'd the NGX snippets -> NGX "Signature
 does not match" (Slothboi RTX 3070 log). Fixed root 1458315 (skip + cmp check, verified in the build container).
 Needs a v0.2.1 release to reach testers. Slothboi also: changing any upscaler setting loses 10-20 fps until a
