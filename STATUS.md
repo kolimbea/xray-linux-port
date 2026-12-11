@@ -7,6 +7,10 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+13:30 (2026-12-11): DLSS IS BROKEN IN v0.2 PACKAGES: make_packages.sh patchelf'd the NGX snippets -> NGX "Signature
+does not match" (Slothboi RTX 3070 log). Fixed root 1458315 (skip + cmp check, verified in the build container).
+Needs a v0.2.1 release to reach testers. Slothboi also: changing any upscaler setting loses 10-20 fps until a
+restart (open, try to reproduce with FSR on the fixture via vid_restart / r_upscaler toggles and vk stats).
 11:00 (2026-12-11): Pro_Triforcer (RX 580, Xorg) mangohud with FSR FG: frametimes alternate 0.2 / 27 ms
 (generated + real frame back to back), present mode MAILBOX. Local FSR FG (fixture-gamma-up, IMMEDIATE, vsync
 off): even, vk pacing p10 5.7 / p50 8.8 / p90 10 ms. Hypothesis: game vsync on (interval 1 -> no hold, relies on
