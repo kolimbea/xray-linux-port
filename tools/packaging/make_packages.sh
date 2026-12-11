@@ -68,9 +68,14 @@ while [ -n "$queue" ]; do
     done
     queue=$next
 done
-for f in $P/bin/*; do patchelf --set-rpath "\$ORIGIN/../lib" "$f"; done
+# The NVIDIA DLSS runtimes are signed: NGX refuses a modified file ("Signature does not match"), so they are left as
+# shipped (they need nothing from lib/)
+for f in $P/bin/*; do case "$f" in */libnvidia-ngx-*) continue ;; esac; patchelf --set-rpath "\$ORIGIN/../lib" "$f"; done
 for f in $P/lib/*.so*; do patchelf --set-rpath "\$ORIGIN" "$f"; done
 echo "bundled:"; ls $P/lib | tr "\n" " "; echo
+for f in build/deps/ngx-310.4.0/libnvidia-ngx-*.so.*; do
+    cmp -s "$f" "$P/bin/${f##*/}" || { echo "${f##*/} changed: NGX would refuse it"; exit 1; }
+done
 # nothing may resolve outside lib/ except the system set
 missing=$(for f in $P/bin/* $P/lib/*.so*; do ldd "$f"; done | grep "not found" || true)
 [ -z "$missing" ] || { echo "unresolved: $missing"; exit 1; }
