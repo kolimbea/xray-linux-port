@@ -7,6 +7,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+14:30 (2026-12-11): FIXED engine ff8fa210f (not pushed): fps loss after changing an upscaler setting (Slothboi +
+user): vid_restart allocated new render targets before the deferred release of the old ones -> VRAM full ->
+targets in system memory. ResizeBuffers now runs finished releases (collect_completed(true)). Balanced GPU ms
+10.5..26.1 -> 8.7..9.3, sys heap flat. Launcher 6e39528 (release check ignores curl stderr) not pushed either.
+Both for v0.2.2. Fixture ltx: build/fixture-gamma-up/appdata/user_up_fsr.ltx (FSR3, no FG).
 v0.2.1 PUBLISHED 2026-12-11 (user: "Делай 2.1"): engine b31b30ce8 (monolith/ detached there), pushed
 kolimbea stage-4-upscale + origin main; packaged NGX libs byte-identical to NVIDIA's; packaged binary passed
 6 x vid_restart. Announced on Discord. AUR PKGBUILD (build/dist/aur) not pushed.
