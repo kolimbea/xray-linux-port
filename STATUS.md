@@ -7,6 +7,16 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+NIGHT 2026-12-11 (user asleep; 03:45 systemd user timer resume-claude runs build/resume_claude.sh, skips if
+the session transcript changed < 15 min ago). Engine commits NOT pushed: f9f851763 (menu music), d8a0989b6
+(play_object crash), b31b30ce8 (program cache leak). Root: a02cf1f, aec7240, 3fb0d0e (v0.2.1 notes draft).
+Discord replies posted (user's style; user shortened one himself -> keep them shorter): DIGI crash fixed,
+lastchansen music fixed, Lu+Slothboi asked to test the floating shadow with r__actor_shadow 0 / SSS contact
+shadows off / without a weapon, Lu told about Settings > Folders > Mods folder (exists since 1107d56, v0.1.9).
+NEXT: read Discord answers (shadow test), then act; DIGI's log: 1012x "lower_weapon_sprint.script:184: '='
+expected near '|'" (his 3DSS version uses '|', our LuaJIT has no such operator; Windows exes probably neither,
+not verified) - ask him whether it happens on Windows; fixtures are all INVERNO winter, so shadow/water bugs
+need a summer setup. Push commands for the user: git -C build/mt-wt push kolimbea stage-4-upscale; git push origin main.
 DONE 2026-12-11 (engine, not pushed): f9f851763 menu theme stopped when a save loads from the start menu (repro
   tools/fixtures/console_type.py: 14 -> 0 theme samples in game; theme back after Quit to menu);
   d8a0989b6 crash SIGSEGV play_object after a headshot (DIGI, v0.2): owner checked in the live registry. Not reproduced.
