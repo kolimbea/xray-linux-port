@@ -329,13 +329,27 @@ namespace launcher
         task.set_status("checking for updates");
         std::string body;
         const std::string url = std::string("https://api.github.com/repos/") + kRepo + "/releases?per_page=20";
-        if (!run("curl -sSfL --max-time 30 -H 'Accept: application/vnd.github+json' " + sh(url) + " 2>&1", &body))
+        // stderr apart from the answer: a curl started with another program's libraries (Steam's runtime) can
+        // print loader warnings and still succeed, and mixed into the body they made the list unreadable
+        const fs::path err = data_dir() / "curl-releases.err";
+        std::error_code ec;
+        fs::create_directories(data_dir(), ec);
+        const bool ok = run("curl -sSfL --max-time 30 -H 'Accept: application/vnd.github+json' " + sh(url) + " 2>" + sh(err.string()), &body);
+        const std::string err_text = read_text(err);
+        fs::remove(err, ec);
+        if (!ok)
         {
-            task.fail("cannot reach GitHub: " + body.substr(0, 200));
+            task.fail("cannot reach GitHub: " + err_text.substr(0, 200));
             task.running = false;
             return;
         }
         const json::Value list = json::parse(body);
+        if (list.kind != json::Value::Array)
+        {
+            task.fail("unexpected answer from GitHub: " + body.substr(0, 200) + (err_text.empty() ? "" : " | " + err_text.substr(0, 200)));
+            task.running = false;
+            return;
+        }
         std::vector<Release> found;
         for (const json::Value &r : list.a)
         {
