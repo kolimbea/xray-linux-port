@@ -7,6 +7,16 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+03:45 resume (2026-12-11): Discord: no new tester messages since 01:14. Checked:
+- Summer fixture built: build/fixture-summer = make_fixture_gamma.py with the user's SSS24 RC6 + Atmospherics 8.2 +
+  demonized top (~/.local/share/xray-native/mods), --drop-anomaly-gamedata, INVERNO's 3 entries --disable; autotest
+  save + zz_level_shots copied. Loads fine, sunny Cordon. downshots (scratchpad downshots2.sh, FIX=...) slot 3:
+  no floating rectangle. Tester video frames (08:28 low sun) show a human-shaped shadow = the actor's own shadow
+  (r__actor_shadow), likely not a bug; waiting for Lu/Slothboi's r__actor_shadow 0 test.
+- Low fps after load (Slothboi): on the fixture (GTX 1650 Ti) frames after game_loaded are 50 fps except one
+  236 ms frame (GAMMA's luagc_cleanup collectgarbage) - not reproduced. Temp slow-frame log was reverted.
+- Staging textures ~4.5 GB RAM: D3D11 lazy-upload copies of loaded-but-never-drawn textures; promotion stops when
+  VRAM is at r__tex_promote_vram %. Same design as Windows D3D11 staging (system memory): not a leak, left as is.
 NIGHT 2026-12-11 (user asleep; 03:45 systemd user timer resume-claude runs build/resume_claude.sh, skips if
 the session transcript changed < 15 min ago). Engine commits NOT pushed: f9f851763 (menu music), d8a0989b6
 (play_object crash), b31b30ce8 (program cache leak). Root: a02cf1f, aec7240, 3fb0d0e (v0.2.1 notes draft).
