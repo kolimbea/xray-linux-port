@@ -15,6 +15,13 @@ wide soft dark area; A/B by settings (user_v_noactor/nosss/noao.ltx in fixture-s
 spots differ between runs. User's verdict: grass/tree shadows at low sun (ssfx_grass_shadows) = NOT a bug.
 The tester's "floating rectangle" = the big open box floating next to the companion: asked Discord whose video /
 which mod / Windows; wait for the answer.
+User then: "the shadow walks with the character". Tester video mean over 19 s (4 fps): a wide dark area stays
+fixed on screen around/right of the weapon while the heading changes (compass) -> camera-attached, not the
+actor's sun shadow. NOT reproduced on fixture-summer (same mods, 08:00): tools/fixtures/zz_shadow_follow.script
+holds the actor in place, 4 headings x HUD weapon on/off: ground brightness beside the weapon differs <=10 %
+(grass sway), no dark area. Earlier runs: r__actor_shadow / ssfx_sss / ssfx_grass_shadows / ssfx_ao off change
+nothing like it. Need from the tester: their user.ltx (or r2_ssao*, ssfx_* lines) and two screenshots of the
+spot with "hud_weapon 0" and "r__actor_shadow 0".
 14:30 (2026-12-11): FIXED engine ff8fa210f (not pushed): fps loss after changing an upscaler setting (Slothboi +
 user): vid_restart allocated new render targets before the deferred release of the old ones -> VRAM full ->
 targets in system memory. ResizeBuffers now runs finished releases (collect_completed(true)). Balanced GPU ms

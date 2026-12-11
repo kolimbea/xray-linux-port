@@ -1,0 +1,77 @@
+-- Shadow test (test fixture only, not part of GAMMA). Active only while appdata\shadow_follow.txt exists; its
+-- first line is a smart terrain name (default esc_smart_terrain_4_11), optional second line "hour H" (default 8).
+-- Jumps there, takes the inventory slot 3 weapon, looks down along +z and takes screenshots:
+--   for each of four view directions one with the HUD weapon and one without (does the weapon darken the ground
+--   around it?). The actor is held in place every frame so the pairs match.
+-- Logs "[shadow_follow] <n> <what>", then quits.
+local target, hour, t0, next_t, moved, step, base, dir = nil, nil, nil, nil, nil, nil, nil, 0
+local steps = {
+	{ "yaw N hud on", function() dir = 0 end, "hud_weapon on" },
+	{ "yaw N hud off", nil, "hud_weapon off" },
+	{ "yaw E hud on", function() dir = 1.5708 end, "hud_weapon on" },
+	{ "yaw E hud off", nil, "hud_weapon off" },
+	{ "yaw S hud on", function() dir = 3.1416 end, "hud_weapon on" },
+	{ "yaw S hud off", nil, "hud_weapon off" },
+	{ "yaw W hud on", function() dir = 4.7124 end, "hud_weapon on" },
+	{ "yaw W hud off", nil, "hud_weapon off" },
+}
+local function log(s) printf("[shadow_follow] %s", s) end
+local function place()
+	db.actor:set_actor_position(base)
+	db.actor:set_actor_direction(dir, 0.5)
+end
+local function update()
+	local now = time_global()
+	if not t0 then t0 = now; next_t = now + 5000; return end
+	if step and step > 0 then place() end
+	if now < next_t then return end
+	if not step then
+		local sm = SIMBOARD.smarts_by_names[target]
+		if not sm then log("no smart " .. target); get_console():execute("quit"); return end
+		local lvl = alife():level_name(game_graph():vertex(sm.m_game_vertex_id):level_id())
+		if level.name() ~= lvl then
+			if not moved then
+				moved = true
+				log("jumping to " .. target)
+				ChangeLevel(sm.position, sm.m_level_vertex_id, sm.m_game_vertex_id, vector():set(0, 0, 0), true)
+			end
+			return
+		end
+		level.set_weather("w_clear1", true)
+		local h = level.get_time_hours()
+		level.change_game_time(0, (hour - h) % 24, 0)
+		db.actor.health = 1
+		db.actor:activate_slot(3)
+		base = vector():set(sm.position)
+		place()
+		step = 0
+		next_t = now + 8000
+		return
+	end
+	if step > 0 then
+		get_console():execute("screenshot 1")
+		log(step .. " " .. steps[step][1])
+	end
+	step = step + 1
+	if step > #steps then
+		get_console():execute("r__actor_shadow on")
+		get_console():execute("hud_weapon on")
+		log("done"); UnregisterScriptCallback("actor_on_update", update); get_console():execute("quit")
+		return
+	end
+	local s = steps[step]
+	if s[2] then s[2]() end
+	if s[3] then for c in s[3]:gmatch("[^;]+") do get_console():execute(c) end end
+	place()
+	next_t = now + 3000
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "shadow_follow.txt", "r")
+	if not f then return end
+	target = f:read("*l")
+	local opt = f:read("*l")
+	f:close()
+	if not target or target == "" then target = "esc_smart_terrain_4_11" end
+	hour = opt and tonumber(opt:match("hour%s+(%d+)")) or 8
+	RegisterScriptCallback("actor_on_update", update)
+end
