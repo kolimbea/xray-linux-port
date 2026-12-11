@@ -7,6 +7,13 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+11:00 (2026-12-11): Pro_Triforcer (RX 580, Xorg) mangohud with FSR FG: frametimes alternate 0.2 / 27 ms
+(generated + real frame back to back), present mode MAILBOX. Local FSR FG (fixture-gamma-up, IMMEDIATE, vsync
+off): even, vk pacing p10 5.7 / p50 8.8 / p90 10 ms. Hypothesis: game vsync on (interval 1 -> no hold, relies on
+FIFO blocking) while mangohud vsync= forces MAILBOX. FIFO can't be tested headless (screens off: Xwayland barely
+presents). Asked him (vsync setting, mangohud config, log). Possible fix: hold also with vsync when presents
+don't block (time the present). Slothboi: water glitch gone, >=90 fps on GAMMA 0.9.5.1. Lu: FSR FG feels laggy
+(expected: FG latency).
 06:40 (2026-12-11, user awake, "продолжай"): DIGI answered (GAMMA 0.9.5.1 + extra mods: Dynamic Reloads,
 Reload Timing Fix, Scripted Magazines, Immersive ammo check...): our lower_weapon_sprint.script has no '|', so one
 of his mods overrides it -> asked him for the file. lastchansen asked whether the 12-08 crash / odd menu items
