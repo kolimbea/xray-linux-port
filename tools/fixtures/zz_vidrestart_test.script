@@ -1,0 +1,27 @@
+-- Fixture-only: while appdata/vidrestart_test.txt exists, runs the console commands listed in it (one per line,
+-- default "vid_restart") in turn every 20 s after the level started, 6 rounds, then quits. Reproduces "memory
+-- grows every time the video settings are applied" (the engine logs "vk memory" after each restart).
+local t0, n, cmds = nil, 0, nil
+local rounds = 6
+local function update()
+	if n < 0 then return end
+	if not t0 then
+		local f = io.open(getFS():update_path("$app_data_root$", "") .. "vidrestart_test.txt", "r")
+		if not f then n = -1 return end
+		cmds = {}
+		for l in f:lines() do l = l:gsub("%s+$", "") if l ~= "" then cmds[#cmds + 1] = l end end
+		f:close()
+		if #cmds == 0 then cmds = { "vid_restart" } end
+		t0 = time_global()
+		return
+	end
+	if time_global() - t0 < (n + 1) * 20000 then return end
+	if n >= rounds * #cmds then printf("vidrestart_test: done"); n = -1; get_console():execute("quit"); return end
+	local c = cmds[n % #cmds + 1]
+	n = n + 1
+	printf("vidrestart_test: %d %s", n, c)
+	get_console():execute(c)
+end
+function on_game_start()
+	RegisterScriptCallback("actor_on_update", update)
+end

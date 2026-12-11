@@ -10,6 +10,13 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 DONE 2026-12-11 (engine, not pushed): f9f851763 menu theme stopped when a save loads from the start menu (repro
   tools/fixtures/console_type.py: 14 -> 0 theme samples in game; theme back after Quit to menu);
   d8a0989b6 crash SIGSEGV play_object after a headshot (DIGI, v0.2): owner checked in the live registry. Not reproduced.
+LEAK on settings change FOUND 2026-12-11: every vid_restart +60-70 MB RSS (fixture zz_vidrestart_test, scratchpad
+  vr.sh samples /proc RSS; vk-tracked memory flat). Cause: xrRenderVK ProgramCache never drops programs; the engine
+  recreates all shaders on a reset -> new module ids -> new programs (171 -> 260 -> 352 -> 393), each keeping its
+  SPIR-V modules + VkShaderEXT. FIXED engine b31b30ce8: ~Shader -> forget_shader_module() erases its programs,
+  Vulkan destruction deferred (Core::defer), contexts clear program_cache on a new command buffer (first try
+  without that crashed: a context kept the old module bound). RSS over 6 restarts +31 MB (was +360). regress OK. Also noted: ~5 GB "staging textures" in RAM (D3D11 lazy upload copies of
+  textures never drawn), RSS ~13.6 GB after a load: next memory item to look at.
 PLAN v0.2.1 (proposed 2026-12-11, waiting for the user's pick):
   1. Memory leak on settings change (below). 2. Big shadow following the player (tester video): summer fixture,
   weapon in hands (zz_level_shots slot 3), SSS on/off. 3. Menu music (needs user details). 4. Testers: DLSS-G on
