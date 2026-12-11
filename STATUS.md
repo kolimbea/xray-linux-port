@@ -37,6 +37,7 @@ Both for v0.2.2. Fixture ltx: build/fixture-gamma-up/appdata/user_up_fsr.ltx (FS
 v0.2.1 PUBLISHED 2026-12-11 (user: "Делай 2.1"): engine b31b30ce8 (monolith/ detached there), pushed
 kolimbea stage-4-upscale + origin main; packaged NGX libs byte-identical to NVIDIA's; packaged binary passed
 6 x vid_restart. Announced on Discord. AUR PKGBUILD (build/dist/aur) not pushed.
+PUSHED 2026-12-11 17:20 (user "Пуш"): engine f76fc9879, root 2169291. v0.2.2 not released yet.
 NEXT: Slothboi upscaler-setting fps loss; Pro_Triforcer FG pacing answer; DLSS confirmation from an RTX tester.
 13:30 (2026-12-11): DLSS IS BROKEN IN v0.2 PACKAGES: make_packages.sh patchelf'd the NGX snippets -> NGX "Signature
 does not match" (Slothboi RTX 3070 log). Fixed root 1458315 (skip + cmp check, verified in the build container).
