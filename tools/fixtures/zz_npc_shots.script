@@ -22,6 +22,8 @@ end
 local function update()
 	local now = time_global()
 	if not t0 then t0 = now; next_t = now + 5000; return end
+	-- the NPC's friends may shoot (no g_god in a release build): a dead actor gets no more updates
+	if step and db.actor:alive() then db.actor.health = 1 end
 	if step and step >= 1 and step <= 16 then place(step - 1) end
 	if now < next_t then return end
 	if step and not db.actor:alive() then log("actor dead"); get_console():execute("quit"); return end
@@ -44,6 +46,10 @@ local function update()
 		local h = level.get_time_hours()
 		level.change_game_time(0, (hour - h) % 24, 0)
 		db.actor.health = 1
+		-- join the NPC's faction: GAMMA's limb health kills a shot actor whatever its health
+		local comm = npc:character_community()
+		if comm and comm ~= "" then db.actor:set_character_community("actor_" .. comm, 0, 0) end
+		log("actor community " .. db.actor:character_community())
 		step = 1
 		next_t = now + 6000
 		return
