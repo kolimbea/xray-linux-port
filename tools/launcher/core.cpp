@@ -8,6 +8,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cxxabi.h>
+#include <elf.h>
+#include <memory>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -1152,6 +1155,214 @@ namespace launcher
         return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
     }
 
+    namespace
+    {
+        // functions of one ELF file, sorted by address: .symtab (local functions too), else .dynsym
+        struct ElfFunctions
+        {
+            struct Fn
+            {
+                uint64_t addr, size;
+                uint32_t name;
+            };
+            std::vector<Fn> fns;
+            std::string names;
+
+            explicit ElfFunctions(const fs::path &file)
+            {
+                std::ifstream f(file, std::ios::binary);
+                Elf64_Ehdr eh{};
+                if (!f.read(reinterpret_cast<char *>(&eh), sizeof eh) || memcmp(eh.e_ident, ELFMAG, SELFMAG) != 0 ||
+                    eh.e_ident[EI_CLASS] != ELFCLASS64 || eh.e_shentsize != sizeof(Elf64_Shdr))
+                    return;
+                std::vector<Elf64_Shdr> sh(eh.e_shnum);
+                f.seekg(std::streamoff(eh.e_shoff));
+                if (!f.read(reinterpret_cast<char *>(sh.data()), std::streamsize(sh.size() * sizeof(Elf64_Shdr))))
+                    return;
+                const Elf64_Shdr *tab = nullptr;
+                for (const auto &h : sh)
+                    if (h.sh_type == SHT_SYMTAB)
+                        tab = &h;
+                if (!tab)
+                    for (const auto &h : sh)
+                        if (h.sh_type == SHT_DYNSYM)
+                            tab = &h;
+                if (!tab || tab->sh_link >= sh.size() || tab->sh_entsize != sizeof(Elf64_Sym))
+                    return;
+                const Elf64_Shdr &str = sh[tab->sh_link];
+                names.resize(str.sh_size);
+                f.seekg(std::streamoff(str.sh_offset));
+                if (!f.read(names.data(), std::streamsize(names.size())))
+                {
+                    names.clear();
+                    return;
+                }
+                std::vector<Elf64_Sym> syms(tab->sh_size / sizeof(Elf64_Sym));
+                f.seekg(std::streamoff(tab->sh_offset));
+                if (!f.read(reinterpret_cast<char *>(syms.data()), std::streamsize(syms.size() * sizeof(Elf64_Sym))))
+                    return;
+                for (const auto &y : syms)
+                    if (ELF64_ST_TYPE(y.st_info) == STT_FUNC && y.st_value && y.st_size && y.st_name < names.size())
+                        fns.push_back({y.st_value, y.st_size, y.st_name});
+                std::sort(fns.begin(), fns.end(), [](const Fn &a, const Fn &b) { return a.addr < b.addr; });
+            }
+
+            // "name+0x12", or empty
+            std::string at(uint64_t addr) const
+            {
+                // a return address: the call before it is what ran, and after a call to a noreturn function
+                // (abort) the address is already past the caller's end
+                const uint64_t call = addr - 1;
+                auto it = std::upper_bound(fns.begin(), fns.end(), call, [](uint64_t a, const Fn &f) { return a < f.addr; });
+                if (it == fns.begin())
+                    return {};
+                --it;
+                if (call >= it->addr + it->size)
+                    return {};
+                const char *raw = names.c_str() + it->name;
+                int status = 0;
+                char *dem = abi::__cxa_demangle(raw, nullptr, nullptr, &status);
+                std::string name = status == 0 && dem ? dem : raw;
+                free(dem);
+                if (const size_t clone = name.find(" [clone "); clone != std::string::npos)
+                    name.erase(clone);
+                char off[32];
+                snprintf(off, sizeof off, "+0x%llx", (unsigned long long)(addr - it->addr));
+                return name + off;
+            }
+        };
+    } // namespace
+
+    std::string symbolize_crash_report(const std::string &report)
+    {
+        std::map<std::string, std::unique_ptr<ElfFunctions>> files;
+        std::string out;
+        std::istringstream in(report);
+        for (std::string line; std::getline(in, line);)
+        {
+            // /path/lib/libxrCore.so(+0xc41dd) [0x7f...]
+            const size_t open = line.find("(+0x");
+            const size_t close = open == std::string::npos ? open : line.find(')', open);
+            std::error_code ec;
+            if (close != std::string::npos && line[0] == '/')
+            {
+                const std::string file = line.substr(0, open);
+                auto &elf = files[file];
+                if (!elf && fs::is_regular_file(file, ec))
+                    elf = std::make_unique<ElfFunctions>(file);
+                const uint64_t addr = strtoull(line.c_str() + open + 2, nullptr, 16);
+                if (const std::string name = elf ? elf->at(addr) : std::string(); !name.empty())
+                    line = line.substr(0, open + 1) + name + line.substr(close);
+            }
+            else if (const size_t mangled = line.find("(_Z"); mangled != std::string::npos && line[0] == '/')
+            {
+                // "(_ZN13CRenderDevice3RunEv+0x1d2)": exported names come mangled from backtrace_symbols
+                const size_t plus = line.find('+', mangled);
+                if (plus != std::string::npos)
+                {
+                    int status = 0;
+                    char *dem = abi::__cxa_demangle(line.substr(mangled + 1, plus - mangled - 1).c_str(), nullptr, nullptr, &status);
+                    if (status == 0 && dem)
+                        line = line.substr(0, mangled + 1) + dem + line.substr(plus);
+                    free(dem);
+                }
+            }
+            out += line + "\n";
+        }
+        return out;
+    }
+
+    std::string crash_summary(const std::string &report)
+    {
+        std::vector<std::string> lines;
+        {
+            std::istringstream in(report);
+            for (std::string l; std::getline(in, l);)
+                lines.push_back(l);
+        }
+        auto base = [](const std::string &frame) {
+            // "/a/b/bin/xray_vk(name+0x1) [0x..]" -> "xray_vk(name+0x1)"
+            std::string f = frame.substr(0, frame.find(" [0x"));
+            const size_t paren = f.find('(');
+            const size_t slash = f.rfind('/', paren == std::string::npos ? f.size() : paren);
+            return slash == std::string::npos ? f : f.substr(slash + 1);
+        };
+        std::string version, fatal, head;
+        std::vector<std::string> warnings, frames, script;
+        size_t fatal_at = lines.size();
+        for (size_t i = 0; i < lines.size(); ++i)
+        {
+            const std::string &l = lines[i];
+            if (version.empty())
+                if (const size_t v = l.find("/versions/"); v != std::string::npos)
+                    version = l.substr(v + 10, l.find('/', v + 10) - v - 10);
+            if (head.empty() && l.rfind("X-Ray crash report", 0) == 0)
+                head = l;
+            if (l.rfind("! FATAL", 0) == 0 || l.find("FATAL:") != std::string::npos)
+            {
+                if (fatal_at == lines.size() || l.rfind("! FATAL", 0) == 0)
+                    fatal_at = std::min(fatal_at, i);
+                fatal += (fatal.empty() ? "" : "\n") + l;
+            }
+        }
+        // the report's first block: the native stack of the crash
+        for (size_t i = 0; i < lines.size() && lines[i].rfind("--- engine log", 0) != 0; ++i)
+        {
+            const std::string &l = lines[i];
+            if (l.empty() || l[0] != '/')
+                continue;
+            if (l.find("/libc.so") != std::string::npos || l.find("crash_report") != std::string::npos ||
+                l.find("fatal_signal") != std::string::npos)
+                continue;
+            if (l.find("(WinMain_impl") != std::string::npos || l.find("(main+") != std::string::npos)
+                break; // the start-up frames below say nothing
+            if (frames.size() < 14)
+                frames.push_back(base(l));
+        }
+        for (size_t i = fatal_at; i-- > 0 && warnings.size() < 6;)
+        {
+            const std::string &l = lines[i];
+            if (l.rfind("--- engine log", 0) == 0)
+                break;
+            if (!l.empty() && l[0] == '!' && l.find("FATAL") == std::string::npos)
+                warnings.insert(warnings.begin(), l.substr(0, 200));
+        }
+        for (size_t i = 0; i < lines.size(); ++i)
+            if (lines[i].rfind("script stack", 0) == 0)
+                for (size_t j = i + 1; j < lines.size() && j <= i + 8 && !lines[j].empty(); ++j)
+                    script.push_back(lines[j].substr(0, 200));
+        std::string s = "X-Ray Native " + (version.empty() ? std::string("?") : version) + " crash\n";
+        if (!head.empty())
+            s += head + "\n";
+        if (!fatal.empty())
+            s += fatal + "\n";
+        if (!warnings.empty())
+        {
+            s += "last warnings:\n";
+            for (const auto &w : warnings)
+                s += w + "\n";
+        }
+        s += "stack:\n";
+        std::string body;
+        for (const auto &f : frames)
+            body += "  " + f + "\n";
+        s += body;
+        if (!script.empty())
+        {
+            s += "script:\n";
+            for (const auto &l : script)
+                s += l + "\n";
+        }
+        // the player's home folder is nobody's business in a public channel
+        if (const char *home = getenv("HOME"); home && strlen(home) > 1)
+            for (size_t at; (at = s.find(home)) != std::string::npos;)
+                s.replace(at, strlen(home), "~");
+        // a Discord message holds 2000 characters, the code fence included
+        if (s.size() > 1980 - 8)
+            s = s.substr(0, 1980 - 12) + "\n...\n";
+        return "```\n" + s + "```";
+    }
+
     std::string crash_report_since(int64_t since)
     {
         std::error_code ec;
@@ -1168,9 +1379,14 @@ namespace launcher
         }
         if (newest.empty())
             return {};
-        std::string text = read_text(newest);
-        if (text.size() > 6000)
-            text = text.substr(0, 6000) + "\n...";
+        std::string text = symbolize_crash_report(read_text(newest));
+        // the stack is at the top and the cause at the end (the engine log in between starts with the CPU)
+        if (text.size() > 12000)
+        {
+            const size_t log = text.find("--- engine log");
+            const size_t head = log == std::string::npos ? 4000 : std::min<size_t>(log, 6000);
+            text = text.substr(0, head) + "\n...\n" + text.substr(text.size() - 6000);
+        }
         return newest.string() + "\n\n" + text;
     }
 

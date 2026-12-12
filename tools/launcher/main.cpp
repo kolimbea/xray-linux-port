@@ -212,6 +212,8 @@ namespace
             {"crash", {"The game crashed. The report below helps to fix it — attach it to a bug report.",
                        "Игра вылетела. Отчёт ниже помогает это исправить — приложите его к сообщению об ошибке."}},
             {"copy", {"Copy report", "Скопировать отчёт"}},
+            {"copy_discord", {"Copy for Discord", "Скопировать для Discord"}},
+            {"open_logs", {"Open the logs folder", "Открыть папку логов"}},
             {"close", {"Close", "Закрыть"}},
             {"alpha", {"Alpha: expect bugs. Your GAMMA install is changed only from the Mods page.",
                        "Альфа: возможны ошибки. Установка GAMMA меняется только со страницы «Моды»."}},
@@ -2089,8 +2091,15 @@ int main(int argc, char **argv)
             ImGui::BeginChild("##report", ImVec2(0, -50 * scale), ImGuiChildFlags_Borders);
             ImGui::TextUnformatted(crash_text.c_str());
             ImGui::EndChild();
+            // the short form fits one Discord message; the full report goes as the crash_*.log file
+            if (ImGui::Button(tr("copy_discord")))
+                SDL_SetClipboardText(crash_summary(crash_text).c_str());
+            ImGui::SameLine();
             if (ImGui::Button(tr("copy")))
                 SDL_SetClipboardText(crash_text.c_str());
+            ImGui::SameLine();
+            if (ImGui::Button(tr("open_logs")))
+                open_folder(game_dir() / "appdata" / "logs");
             ImGui::SameLine();
             if (ImGui::Button(tr("close")))
             {

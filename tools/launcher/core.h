@@ -181,6 +181,12 @@ namespace launcher
     bool clear_shader_cache(std::string &error);
     // Text of the newest logs/crash_*.log written after `since` (empty if none).
     std::string crash_report_since(int64_t since);
+    // "lib.so(+0x1234)" frames of a crash report resolved with the symbol table of that file (the packages keep
+    // it), "name+0x12" in place of "+0x1234"; other lines unchanged.
+    std::string symbolize_crash_report(const std::string &report);
+    // A crash report cut to what a Discord message holds (under 2000 characters, in a code block): the version,
+    // the FATAL line, the last warnings before it, the game's own stack frames and the script stack.
+    std::string crash_summary(const std::string &report);
     // ~/.local/share/applications entry that starts the installed launcher.
     bool install_desktop_entry();
     // Rewrites that entry if the player made one with an earlier version (its icon, Exec and window class
