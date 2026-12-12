@@ -18,7 +18,9 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
    zz_shadow_follow walk/heading/shot modes): on open meadow no dark area around the actor (walk 0..33 m along the
    view, also at 12:00 and 16:00); dark ground only under tree canopies, unchanged by r__actor_shadow, r4_sun_cascade_cache/parallel_cull,
    ssfx_sss, ssfx_ao/il, r2_ssao, hud_weapon, ssfx_shadow_cascades 8/20/40, tsm/focus, sun quality, grass shadows.
-   Not reproduced -> needs tester's user.ltx + spot.
+   16:00 open hill (walk 0..55 m, "fwd 40" A/B): near ground looked darker in walk shots, but alternating
+   hud_weapon 1/0 x2 at one spot: ground left of weapon 60.4/61.0/60.3/60.6 (same); sss/ao/il/cascades/cache no
+   camera-attached change. Not reproduced -> needs tester's user.ltx + spot (or user's screenshot).
  6 Lamp box: reproduced in the guide room (volumetric on: a slab with straight edges over the desk). Not a port bug:
    XR_DIAG_VOLCLIP test showed the FrustumClipPlane/SV_ClipDistance clipping works; the shape is the spot light's
    clipped frustum (classic r2 volumetric, same code as Windows). Fixture zz_npc_shots now joins the NPC faction.

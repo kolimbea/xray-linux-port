@@ -6,7 +6,8 @@
 -- Further lines: "walk [m]" = instead, twelve shots heading N while the actor steps m (default 1.5) along x between shots (does a
 -- dark area keep its place on screen while the ground moves?); "cmd <console command>" = run it before the shots.
 -- "heading <rad>" with "walk": face that way and step along the view instead of along x.
--- "at <m>" + "shot <label>|<cmd;cmd>" lines = instead, one shot per line at x offset m after running its commands
+-- "at <m>" shifts the start along x. "shot <label>|<cmd;cmd>" lines = instead, one shot per line after running
+-- its commands, "fwd <m>" metres along the view (with "heading") or along x
 -- ("yaw <rad>" among them sets the heading).
 -- Logs "[shadow_follow] <n> <what>", then quits.
 local target, hour, t0, next_t, moved, step, base, dir = nil, nil, nil, nil, nil, nil, nil, 0
@@ -20,7 +21,7 @@ local steps = {
 	{ "yaw W hud on", function() dir = 4.7124 end, "hud_weapon on" },
 	{ "yaw W hud off", nil, "hud_weapon off" },
 }
-local cmds, walk, shots, at, heading, along = {}, nil, {}, 0, nil, nil
+local cmds, walk, shots, at, heading, along, fwd = {}, nil, {}, 0, nil, nil, 0
 local function log(s) printf("[shadow_follow] %s", s) end
 local function place()
 	local s = step and steps[step]
@@ -60,13 +61,13 @@ local function update()
 		for _, c in ipairs(cmds) do get_console():execute(c); log("cmd " .. c) end
 		if #shots > 0 then
 			steps = {}
-			for i, sh in ipairs(shots) do steps[i] = { sh[1], nil, sh[2], at } end
+			for i, sh in ipairs(shots) do steps[i] = { sh[1], nil, sh[2], fwd } end
 		elseif walk then
 			steps = {}
 			for i = 1, 12 do steps[i] = { "walk " .. i, nil, "hud_weapon on", (i - 1) * walk } end
 		end
 		base = vector():set(sm.position)
-		if walk and at ~= 0 then
+		if (walk or #shots > 0) and at ~= 0 then
 			base.x = base.x + at
 			local vid = level.vertex_id(base)
 			if vid and vid < 4294967295 then base = level.vertex_position(vid) end
@@ -77,12 +78,9 @@ local function update()
 		return
 	end
 	if step > 0 then
-		if heading and not along then
-			-- walk along the view: the first shot (offset 0) fixes the horizontal view direction
-			local d = device().cam_dir
-			local l = math.sqrt(d.x * d.x + d.z * d.z)
-			along = vector():set(d.x / l, 0, d.z / l)
-			log(string.format("along %.2f %.2f", along.x, along.z))
+		if heading and step == 1 then
+			local d = device().cam_dir -- check: should match "along"
+			log(string.format("view %.2f %.2f along %.2f %.2f", d.x, d.z, along.x, along.z))
 		end
 		get_console():execute("screenshot 1")
 		log(step .. " " .. steps[step][1])
@@ -114,7 +112,12 @@ function on_game_start()
 		local w = l:match("^walk%s*(%S*)")
 		if w then walk = tonumber(w) or 1.5 end
 		local h = l:match("^heading%s+(%S+)")
-		if h then heading = tonumber(h); dir = heading end
+		if h then
+			heading = tonumber(h) or 0; dir = heading
+			along = vector():set(math.sin(heading), 0, math.cos(heading)) -- view direction for this yaw
+		end
+		local fw = l:match("^fwd%s+(%S+)")
+		if fw then fwd = tonumber(fw) or 0 end
 		local a = l:match("^at%s+(%S+)")
 		if a then at = tonumber(a) or 0 end
 		local lab, sc = l:match("^shot%s+([^|]+)|(.*)")
