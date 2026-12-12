@@ -14,7 +14,9 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
    regress: no fallback message on l01/l05. Fallback path itself not exercised (no model lacking sets at hand).
  5 DONE no change: game inhibits idle (HasInhibit true while running).
  6 RF digits DONE (910e2f2c9). Lamp box (Dark Valley guide room): zz_npc_shots running (1100 s timeout; first run
-   timed out after 2 shots: level change is slow). Chansen crash (v0.2.3, unknown_object_animation+0x48b = the shared MotionID load of an out-of-range torso pick):
+   timed out after 2 shots: level change is slow). v0.2.4 PUBLISHED 2026-12-12 (8 assets; engine 24270ffb0, pushed; root pushed): NPC animation fallbacks, RF digits,
+   launcher crash reports. Package smoke: Chansen's save 240 s no crash. AUR not pushed, Discord not announced.
+   Chansen crash (v0.2.3, unknown_object_animation+0x48b = the shared MotionID load of an out-of-range torso pick):
    his save (build/fixture-0951/appdata/savedgames/chansen.*) on fixture-0951, 300 s: v0.2.3 no crash this time
    (out-of-range read is not always a fault); new build logs 16x "visual [actors\stalker_bandit\
    stalker_bandit_coated_novice_7] has no torso motion 1 of set 9, using another" = 24270ffb0 catches it, no crash.
