@@ -1,0 +1,26 @@
+-- Does Laser Settings (465) persist: set a value, flush like save_state does, read the file back.
+-- Gate: appdata/laser_cfg_test.txt
+local function flag()
+	local p = getFS():update_path("$app_data_root$", "") .. "laser_cfg_test.txt"
+	local f = io.open(p, "r"); if f then f:close() return true end
+end
+local done = false
+local function upd()
+	if done then return end
+	done = true
+	local L = zzz_bas_laser_control
+	local p = getFS():update_path("$game_config$", "") .. "laser_settings_user.ltx"
+	printf("[laser_cfg] path %s", p)
+	local f = io.open(p, "w"); printf("[laser_cfg] direct io.open w: %s", tostring(f ~= nil)); if f then f:write("[x]\n\ta = 1\n"); f:close() end
+	f = io.open(p, "r"); printf("[laser_cfg] direct io.open r: %s", tostring(f ~= nil)); if f then printf("[laser_cfg] content: %s", tostring(f:read("*a"))); f:close() end
+	L.on_game_start()
+	L.set_weapon_cfg("wpn_fn57", {brightness = 0.3, no_laser_alt_aim = true})
+	L.flush_user_cfg()
+	f = io.open(p, "r"); if f then printf("[laser_cfg] after flush: %s", tostring(f:read("*a"))); f:close() else printf("[laser_cfg] after flush: no file") end
+	printf("[laser_cfg] get: %s", tostring((L.get_weapon_cfg("wpn_fn57") or {}).brightness))
+	get_console():execute("quit")
+end
+function on_game_start()
+	if not flag() then return end
+	RegisterScriptCallback("actor_on_first_update", upd)
+end

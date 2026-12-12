@@ -44,6 +44,14 @@ static bool from(const std::string &rel, const fs::path &layer)
     return fs::canonical(p, ec).string().rfind(fs::canonical(layer, ec).string() + "/", 0) == 0;
 }
 
+static std::string read_all(const fs::path &p)
+{
+    std::ifstream f(p);
+    std::stringstream ss;
+    ss << f.rdbuf();
+    return ss.str();
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2)
@@ -203,6 +211,30 @@ int main(int argc, char **argv)
         check(t2.ok && from("gamedata/shaders/r3/a.ps", gl), "the layer's own file over the version it was made from");
         put(mo2 / "profiles" / "P" / "modlist.txt", "+B\n-Old\n+A\n+Sep_separator\n");
         fs::remove_all(gl);
+    }
+
+    // files the game or a mod wrote inside gamedata survive a rebuild (tester: Laser Settings lost after
+    // the GAMMA update rebuilt the overlay), as MO2 keeps them in overwrite/
+    {
+        const fs::path g = game_dir();
+        put(g / "gamedata" / "configs" / "laser_settings_user.ltx", "[wpn]\nbrightness = 0.3\n");
+        fs::remove(g / "gamedata" / "scripts" / "a.script"); // a mod's file the game rewrote
+        put(g / "gamedata" / "scripts" / "a.script", "written\n");
+        keep_game_writes(g, dir / "data" / "xray-native" / "kept"); // what run_game does when the game exits
+        Task t;
+        build_overlay(t, c);
+        check(t.ok, "rebuild: " + t.error);
+        check(read_all(g / "gamedata" / "configs" / "laser_settings_user.ltx") == "[wpn]\nbrightness = 0.3\n" &&
+                  !fs::is_symlink(g / "gamedata" / "configs" / "laser_settings_user.ltx"),
+              "a mod's settings file the game wrote survives the rebuild");
+        check(read_all(g / "gamedata" / "scripts" / "a.script") == "written\n" && !fs::is_symlink(g / "gamedata" / "scripts" / "a.script"),
+              "a rewritten mod file stays the player's copy");
+        check(read_all(local / "topdir" / "gamedata" / "scripts" / "a.script") == "top\n", "the mod's own file untouched");
+        put(g / "gamedata" / "configs" / "laser_settings_user.ltx", "[wpn]\nbrightness = 0.5\n");
+        Task t2;
+        build_overlay(t2, c); // the launcher did not see the game exit: taken before the rebuild deletes it
+        check(read_all(g / "gamedata" / "configs" / "laser_settings_user.ltx") == "[wpn]\nbrightness = 0.5\n",
+              "a write the launcher did not see is kept by the rebuild itself");
     }
 
     std::printf(fails == 0 ? "all checks passed\n" : "FAILED %d\n", fails);

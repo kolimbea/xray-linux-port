@@ -70,6 +70,9 @@ namespace launcher
 
     fs::path data_dir();
     fs::path game_dir();
+    // Files the game or a mod wrote inside <game>/gamedata (regular files; everything the overlay puts there is a link)
+    // are copied to <keep>/gamedata, so an overlay rebuild puts them back, as MO2 keeps such writes in overwrite/.
+    void keep_game_writes(const fs::path &game, const fs::path &keep);
     fs::path versions_dir();
     // The launcher's copy of the player's MO2 instance (mo2.h sync_copy): every reader and writer of the
     // launcher works on it, the player's instance (Config::mo2_dir) is only read. prepare_mo2 makes it or

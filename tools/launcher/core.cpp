@@ -841,6 +841,20 @@ namespace launcher
         finish("");
     }
 
+    void keep_game_writes(const fs::path &game, const fs::path &keep)
+    {
+        std::error_code ec;
+        for (auto it = fs::recursive_directory_iterator(game / "gamedata", ec); !ec && it != fs::recursive_directory_iterator();
+             it.increment(ec))
+        {
+            if (it->is_symlink(ec) || !it->is_regular_file(ec))
+                continue;
+            const fs::path dst = keep / fs::relative(it->path(), game, ec);
+            fs::create_directories(dst.parent_path(), ec);
+            fs::copy_file(it->path(), dst, fs::copy_options::overwrite_existing, ec);
+        }
+    }
+
     void build_overlay(Task &task, Config &config)
     {
         task.set_status("reading the mod list");
@@ -858,11 +872,12 @@ namespace launcher
         const fs::path game = game_dir();
         fs::create_directories(game);
         task.set_status("linking " + std::to_string(plan.winners.size()) + " files");
-        for (const char *d : {"db", "gamedata"})
-            fs::remove_all(game / d, ec);
         // files the game writes inside gamedata (MO2 sends those writes to overwrite/): copies, kept
         static const char *const writable[] = {"gamedata/configs/axr_options.ltx"};
         const fs::path keep = data_dir() / "kept";
+        keep_game_writes(game, keep); // also what an earlier run wrote, if the launcher did not see the game exit
+        for (const char *d : {"db", "gamedata"})
+            fs::remove_all(game / d, ec);
         size_t done = 0;
         for (const auto &[rel, from] : plan.winners)
         {
@@ -882,6 +897,18 @@ namespace launcher
             else
                 fs::create_symlink(src, dst, ec);
         }
+        // what the game and mods wrote (mod settings files such as laser_settings_user.ltx) wins over the mods
+        for (auto it = fs::recursive_directory_iterator(keep / "gamedata", ec); !ec && it != fs::recursive_directory_iterator();
+             it.increment(ec))
+        {
+            if (!it->is_regular_file(ec))
+                continue;
+            const fs::path dst = game / fs::relative(it->path(), keep, ec);
+            fs::create_directories(dst.parent_path(), ec);
+            fs::remove(dst, ec); // a link to a mod's file: replaced, never written through
+            fs::copy_file(it->path(), dst, ec);
+        }
+        ec.clear();
         for (const auto &[rel, from] : plan.appdata) // copied once; the player's settings are never overwritten
         {
             const fs::path dst = game / rel;
@@ -1099,11 +1126,7 @@ namespace launcher
             return -1;
         int status = 0;
         waitpid(pid, &status, 0);
-        std::error_code ec;
-        const fs::path kept = data_dir() / "kept" / "gamedata" / "configs";
-        fs::create_directories(kept, ec);
-        fs::copy_file(game_dir() / "gamedata" / "configs" / "axr_options.ltx", kept / "axr_options.ltx",
-                      fs::copy_options::overwrite_existing, ec);
+        keep_game_writes(game_dir(), data_dir() / "kept");
         return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
     }
 
