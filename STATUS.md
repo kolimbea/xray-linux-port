@@ -15,7 +15,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
  5 DONE no change: game inhibits idle (HasInhibit true while running).
  6 RF digits DONE (910e2f2c9). Lamp box (Dark Valley guide room): zz_npc_shots running (1100 s timeout; first run
    timed out after 2 shots: level change is slow). Floating shadow: still needs tester's user.ltx.
- 7 before release: regress OK; GAMMA 0.9.5.1 fixture (build/fixture-0951) + summer fixture runs still to do.
+ 6 Lamp box: reproduced in the guide room (volumetric on: a slab with straight edges over the desk). Not a port bug:
+   XR_DIAG_VOLCLIP test showed the FrustumClipPlane/SV_ClipDistance clipping works; the shape is the spot light's
+   clipped frustum (classic r2 volumetric, same code as Windows). Fixture zz_npc_shots now joins the NPC faction.
+ 7 DONE: regress fixture-gamma OK; fixture-0951 and fixture-summer: references made with the v0.2.3 package
+   (build/regress_0951, build/regress_summer), new build OK (one Bar view differs: random PDA message / TV).
  Nothing pushed since v0.2.3 (engine 910e2f2c9, 24270ffb0; root 32c208f + STATUS).
 (2026-12-12 ~03:30) RF receiver flicker FIXED (engine, see log "UI: strict weak ordering"): CUITextureMaster sh_pair
 operator< was not a strict weak ordering (upstream bug, shared_str compares by address) -> m_shaders lost keys in some
