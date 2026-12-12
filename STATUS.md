@@ -7,6 +7,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+(2026-12-12) dgarcia crash #2 (v0.2.2): SIGSEGV 0x4 in CStalkerAnimationManager::unknown_object_animation:
+free mental state + non-stand body state -> animation[7+movement_type].A empty, A[1] read. Same code upstream (Windows
+would crash the same). Guard + fallback (stand set, then aim motions) in unknown_object_animation and
+no_object_animation: engine commit (see log). Not reproduced (needs a crouched free NPC holding a non-weapon item);
+regress --no-perf OK (also covers 591ea58c5). Unpushed engine: c0c1c1797, 591ea58c5, this one.
 21:30 (2026-12-11) tester bugs: (2) save delete from the menu did nothing on disk: FIXED engine 591ea58c5
 (LocatorAPI unlink/rename with backslash names; fixture zz_delete_save_test: v0.2.2 3 files left, now 0).
 (1) RF receiver digits flicker: fixture zz_rf_test (gives detector_radio, shows it). Digits = item_radio.script
