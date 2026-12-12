@@ -306,6 +306,28 @@ namespace launcher
         return v;
     }
 
+    fs::path newer_installed_launcher()
+    {
+        if (const char *no = getenv("XR_LAUNCHER_NO_HANDOFF"); no && *no)
+            return {};
+        std::error_code ec;
+        const fs::path pkg = exe_dir().parent_path();
+        std::string own = read_text(pkg / "VERSION");
+        own.erase(std::remove_if(own.begin(), own.end(), [](char c) { return std::isspace((unsigned char)c); }), own.end());
+        if (own.empty())
+            return {};
+        for (const std::string &tag : installed_versions()) // newest first
+        {
+            const fs::path exe = versions_dir() / tag / "bin" / "xray-launcher";
+            if (!fs::exists(exe, ec))
+                continue;
+            if (!version_newer(tag, own) || fs::equivalent(versions_dir() / tag, pkg, ec))
+                return {};
+            return exe;
+        }
+        return {};
+    }
+
     std::string adopt_running_package()
     {
         std::error_code ec;

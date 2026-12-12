@@ -187,4 +187,10 @@ namespace launcher
     // change between versions); does nothing in a Flatpak or when there is none. False if rewriting failed.
     bool refresh_desktop_entry();
     bool version_newer(const std::string &a, const std::string &b); // a > b, "v0.2.1" style tags
+    // The launcher of the newest installed version (versions/<tag>/bin/xray-launcher) when it is newer than the
+    // package this launcher runs from (its VERSION file): an AppImage or a Steam shortcut keeps starting the file the
+    // player downloaded, and an engine update installed from it would otherwise never update the launcher they see.
+    // Empty when this one is the newest, has no VERSION (a development build, the desktop entry's copy) or
+    // XR_LAUNCHER_NO_HANDOFF is set.
+    fs::path newer_installed_launcher();
 } // namespace launcher

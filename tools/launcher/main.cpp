@@ -22,6 +22,8 @@
 #include <sstream>
 #include <mutex>
 #include <cstring>
+#include <cerrno>
+#include <unistd.h>
 #include <ctime>
 #include <map>
 #include <string>
@@ -1752,6 +1754,15 @@ static int command_line(int argc, char **argv)
 
 int main(int argc, char **argv)
 {
+    // hand over to a newer launcher an engine update installed (the player keeps starting the old AppImage)
+    if (const fs::path newer = launcher::newer_installed_launcher(); !newer.empty())
+    {
+        setenv("XR_LAUNCHER_NO_HANDOFF", "1", 1);
+        argv[0] = const_cast<char *>(newer.c_str());
+        execv(newer.c_str(), argv);
+        fprintf(stderr, "launcher: cannot start %s: %s\n", newer.c_str(), strerror(errno));
+        unsetenv("XR_LAUNCHER_NO_HANDOFF");
+    }
     // the launcher writes only into its own data folder: never into the player's MO2 instance (it works on
     // a copy, mo2_copy_dir) nor through a link of that copy into the original
     launcher::mo2::set_write_root(launcher::data_dir());
