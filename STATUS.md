@@ -14,7 +14,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
    regress: no fallback message on l01/l05. Fallback path itself not exercised (no model lacking sets at hand).
  5 DONE no change: game inhibits idle (HasInhibit true while running).
  6 RF digits DONE (910e2f2c9). Lamp box (Dark Valley guide room): zz_npc_shots running (1100 s timeout; first run
-   timed out after 2 shots: level change is slow). Floating shadow (2026-12-12, fixture-summer SSS24+Atmos 8.2, 08:00 clear,
+   timed out after 2 shots: level change is slow). Chansen crash (v0.2.3, unknown_object_animation+0x48b = the shared MotionID load of an out-of-range torso pick):
+   his save (build/fixture-0951/appdata/savedgames/chansen.*) on fixture-0951, 300 s: v0.2.3 no crash this time
+   (out-of-range read is not always a fault); new build logs 16x "visual [actors\stalker_bandit\
+   stalker_bandit_coated_novice_7] has no torso motion 1 of set 9, using another" = 24270ffb0 catches it, no crash.
+   Floating shadow (2026-12-12, fixture-summer SSS24+Atmos 8.2, 08:00 clear,
    zz_shadow_follow walk/heading/shot modes): on open meadow no dark area around the actor (walk 0..33 m along the
    view, also at 12:00 and 16:00); dark ground only under tree canopies, unchanged by r__actor_shadow, r4_sun_cascade_cache/parallel_cull,
    ssfx_sss, ssfx_ao/il, r2_ssao, hud_weapon, ssfx_shadow_cascades 8/20/40, tsm/focus, sun quality, grass shadows.
