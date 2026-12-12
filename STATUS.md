@@ -7,6 +7,10 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+(2026-12-12) Slothboi: Laser Settings (465) menu values lost after GAMMA 0.9.5.1. Engine OK (fixture zz_laser_cfg_test:
+the mod writes/reads gamedata\configs\laser_settings_user.ltx). Cause = launcher: build_overlay deleted game/gamedata, kept
+only axr_options.ltx. Fixed (root commit, keep_game_writes; test launcher_overlay passes). Note: the mod writes the file
+only on game save (save_state -> flush_user_cfg). Needs a launcher release to reach testers.
 (2026-12-12) dgarcia crash #2 (v0.2.2): SIGSEGV 0x4 in CStalkerAnimationManager::unknown_object_animation:
 free mental state + non-stand body state -> animation[7+movement_type].A empty, A[1] read. Same code upstream (Windows
 would crash the same). Guard + fallback (stand set, then aim motions) in unknown_object_animation and
