@@ -7,6 +7,28 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+(2026-12-12) PLAN "true PiP" (user: "Так"): port the single-frame scope pass of TheLostInPlace/xray-monolith-pip
+(remote `lostpip`, core: src/Layers/xrRenderPC_R4/svp_render.cpp renderViewports, svp_target.cpp, r4_rendertarget.cpp
+CRenderTarget(name,w,h)+SetActive). Ours now = stock SVP: every 2nd frame (frameDelay 2) a hidden full frame from the
+scope camera -> rtSVP. Steps (engine only, GAMMA lens shaders keep sampling rtSVP):
+ A CRenderTarget(name,w,h): screen-size RTs get "$<name>" copies; SetActive swaps stock-named CTextures with
+   CTexture::surface_swap (no per-frame view creation); main path byte-identical when name==nullptr. Regress.
+ B CRender: keep main graph, 2nd gbuffer from scope camera into TargetSVP, shared shadow maps (dual accumulate hook
+   in sun/lights), SVP combine -> rtSVP; IsSVPFrame false + Present every frame when r__true_pip 1 (cvar, default 0 first).
+ C grass instance spans once per frame for both passes; D prewarm TargetSVP at load; E svp frustum cull of statics.
+ Verify: zz_pip_test (appdata/pip_test.txt) lens frames + scoped fps 2 runs before/after. Credit TheLostInPlace (m22).
+ PROGRESS (engine uncommitted in build/mt-wt, built OK), tests in Bar (zz_pip_test, forced wpn_ak74_n_pka, lens fov 15;
+   scratchpad pip.sh = shot_tour-like runner, appdata ltx user_shots_twin / user_shots_truepip):
+   A svp_rtset (57 twins via CRT::swap_storage + 4 surface_set aliases swapped with partner textures) VERIFIED:
+     r__svp_twin_test 1 frames = stock (hip and aimed shots match; other rows differ only by stock's hidden SVP frame).
+   OOM cause found and fixed: alias scan called surface_peek() on every texture -> loaded all streamed textures (+8 GB
+     shmem, kernel OOM killed the game, the earlier "system low on memory" kills). Scan now only "$user$*" textures.
+     Note: stock GAMMA run itself = 13.6 GB RSS, GPU 3.7/4 GB on this laptop; twins at full size +0.4 GB.
+   B0 r__true_pip 1 WORKS: lens shows the magnified view every frame (no hidden frame in screenshots), no crash.
+     Cost = same as stock (both views full size): GPU 68.8 ms per shown frame vs stock 30.7 ms x2 frames.
+     Open: lens image darker/more contrast than stock's (bush in lens darker) -> compare which pass differs.
+   NEXT B1: scope at reduced scale (r__svp_scale, lens is a small disc), shared shadow maps / kept graph; then regress
+     r__true_pip 0 (tools/regress.sh) before committing the engine.
 (2026-12-12 ~04:30) user plan items 3-7 ("Делай"):
  3 DONE launcher 32c208f: crash report symbolized from the package's .symtab (local fns, return addr-1), demangled,
    stack + log tail kept; buttons Copy for Discord (<2000 chars, home as ~), Copy report, Open logs. test launcher_crash.

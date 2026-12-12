@@ -2,7 +2,7 @@
 # Screenshot tour (gamedata/scripts/zz_shot_tour.script of the fixture): loads the autotest save, visits
 # the tour's places on several levels, four views each, then quits. Headless (tools/headless.sh).
 #   tools/shot_tour.sh <out-dir> [timeout_s=2400] [extra engine args...]
-# Env: XR_FIXTURE (default build/fixture-gamma), XR_REAL_BIN (default build/monolith/xray_vk),
+# Env: XR_FIXTURE (default build/fixture-gamma), XR_REAL_BIN (default build/monolith/xray_vk), TOUR_START (first target, 1),
 #      LTX (default user_shots.ltx). The GAMMA install is mounted read-only.
 # Output: the screenshots and the engine log in <out-dir>.
 set -u
@@ -16,7 +16,7 @@ LOG=$APP/logs/xray_$(id -un).log
 [ -f "$FIX/gamedata/scripts/zz_shot_tour.script" ] || { echo "no zz_shot_tour.script in $FIX"; exit 1; }
 mkdir -p "$APP/screenshots"
 before=$(ls "$APP/screenshots" | wc -l)
-echo 1 > "$APP/shot_tour.txt"
+echo "${TOUR_START:-1}" > "$APP/shot_tour.txt"
 rm -f "$LOG"
 cd "$FIX" || exit 1
 XR_NO_MSGBOX=1 timeout "$TIMEOUT" bwrap --die-with-parent --dev-bind / / --ro-bind "$HOME/Games/gamma" "$HOME/Games/gamma" \

@@ -1,0 +1,344 @@
+-- PIP scope test (test fixture only, not part of GAMMA). Active only while appdata\pip_test.txt exists:
+-- gives the actor a weapon whose scope has a second-viewport lens (scope_lense_fov > 0), aims down the
+-- scope, takes screenshots (hip, aimed, aimed later), then quits.
+local t0, step, next_t, sec, done, forced, waited, ticks, start_pos, series, aim_con_done
+local function log(s) printf("[pip_test] %s", s) end
+
+-- zoomed field of view of a scope (scopes list entry -> scope_name section); smaller = stronger
+local function scope_zoom(sc)
+	if not ini_sys:section_exist(sc) then return 0 end
+	local sect = ini_sys:r_string_ex(sc, "scope_name") or sc
+	if not ini_sys:section_exist(sect) then sect = sc end
+	local zf = ini_sys:r_float_ex(sect, "scope_zoom_factor") or 0
+	local zmin = ini_sys:r_float_ex(sect, "min_scope_zoom_factor") or 0
+	if zmin > 0 and (zf <= 0 or zmin < zf) then zf = zmin end
+	return zf
+end
+
+-- the weapon variant (base_scope section) with the strongest scope of all weapons
+local function list_strong()
+	ini_sys:section_for_each(function(v)
+		if string.find(v, "_hud$") or not ini_sys:line_exist(v, "ammo_class") then return end
+		if not (string.find(v, "_marchf$") or string.find(v, "_leupold$") or string.find(v, "_1p59$") or string.find(v, "_pso1m21$")) then return end
+		local f = function(k) return tostring(ini_sys:r_string_ex(v, k)) end
+		log(string.format("strong %s zf=%s min=%s dyn=%s steps=%s lense=%s scope_texture=%s", v, f("scope_zoom_factor"),
+			f("min_scope_zoom_factor"), f("scope_dynamic_zoom"), f("zoom_step_count"), f("scope_lense_fov"), f("scope_texture")))
+	end)
+end
+
+local function find_weapon()
+	local list = {}
+	ini_sys:section_for_each(function(s)
+		if string.find(s, "_hud$") or not ini_sys:line_exist(s, "ammo_class") or not ini_sys:line_exist(s, "scopes") then return end
+		if (ini_sys:r_float_ex(s, "inv_weight") or 0) <= 0 then return end
+		for _, sc in ipairs(str_explode(ini_sys:r_string_ex(s, "scopes") or "", ",")) do
+			local v = s .. "_" .. sc
+			if sc ~= "" and ini_sys:section_exist(v) then
+				local zf = scope_zoom(sc)
+				if zf > 0 then list[#list + 1] = {v, zf, sc, (ini_sys:r_float_ex(v, "scope_lense_fov") or 0) > 0} end
+			end
+		end
+	end)
+	table.sort(list, function(x, y) return x[2] < y[2] end)
+	local shown = {}
+	for i = 1, #list do if i <= 8 or i > #list - 8 then shown[#shown + 1] = i end end
+	for _, i in ipairs(shown) do
+		log(string.format("candidate %s scope %s zoom_factor %.2f pip %s", list[i][1], list[i][3], list[i][2], tostring(list[i][4])))
+	end
+	return list[1] and list[1][1]
+end
+
+-- highest magnification of a 3DSS scope ("magnifications = 3-24" or "4"), 0 if not a 3DSS scope
+local function magnification(sc)
+	local m = ini_sys:r_string_ex(sc, "magnifications")
+	if not m then return 0 end
+	local best = 0
+	for x in string.gmatch(m, "[%d%.]+") do best = math.max(best, tonumber(x) or 0) end
+	return best
+end
+
+-- weapon variants with a magnifying 3DSS scope, one per scope, in section order
+local function survey_list()
+	local by_scope, scopes = {}, {}
+	ini_sys:section_for_each(function(s)
+		if string.find(s, "_hud$") or not ini_sys:line_exist(s, "ammo_class") or not ini_sys:line_exist(s, "scopes") then return end
+		if (ini_sys:r_float_ex(s, "inv_weight") or 0) <= 0 then return end
+		for _, sc in ipairs(str_explode(ini_sys:r_string_ex(s, "scopes") or "", ",")) do
+			local v = s .. "_" .. sc
+			if sc ~= "" and not by_scope[sc] and ini_sys:section_exist(v) and ini_sys:section_exist(v .. "_hud")
+				and ini_sys:section_exist(sc) and magnification(sc) >= 3 then
+				by_scope[sc] = v; scopes[#scopes + 1] = sc
+			end
+		end
+	end)
+	table.sort(scopes)
+	local list = {}
+	for _, sc in ipairs(scopes) do list[#list + 1] = by_scope[sc] end
+	return list
+end
+
+local survey, si, sstep, hip_shot
+function survey_update(now)
+	next_t = next_t or now
+	if now < next_t then return end
+	db.actor.radiation = -1
+	local zoom = bind_to_dik(key_bindings.kWPN_ZOOM)
+	if not survey then
+		survey = survey_list(); si = 0; sstep = 0
+		log("survey: " .. #survey .. " weapons")
+		-- thermal sights spawn with a dead battery (3DSS for GAMMA): optionally run them on a full one
+		if os.getenv("PIP_TEST_BATTERY") and z_3dss_thermal_battery and z_3dss_thermal_battery.get_shader_charge then
+			local orig = z_3dss_thermal_battery.get_shader_charge
+			z_3dss_thermal_battery.get_shader_charge = function(...)
+				local c = orig(...)
+				return c >= 0 and 1 or c
+			end
+			log("survey: thermal batteries forced full")
+		end
+		-- 3DSS Transparent Sights (MCM, on by default): optionally off
+		if os.getenv("PIP_TEST_NO_TRANSPARENT") and z_3d_scopes_mcm and z_3d_scopes_mcm.get_config then
+			local orig_cfg = z_3d_scopes_mcm.get_config
+			z_3d_scopes_mcm.get_config = function(key, ...)
+				if key == "shader_switcher" then return false end
+				return orig_cfg(key, ...)
+			end
+			log("survey: 3DSS transparent sights off")
+		end
+		level.set_weather("w_clear1", true)
+		get_console():execute("wpn_aim_toggle on")
+		local sm = SIMBOARD.smarts_by_names["bar_zastava_dogs_lair"]
+		if sm then db.actor:set_actor_position(sm.position) end
+		next_t = now + 1000
+		return
+	end
+	local w = db.actor:active_item(); w = w and w:cast_Weapon()
+	if sstep == 0 then
+		si = si + 1
+		if si > #survey or si > tonumber(os.getenv("PIP_SURVEY_MAX") or "40") then
+			done = true; log("survey: done"); get_console():execute("quit"); return
+		end
+		alife_create_item(survey[si], db.actor)
+		sstep = 1; next_t = now + 1500
+	elseif sstep == 1 then
+		local obj = db.actor:object(survey[si])
+		if not obj then log("survey: no " .. survey[si]); sstep = 0; return end
+		db.actor:make_item_active(obj)
+		db.actor:set_actor_direction(0.35, -0.03)
+		sstep = 2; next_t = now + 2500; waited = 0
+	elseif sstep == 2 then
+		if not w or w:IsPending() then waited = waited + 1; if waited < 20 then next_t = now + 500; return end end
+		if os.getenv("PIP_SURVEY_HIP") and not hip_shot then
+			hip_shot = true
+			get_console():execute("screenshot 1")
+			log(string.format("survey: hip shot %d %s", si, survey[si]))
+			next_t = now + 1200
+			return
+		end
+		hip_shot = nil
+		level.press_action(zoom); level.release_action(zoom)
+		sstep = 3; next_t = now + 2500
+	elseif sstep == 3 then
+		get_console():execute("screenshot 1")
+		local sc = ini_sys:r_string_ex(survey[si], "scopes") -- the variant's own scope: section suffix
+		log(string.format("survey: shot %d %s zoomed %s", si, survey[si], tostring(w and w:IsZoomed())))
+		sstep = 4; next_t = now + 1200
+	else
+		if w and w:IsZoomed() then level.press_action(zoom); level.release_action(zoom) end
+		local obj = db.actor:object(survey[si])
+		db.actor:activate_slot(0)
+		if obj then alife_release_id(obj:id()) end
+		sstep = 0; next_t = now + 1500
+	end
+end
+
+local function update()
+	local now = time_global()
+	if not t0 then t0 = now; log("first actor update, mode " .. tostring(forced)); return end
+	if forced == "check" and not done then
+		if os.getenv("PIP_TEST_GOD") then db.actor.health = 1 end
+		ticks = (ticks or 0) + 1
+		if ticks % 200 == 1 then log(string.format("update %d, %d ms since first", ticks, now - t0)) end
+	end
+	if now - t0 < 20000 or done then return end
+	if forced == "check" then -- loaded save: is the scoped rifle there
+		local wpn = db.actor:object("wpn_sr25_marchf")
+		local ammo = 0
+		db.actor:iterate_inventory(function(_, o) if o:section() == "ammo_7.62x51_fmj" then ammo = ammo + o:ammo_get_count() end end, nil)
+		log(string.format("check: level %s, wpn_sr25_marchf %s, scope attached %s, ammo 7.62x51 %d", level.name(),
+			tostring(wpn ~= nil), tostring(wpn and wpn:cast_Weapon() and wpn:cast_Weapon():IsScopeAttached()), ammo))
+		done = true; get_console():execute("quit"); return
+	end
+	db.actor.health = 1
+	if forced == "survey" then -- one aimed shot per 3DSS magnifying scope (one weapon each)
+		survey_update(now)
+		return
+	end
+	if forced == "aim" then -- loaded save: aim the active scoped rifle, shots at both ends of the zoom range
+		local w = db.actor:active_item(); w = w and w:cast_Weapon()
+		step = step or 0
+		next_t = next_t or now
+		if now < next_t then return end
+		if series then -- slowed aim animation: one shot per second of wall time (names have a 1 s resolution)
+			series = series + 1
+			get_console():execute("screenshot 1"); log("aim: series shot " .. series .. " at " .. now)
+			if series >= 8 then series = nil; get_console():execute("time_factor 1"); next_t = now + 2000
+			else next_t = now + 1100 end
+			return
+		end
+		db.actor.radiation = -1
+		local zoom = bind_to_dik(key_bindings.kWPN_ZOOM)
+		if step == 0 then
+			local obj = db.actor:object("wpn_sr25_marchf")
+			if not obj then log("aim: no wpn_sr25_marchf"); done = true; get_console():execute("quit"); return end
+			level.set_weather("w_clear1", true)
+			if os.getenv("PIP_TEST_OUTDOOR") then -- the bright first shooting spot (the save is indoors)
+				local sm = SIMBOARD.smarts_by_names["bar_zastava_dogs_lair"]
+				if sm then db.actor:set_actor_position(sm.position); log("aim: at bar_zastava_dogs_lair") end
+			end
+			-- experiments: console commands after the scripts' own settings (z_3d_init forces r__3Dfakescope 1)
+			for c in string.gmatch(os.getenv("PIP_TEST_CON") or "", "[^;]+") do get_console():execute(c); log("aim: console " .. c) end
+			db.actor:make_item_active(obj)
+			db.actor:set_actor_direction(0.35, -0.03)
+			get_console():execute("wpn_aim_toggle on")
+			next_t = now + 4000
+		elseif step == 1 then
+			if not w or w:IsPending() then next_t = now + 500; return end
+			if os.getenv("PIP_TEST_SERIES") then get_console():execute("time_factor 0.05") end
+			level.press_action(zoom); level.release_action(zoom)
+			next_t = now + 3000
+			if os.getenv("PIP_TEST_SERIES") then series = 0; next_t = now + 300 end
+		elseif step == 2 and os.getenv("PIP_TEST_CON_AIM") and not aim_con_done then
+			-- experiments after aiming (the scope view mod sets hud_fov on zoom in)
+			aim_con_done = true
+			for c in string.gmatch(os.getenv("PIP_TEST_CON_AIM"), "[^;]+") do get_console():execute(c); log("aim: console after aiming " .. c) end
+			next_t = now + 1500
+			return
+		elseif step == 2 then
+			log("aim: hud_fov " .. tostring(get_console():get_float("hud_fov")))
+			log("aim: zoomed " .. tostring(w and w:IsZoomed()) .. ", factor " .. tostring(w and w:GetZoomFactor()))
+			local it = db.actor:active_item()
+			local sec = it and it:section() or "?"
+			local scn = ini_sys:r_string_ex(sec, "scope_name") or "?"
+			log(string.format("aim: sec %s scope_name %s scope_texture(sec) %s scope_texture(scope) %s texture zoom %s zoom type %s",
+				sec, scn, tostring(ini_sys:r_string_ex(sec, "scope_texture")),
+				tostring(ini_sys:section_exist(scn) and ini_sys:r_string_ex(scn, "scope_texture")),
+				tostring(w and w.IsTextureZoomActive and w:IsTextureZoomActive()), tostring(w and w:GetZoomType())))
+			get_console():execute("screenshot 1"); log("aim: screenshot weakest zoom")
+			next_t = now + 1000
+		elseif step == 3 then
+			if w then w:SetZoomFactor(w:GetScopeZoomFactor()) end
+			next_t = now + 2500
+		elseif step == 4 then
+			log("aim: zoomed " .. tostring(w and w:IsZoomed()) .. ", factor " .. tostring(w and w:GetZoomFactor()))
+			get_console():execute("screenshot 1"); log("aim: screenshot strongest zoom")
+			next_t = now + 2000
+		else
+			done = true; log("aim: done"); get_console():execute("quit"); return
+		end
+		step = step + 1
+		return
+	end
+	if not step then
+		sec = find_weapon()
+		if forced and ini_sys:section_exist(forced) then sec = forced end
+		if forced == "list" then list_strong() end
+		if forced == "list" then log("listed"); done = true; get_console():execute("quit"); return end
+		if not sec then log("no weapon with scope_lense_fov"); done = true; get_console():execute("quit"); return end
+		log("weapon " .. sec .. ", scope_lense_fov " .. tostring(ini_sys:r_float_ex(sec, "scope_lense_fov")))
+		alife_create_item(sec, db.actor)
+		local ammo = str_explode(ini_sys:r_string_ex(sec, "ammo_class") or "", ",")[1]
+		if ammo and ammo ~= "" then
+			for i = 1, 4 do alife_create_item(ammo, db.actor) end
+			log("ammo " .. ammo .. " x4")
+		end
+		level.set_weather("w_clear1", true)
+		local h = level.get_time_hours()
+		if h < 10 or h > 15 then level.change_game_time(0, (12 - h) % 24, 0) end
+		get_console():execute("hud_draw on")
+		-- outdoors: the farthest smart terrain of this level within 150 m
+		local here, best, bd = db.actor:position(), nil, 0
+		start_pos = vector():set(here)
+		for n, sm in pairs(SIMBOARD.smarts_by_names) do
+			if game_graph():vertex(sm.m_game_vertex_id):level_id() == game_graph():vertex(db.actor:game_vertex_id()):level_id() then
+				local d = sm.position:distance_to(here)
+				if d > bd and d < 150 then best, bd = sm, d end
+			end
+		end
+		if best then db.actor:set_actor_position(best.position); log("at " .. best:name()) end
+		step, next_t = 0, now + 3000
+		return
+	end
+	if now < next_t then return end
+	db.actor.radiation = -1 -- no radiation colour effect over the view
+	local zoom = bind_to_dik(key_bindings.kWPN_ZOOM)
+	local inc = bind_to_dik(key_bindings.kWPN_ZOOM_INC)
+	local w = db.actor:active_item(); w = w and w:cast_Weapon()
+	if step == 0 then
+		local obj = db.actor:object(sec)
+		if not obj then log("weapon not in inventory yet"); next_t = now + 1000; return end
+		db.actor:make_item_active(obj)
+		db.actor:set_actor_direction(0.35, -0.03)
+		next_t = now + 4000
+	elseif step == 1 then
+		get_console():execute("screenshot 1"); log("screenshot hip")
+		-- toggle mode: one press aims (in hold mode any later event of the key leaves the scope)
+		get_console():execute("wpn_aim_toggle on")
+		next_t = now + 500
+	elseif step == 2 then
+		-- a busy weapon (draw / inspect animation) ignores the zoom key
+		if not w or w:IsPending() then
+			waited = (waited or 0) + 1
+			if waited < 60 then next_t = now + 500; return end
+			log("weapon still busy after 30 s")
+		end
+		level.press_action(zoom); level.release_action(zoom)
+		next_t = now + 3000
+	elseif step == 3 then
+		log("zoomed: " .. tostring(w and w:IsZoomed()))
+		get_console():execute("screenshot 1"); log("screenshot aimed, lowest zoom")
+		next_t = now + 500
+	elseif step == 4 then
+		-- the strongest zoom of the scope (the wheel is not a key press_action can send)
+		local before = w and w:GetZoomFactor()
+		if w then w:SetZoomFactor(w:GetScopeZoomFactor()) end -- a field of view: the smallest is the strongest
+		log(string.format("zoom factor %s -> %s (scope %s .. %s)", tostring(before), tostring(w and w:GetZoomFactor()),
+			tostring(w and w:GetScopeZoomFactor()), tostring(w and w:GetMinScopeZoomFactor())))
+		step = 39
+		next_t = now + 200
+	elseif step == 40 then
+		-- 20 s aimed: the vk stats lines between the hold markers give the scoped frame time
+		log("hold begin"); next_t = now + 20000
+	elseif step == 41 then
+		log("hold end")
+		get_console():execute("screenshot 1"); log("screenshot aimed, highest zoom, zoomed " .. tostring(w and w:IsZoomed()))
+		db.actor:set_actor_direction(1.9, -0.01)
+		next_t = now + 2500
+	elseif step == 42 then
+		get_console():execute("screenshot 1"); log("screenshot aimed, highest zoom, turned")
+		level.press_action(zoom); level.release_action(zoom) -- out of the scope
+		get_console():execute("wpn_aim_toggle off")
+		next_t = now + 2000
+	elseif step == 43 then
+		-- the save is for playing: back at the start point (the shooting spot is a dog lair in a radiation zone)
+		if start_pos then db.actor:set_actor_position(start_pos) end
+		db.actor.radiation = -1
+		next_t = now + 3000
+	elseif step == 44 then
+		db.actor.radiation = -1
+		get_console():execute("save pip_scope"); log("saved pip_scope at " .. tostring(db.actor:position()))
+		next_t = now + 5000
+	else
+		done = true; log("done"); get_console():execute("quit")
+		return
+	end
+	step = step + 1
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "pip_test.txt", "r")
+	if not f then return end
+	forced = f:read("*l"); f:close()
+	log("on_game_start, mode " .. tostring(forced))
+	if forced == "1" or forced == "" then forced = nil end
+	RegisterScriptCallback("actor_on_update", update)
+end
