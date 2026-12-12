@@ -7,6 +7,16 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+(2026-12-12 ~04:30) user plan items 3-7 ("Делай"):
+ 3 DONE launcher 32c208f: crash report symbolized from the package's .symtab (local fns, return addr-1), demangled,
+   stack + log tail kept; buttons Copy for Discord (<2000 chars, home as ~), Copy report, Open logs. test launcher_crash.
+ 4 DONE engine 24270ffb0: all stalker torso/legs/in-place/fx lookups bounds-checked with fallbacks, logged (16x);
+   regress: no fallback message on l01/l05. Fallback path itself not exercised (no model lacking sets at hand).
+ 5 DONE no change: game inhibits idle (HasInhibit true while running).
+ 6 RF digits DONE (910e2f2c9). Lamp box (Dark Valley guide room): zz_npc_shots running (1100 s timeout; first run
+   timed out after 2 shots: level change is slow). Floating shadow: still needs tester's user.ltx.
+ 7 before release: regress OK; GAMMA 0.9.5.1 fixture (build/fixture-0951) + summer fixture runs still to do.
+ Nothing pushed since v0.2.3 (engine 910e2f2c9, 24270ffb0; root 32c208f + STATUS).
 (2026-12-12 ~03:30) RF receiver flicker FIXED (engine, see log "UI: strict weak ordering"): CUITextureMaster sh_pair
 operator< was not a strict weak ordering (upstream bug, shared_str compares by address) -> m_shaders lost keys in some
 sessions, digits drew with an empty shader; cleared every 200 frames -> flicker. zz_rf_test: before 2/3 sessions without
