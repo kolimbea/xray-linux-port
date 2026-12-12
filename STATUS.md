@@ -26,7 +26,11 @@ scope camera -> rtSVP. Steps (engine only, GAMMA lens shaders keep sampling rtSV
      Note: stock GAMMA run itself = 13.6 GB RSS, GPU 3.7/4 GB on this laptop; twins at full size +0.4 GB.
    B0 r__true_pip 1 WORKS: lens shows the magnified view every frame (no hidden frame in screenshots), no crash.
      Cost = same as stock (both views full size): GPU 68.8 ms per shown frame vs stock 30.7 ms x2 frames.
-     Open: lens image darker/more contrast than stock's (bush in lens darker) -> compare which pass differs.
+     Dark lens FIXED: the scope pass skips AO/IL/SSR/water/blur/bloom/SSS (!IsSVPFrame) but the combine samples their
+     buffers; unwritten twins read black. Those targets are now shared (stock reads the main view's result too).
+     Strongest loaded lens (zz_pip_test mode "lenses": 13 lenses): wpn_scar_siber_m2_custom fov 4.7. Turned shot: lens
+     brightness = stock. GPU 66.1 ms per shown frame vs stock 29.5 ms x2; RSS 14.1 GB. Stock screenshots on that run
+     caught its hidden full-screen scope frames twice (the flicker true PiP removes).
    NEXT B1: scope at reduced scale (r__svp_scale, lens is a small disc), shared shadow maps / kept graph; then regress
      r__true_pip 0 (tools/regress.sh) before committing the engine.
 (2026-12-12 ~04:30) user plan items 3-7 ("Делай"):

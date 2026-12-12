@@ -242,6 +242,17 @@ local function update()
 		sec = find_weapon()
 		if forced and ini_sys:section_exist(forced) then sec = forced end
 		if forced == "list" then list_strong() end
+		if forced == "lenses" then -- weapons with a second-viewport lens, strongest (smallest lens fov) first
+			local l = {}
+			ini_sys:section_for_each(function(v)
+				if string.find(v, "_hud$") or not ini_sys:line_exist(v, "ammo_class") then return end
+				local f = ini_sys:r_float_ex(v, "scope_lense_fov") or 0
+				if f > 0 then l[#l + 1] = {v, f} end
+			end)
+			table.sort(l, function(x, y) return x[2] < y[2] end)
+			for i = 1, math.min(12, #l) do log(string.format("lens %s fov %.2f", l[i][1], l[i][2])) end
+			log("lenses " .. #l); done = true; get_console():execute("quit"); return
+		end
 		if forced == "list" then log("listed"); done = true; get_console():execute("quit"); return end
 		if not sec then log("no weapon with scope_lense_fov"); done = true; get_console():execute("quit"); return end
 		log("weapon " .. sec .. ", scope_lense_fov " .. tostring(ini_sys:r_float_ex(sec, "scope_lense_fov")))
