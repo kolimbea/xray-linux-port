@@ -7,6 +7,10 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+(2026-12-12 ~03:30) RF receiver flicker FIXED (engine, see log "UI: strict weak ordering"): CUITextureMaster sh_pair
+operator< was not a strict weak ordering (upstream bug, shared_str compares by address) -> m_shaders lost keys in some
+sessions, digits drew with an empty shader; cleared every 200 frames -> flicker. zz_rf_test: before 2/3 sessions without
+digits; after 5/5 sessions with digits, 60+12 consecutive frames all with digits. regress OK. Not pushed / not released.
 (2026-12-12 01:40) v0.2.3 PUBLISHED (engine 08ae3167b pushed, root pushed): launcher handoff (4ab189a), kept game
 writes, save delete, VK_NOT_READY skip, stalker anim guard. Packaged binary checked on fixture (delete_save_test OK, clean
 quit). AUR PKGBUILD not pushed, not announced on Discord.
