@@ -7,6 +7,12 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+(2026-12-12 01:40) v0.2.3 PUBLISHED (engine 08ae3167b pushed, root pushed): launcher handoff (4ab189a), kept game
+writes, save delete, VK_NOT_READY skip, stalker anim guard. Packaged binary checked on fixture (delete_save_test OK, clean
+quit). AUR PKGBUILD not pushed, not announced on Discord.
+NEXT (user: "потом делай"): 1) release symbols for readable crash stacks (+ launcher "copy crash log");
+2) audit stalker/monster animation indexing of possibly empty CAniVector sets; 3) idle/power-save inhibit while the game
+runs (check SDL screensaver inhibit / org.freedesktop.PowerManagement); 4) RF receiver digits flicker (zz_rf_test).
 (2026-12-12) Slothboi: Laser Settings (465) menu values lost after GAMMA 0.9.5.1. Engine OK (fixture zz_laser_cfg_test:
 the mod writes/reads gamedata\configs\laser_settings_user.ltx). Cause = launcher: build_overlay deleted game/gamedata, kept
 only axr_options.ltx. Fixed (root commit, keep_game_writes; test launcher_overlay passes). Note: the mod writes the file
