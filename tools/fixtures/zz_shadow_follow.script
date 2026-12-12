@@ -3,6 +3,11 @@
 -- Jumps there, takes the inventory slot 3 weapon, looks down along +z and takes screenshots:
 --   for each of four view directions one with the HUD weapon and one without (does the weapon darken the ground
 --   around it?). The actor is held in place every frame so the pairs match.
+-- Further lines: "walk [m]" = instead, twelve shots heading N while the actor steps m (default 1.5) along x between shots (does a
+-- dark area keep its place on screen while the ground moves?); "cmd <console command>" = run it before the shots.
+-- "heading <rad>" with "walk": face that way and step along the view instead of along x.
+-- "at <m>" + "shot <label>|<cmd;cmd>" lines = instead, one shot per line at x offset m after running its commands
+-- ("yaw <rad>" among them sets the heading).
 -- Logs "[shadow_follow] <n> <what>", then quits.
 local target, hour, t0, next_t, moved, step, base, dir = nil, nil, nil, nil, nil, nil, nil, 0
 local steps = {
@@ -15,9 +20,19 @@ local steps = {
 	{ "yaw W hud on", function() dir = 4.7124 end, "hud_weapon on" },
 	{ "yaw W hud off", nil, "hud_weapon off" },
 }
+local cmds, walk, shots, at, heading, along = {}, nil, {}, 0, nil, nil
 local function log(s) printf("[shadow_follow] %s", s) end
 local function place()
-	db.actor:set_actor_position(base)
+	local s = step and steps[step]
+	local off = s and s[4] or 0
+	local pos = vector():set(base.x + off, base.y, base.z)
+	if along and off ~= 0 then pos = vector():set(base.x + along.x * off, base.y, base.z + along.z * off) end
+	if off ~= 0 then
+		-- stand on the ground: the nearest AI-map vertex gives its height
+		local vid = level.vertex_id(pos)
+		if vid and vid < 4294967295 then pos = level.vertex_position(vid) end
+	end
+	db.actor:set_actor_position(pos)
 	db.actor:set_actor_direction(dir, 0.5)
 end
 local function update()
@@ -42,13 +57,33 @@ local function update()
 		level.change_game_time(0, (hour - h) % 24, 0)
 		db.actor.health = 1
 		db.actor:activate_slot(3)
+		for _, c in ipairs(cmds) do get_console():execute(c); log("cmd " .. c) end
+		if #shots > 0 then
+			steps = {}
+			for i, sh in ipairs(shots) do steps[i] = { sh[1], nil, sh[2], at } end
+		elseif walk then
+			steps = {}
+			for i = 1, 12 do steps[i] = { "walk " .. i, nil, "hud_weapon on", (i - 1) * walk } end
+		end
 		base = vector():set(sm.position)
+		if walk and at ~= 0 then
+			base.x = base.x + at
+			local vid = level.vertex_id(base)
+			if vid and vid < 4294967295 then base = level.vertex_position(vid) end
+		end
 		place()
 		step = 0
 		next_t = now + 8000
 		return
 	end
 	if step > 0 then
+		if heading and not along then
+			-- walk along the view: the first shot (offset 0) fixes the horizontal view direction
+			local d = device().cam_dir
+			local l = math.sqrt(d.x * d.x + d.z * d.z)
+			along = vector():set(d.x / l, 0, d.z / l)
+			log(string.format("along %.2f %.2f", along.x, along.z))
+		end
 		get_console():execute("screenshot 1")
 		log(step .. " " .. steps[step][1])
 	end
@@ -61,7 +96,12 @@ local function update()
 	end
 	local s = steps[step]
 	if s[2] then s[2]() end
-	if s[3] then for c in s[3]:gmatch("[^;]+") do get_console():execute(c) end end
+	if s[3] then
+		for c in s[3]:gmatch("[^;]+") do
+			local y = c:match("^yaw%s+(%S+)") -- not a console command: the heading for this shot
+			if y then dir = tonumber(y) or 0 else get_console():execute(c) end
+		end
+	end
 	place()
 	next_t = now + 3000
 end
@@ -70,6 +110,18 @@ function on_game_start()
 	if not f then return end
 	target = f:read("*l")
 	local opt = f:read("*l")
+	for l in f:lines() do
+		local w = l:match("^walk%s*(%S*)")
+		if w then walk = tonumber(w) or 1.5 end
+		local h = l:match("^heading%s+(%S+)")
+		if h then heading = tonumber(h); dir = heading end
+		local a = l:match("^at%s+(%S+)")
+		if a then at = tonumber(a) or 0 end
+		local lab, sc = l:match("^shot%s+([^|]+)|(.*)")
+		if lab then shots[#shots + 1] = { lab, sc } end
+		local c = l:match("^cmd%s+(.+)")
+		if c then cmds[#cmds + 1] = c end
+	end
 	f:close()
 	if not target or target == "" then target = "esc_smart_terrain_4_11" end
 	hour = opt and tonumber(opt:match("hour%s+(%d+)")) or 8

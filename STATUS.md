@@ -14,7 +14,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
    regress: no fallback message on l01/l05. Fallback path itself not exercised (no model lacking sets at hand).
  5 DONE no change: game inhibits idle (HasInhibit true while running).
  6 RF digits DONE (910e2f2c9). Lamp box (Dark Valley guide room): zz_npc_shots running (1100 s timeout; first run
-   timed out after 2 shots: level change is slow). Floating shadow: still needs tester's user.ltx.
+   timed out after 2 shots: level change is slow). Floating shadow (2026-12-12, fixture-summer SSS24+Atmos 8.2, 08:00 clear,
+   zz_shadow_follow walk/heading/shot modes): on open meadow no dark area around the actor (walk 0..33 m along the
+   view); dark ground only under tree canopies, unchanged by r__actor_shadow, r4_sun_cascade_cache/parallel_cull,
+   ssfx_sss, ssfx_ao/il, r2_ssao, hud_weapon, ssfx_shadow_cascades 8/20/40, tsm/focus, sun quality, grass shadows.
+   Not reproduced -> needs tester's user.ltx + spot.
  6 Lamp box: reproduced in the guide room (volumetric on: a slab with straight edges over the desk). Not a port bug:
    XR_DIAG_VOLCLIP test showed the FrustumClipPlane/SV_ClipDistance clipping works; the shape is the spot light's
    clipped frustum (classic r2 volumetric, same code as Windows). Fixture zz_npc_shots now joins the NPC faction.
