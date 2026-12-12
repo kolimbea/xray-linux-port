@@ -16,7 +16,7 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
  6 RF digits DONE (910e2f2c9). Lamp box (Dark Valley guide room): zz_npc_shots running (1100 s timeout; first run
    timed out after 2 shots: level change is slow). Floating shadow (2026-12-12, fixture-summer SSS24+Atmos 8.2, 08:00 clear,
    zz_shadow_follow walk/heading/shot modes): on open meadow no dark area around the actor (walk 0..33 m along the
-   view); dark ground only under tree canopies, unchanged by r__actor_shadow, r4_sun_cascade_cache/parallel_cull,
+   view, also at 12:00 and 16:00); dark ground only under tree canopies, unchanged by r__actor_shadow, r4_sun_cascade_cache/parallel_cull,
    ssfx_sss, ssfx_ao/il, r2_ssao, hud_weapon, ssfx_shadow_cascades 8/20/40, tsm/focus, sun quality, grass shadows.
    Not reproduced -> needs tester's user.ltx + spot.
  6 Lamp box: reproduced in the guide room (volumetric on: a slab with straight edges over the desk). Not a port bug:
