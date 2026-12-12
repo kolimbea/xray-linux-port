@@ -13,6 +13,10 @@ quit). AUR PKGBUILD not pushed, not announced on Discord.
 NEXT (user: "потом делай"): 1) release symbols for readable crash stacks (+ launcher "copy crash log");
 2) audit stalker/monster animation indexing of possibly empty CAniVector sets; 3) idle/power-save inhibit while the game
 runs (check SDL screensaver inhibit / org.freedesktop.PowerManagement); 4) RF receiver digits flicker (zz_rf_test).
+  3) DONE, no bug: while the game runs org.freedesktop.PowerManagement HasInhibit = true (KDE, measured), false after
+  quit (SDL default screensaver inhibit). Slothboi's power save is his own setting.
+  2) Looked: ~58 constant-index CAniVector reads in stalker_animation_*.cpp. No blanket guard without a repro (an
+  invalid MotionID may fail later instead); fix per crash, as 08ae3167b.
 (2026-12-12) Slothboi: Laser Settings (465) menu values lost after GAMMA 0.9.5.1. Engine OK (fixture zz_laser_cfg_test:
 the mod writes/reads gamedata\configs\laser_settings_user.ltx). Cause = launcher: build_overlay deleted game/gamedata, kept
 only axr_options.ltx. Fixed (root commit, keep_game_writes; test launcher_overlay passes). Note: the mod writes the file
