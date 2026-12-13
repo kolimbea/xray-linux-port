@@ -142,13 +142,33 @@ namespace launcher::saves
         {
             if (fs::exists(to / s.scop.filename(), ec))
                 continue; // a save of the same name: the player's native one is kept
-            for (const auto &f : files_of(s))
+            // copied under temporary names and renamed with the .scop last: a failure part way (disk full)
+            // leaves no half save, which the next import would skip for good as "already there"
+            std::vector<fs::path> files = files_of(s), done;
+            std::stable_partition(files.begin(), files.end(), [&](const fs::path &f) { return f != s.scop; });
+            auto undo = [&](const std::string &why) {
+                std::error_code e;
+                for (const auto &d : done)
+                    fs::remove(d, e);
+                return error = why, false;
+            };
+            for (const auto &f : files)
             {
-                fs::copy_file(f, to / f.filename(), fs::copy_options::skip_existing, ec);
-                if (!ec) // the list shows when the save was made, not when it was copied
-                    fs::last_write_time(to / f.filename(), fs::last_write_time(f, ec), ec);
+                const fs::path tmp = to / (f.filename().string() + ".importing");
+                fs::copy_file(f, tmp, fs::copy_options::overwrite_existing, ec);
                 if (ec)
-                    return error = "cannot copy " + f.string() + ": " + ec.message(), false;
+                    return undo("cannot copy " + f.string() + ": " + ec.message());
+                done.push_back(tmp);
+                std::error_code tec; // the list shows when the save was made, not when it was copied
+                if (const auto t = fs::last_write_time(f, tec); !tec)
+                    fs::last_write_time(tmp, t, tec);
+            }
+            for (size_t i = 0; i < files.size(); ++i)
+            {
+                fs::rename(done[i], to / files[i].filename(), ec);
+                if (ec)
+                    return undo("cannot rename " + done[i].string() + ": " + ec.message());
+                done[i] = to / files[i].filename();
             }
             copied.push_back(s.name);
         }
