@@ -866,18 +866,40 @@ namespace launcher
         finish("");
     }
 
-    void keep_game_writes(const fs::path &game, const fs::path &keep)
+    // Copies what the game wrote inside gamedata (regular files, not links to mod files) to keep. False with err
+    // when any of it could not be copied or listed: the caller must not delete gamedata then, or it is lost.
+    bool keep_game_writes(const fs::path &game, const fs::path &keep, std::string &err)
     {
         std::error_code ec;
-        for (auto it = fs::recursive_directory_iterator(game / "gamedata", ec); !ec && it != fs::recursive_directory_iterator();
-             it.increment(ec))
+        const fs::path root = game / "gamedata";
+        if (!fs::exists(root, ec))
+            return !ec || (err = root.string() + ": " + ec.message(), false);
+        fs::recursive_directory_iterator it(root, ec), end;
+        for (; !ec && it != end; it.increment(ec))
         {
-            if (it->is_symlink(ec) || !it->is_regular_file(ec))
-                continue;
-            const fs::path dst = keep / fs::relative(it->path(), game, ec);
-            fs::create_directories(dst.parent_path(), ec);
-            fs::copy_file(it->path(), dst, fs::copy_options::overwrite_existing, ec);
+            std::error_code fec;
+            if (it->is_symlink(fec) || !it->is_regular_file(fec))
+            {
+                if (!fec)
+                    continue;
+            }
+            else
+            {
+                const fs::path rel = fs::relative(it->path(), game, fec);
+                if (!fec)
+                {
+                    const fs::path dst = keep / rel;
+                    fs::create_directories(dst.parent_path(), fec);
+                    if (!fec)
+                        fs::copy_file(it->path(), dst, fs::copy_options::overwrite_existing, fec);
+                }
+            }
+            if (fec)
+                return err = "could not keep " + it->path().string() + ": " + fec.message(), false;
         }
+        if (ec)
+            return err = "could not list " + root.string() + ": " + ec.message(), false;
+        return true;
     }
 
     void build_overlay(Task &task, Config &config)
@@ -900,10 +922,17 @@ namespace launcher
         // files the game writes inside gamedata (MO2 sends those writes to overwrite/): copies, kept
         static const char *const writable[] = {"gamedata/configs/axr_options.ltx"};
         const fs::path keep = data_dir() / "kept";
-        keep_game_writes(game, keep); // also what an earlier run wrote, if the launcher did not see the game exit
+        // also what an earlier run wrote, if the launcher did not see the game exit
+        if (std::string err; !keep_game_writes(game, keep, err))
+            return task.fail(err + " (nothing removed)"), task.running = false, void();
         for (const char *d : {"db", "gamedata"})
             fs::remove_all(game / d, ec);
-        size_t done = 0;
+        size_t done = 0, failed = 0;
+        std::string first_error;
+        auto note = [&](const std::error_code &e, const fs::path &what) {
+            if (e && !failed++)
+                first_error = what.string() + ": " + e.message();
+        };
         for (const auto &[rel, from] : plan.winners)
         {
             const fs::path &src = from.file;
@@ -921,19 +950,29 @@ namespace launcher
             }
             else
                 fs::create_symlink(src, dst, ec);
+            note(ec, dst);
         }
         // what the game and mods wrote (mod settings files such as laser_settings_user.ltx) wins over the mods
-        for (auto it = fs::recursive_directory_iterator(keep / "gamedata", ec); !ec && it != fs::recursive_directory_iterator();
-             it.increment(ec))
+        for (auto it = fs::exists(keep / "gamedata", ec) ? fs::recursive_directory_iterator(keep / "gamedata", ec)
+                                                         : fs::recursive_directory_iterator();
+             !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
         {
             if (!it->is_regular_file(ec))
                 continue;
-            const fs::path dst = game / fs::relative(it->path(), keep, ec);
-            fs::create_directories(dst.parent_path(), ec);
-            fs::remove(dst, ec); // a link to a mod's file: replaced, never written through
-            fs::copy_file(it->path(), dst, ec);
+            std::error_code fec;
+            const fs::path dst = game / fs::relative(it->path(), keep, fec);
+            fs::create_directories(dst.parent_path(), fec);
+            fs::remove(dst, fec); // a link to a mod's file: replaced, never written through
+            fs::copy_file(it->path(), dst, fec);
+            note(fec, dst);
         }
+        note(ec, keep / "gamedata");
         ec.clear();
+        // a game folder on a file system without symlinks (FAT/exFAT) would start with no mod files at all
+        if (failed)
+            return task.fail(std::to_string(failed) + " files could not be linked or copied into " + game.string() +
+                             ", first: " + first_error),
+                   task.running = false, void();
         for (const auto &[rel, from] : plan.appdata) // copied once; the player's settings are never overwritten
         {
             const fs::path dst = game / rel;
@@ -1151,7 +1190,9 @@ namespace launcher
             return -1;
         int status = 0;
         waitpid(pid, &status, 0);
-        keep_game_writes(game_dir(), data_dir() / "kept");
+        // a failure here only matters at the next overlay rebuild, which then refuses to delete gamedata
+        if (std::string err; !keep_game_writes(game_dir(), data_dir() / "kept", err))
+            std::fprintf(stderr, "xray-launcher: %s\n", err.c_str());
         return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
     }
 

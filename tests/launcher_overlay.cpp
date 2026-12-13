@@ -220,7 +220,8 @@ int main(int argc, char **argv)
         put(g / "gamedata" / "configs" / "laser_settings_user.ltx", "[wpn]\nbrightness = 0.3\n");
         fs::remove(g / "gamedata" / "scripts" / "a.script"); // a mod's file the game rewrote
         put(g / "gamedata" / "scripts" / "a.script", "written\n");
-        keep_game_writes(g, dir / "data" / "xray-native" / "kept"); // what run_game does when the game exits
+        std::string kerr;
+        check(keep_game_writes(g, dir / "data" / "xray-native" / "kept", kerr), "keep: " + kerr); // what run_game does when the game exits
         Task t;
         build_overlay(t, c);
         check(t.ok, "rebuild: " + t.error);
@@ -235,6 +236,26 @@ int main(int argc, char **argv)
         build_overlay(t2, c); // the launcher did not see the game exit: taken before the rebuild deletes it
         check(read_all(g / "gamedata" / "configs" / "laser_settings_user.ltx") == "[wpn]\nbrightness = 0.5\n",
               "a write the launcher did not see is kept by the rebuild itself");
+    }
+
+    // a game write that cannot be kept (kept/ not writable, disk full) stops the rebuild before it deletes
+    // gamedata (critic: one shared error code ended the keep loop silently, then remove_all lost the file)
+    {
+        const fs::path g = game_dir();
+        const fs::path kept = dir / "data" / "xray-native" / "kept";
+        put(g / "gamedata" / "configs" / "zz_new_user.ltx", "[x]\nv = 7\n");
+        fs::remove_all(kept);
+        fs::create_directories(kept);
+        fs::permissions(kept, fs::perms::owner_read | fs::perms::owner_exec);
+        Task t;
+        build_overlay(t, c);
+        fs::permissions(kept, fs::perms::owner_all);
+        check(!t.ok, "rebuild refused when a game write cannot be kept");
+        check(read_all(g / "gamedata" / "configs" / "zz_new_user.ltx") == "[x]\nv = 7\n", "the unkept game write is not deleted");
+        Task t2;
+        build_overlay(t2, c);
+        check(t2.ok, "rebuild once kept/ is writable: " + t2.error);
+        check(read_all(g / "gamedata" / "configs" / "zz_new_user.ltx") == "[x]\nv = 7\n", "the game write survives that rebuild");
     }
 
     std::printf(fails == 0 ? "all checks passed\n" : "FAILED %d\n", fails);
