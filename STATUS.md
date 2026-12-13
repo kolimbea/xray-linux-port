@@ -7,6 +7,12 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-13 PiP finished (user: "дороби пип, добавь в настройках переключатель"): engine 5ecb45610 scope pass waits for
+  the game thread body before ++dwFrame (aimed straddles old 56-299/300 -> 0/300, hold frames 526/508 vs 486/522 = noise);
+  launcher 97d771f Settings checkbox "Scope picture in every frame (true PiP)" -> r__true_pip; 8aa124e appdata record for
+  existing files (critic MAJOR). NOT pushed. Default stays 0 until testers confirm. Critic reviewing 5ecb45610.
+  ASan: build/asan-mt needs ASAN_OPTIONS=detect_leaks=0:protect_shadow_gap=0 (NVIDIA vkCreateDevice fails otherwise);
+  first UBSan hits only LuaJIT lj_gc/lj_meta null GCobj (benign macro pattern). Run in progress (scratchpad asan_pip2).
 - 2026-12-13/14 WHOLE-PROJECT AUDIT with the critic (user: "вместе с критиком поищите ошибки, баги, оптимизации; всего проекта").
   Committed, NOT pushed. Engine: 1cc16af7e, 1f54a9a72 (staging Map waits only for its own copy, DO_NOT_WAIT honoured),
   d0da129f0 (overlay detach via temp+rename), 3ed383afd (CreateFile write detaches), c4c61e77d (VMA invalidate/flush staging).
