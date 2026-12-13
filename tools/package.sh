@@ -41,6 +41,7 @@ fi
 D=$ROOT/build/dist
 "$P/store_files.sh" "$TAG" --local > /dev/null
 W=$(mktemp -d "$ROOT/build/flatpak.XXXX")
+trap 'rm -rf "$W"' EXIT # the Flatpak repo and app of a release: gigabytes each time
 flatpak run --user org.flatpak.Builder --user --force-clean --disable-rofiles-fuse --repo="$W/repo" "$W/app" \
     "$D/flatpak/io.github.kolimbea.XrayNative.yml" > "$W/build.log" 2>&1 || { tail -20 "$W/build.log"; exit 1; }
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo "$W/repo" \
