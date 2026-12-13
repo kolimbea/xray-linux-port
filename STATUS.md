@@ -7,6 +7,13 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-13 VRAM SPILL (user: aimed VSS lags, "после смены разрешения невероятно лагает"): on 4 GB cards render targets made
+  after the textures (PiP twins +296 MB, resize) landed in sysmem -> 5 fps. Engine 28fd97aa0 log line "vk memory outside VRAM";
+  712093a67 textures go to sysmem once VRAM can't hold targets x2 + 128 MB. fixture-sss24rel (release SSS24 from ~/Завантажене),
+  lens wpn_val_tac_pka 20 s hold 1080p: targets outside 42 MB (3/4 reserve) -> 0, 636/624 frames. 1440p run gave no vk stats
+  line (14 fps aimed, unverified spill). NOT pushed. No old-binary A/B in the same test (baseline = user's session log).
+  UNCOMMITTED: zoom wheel under true PiP zooms only the lens (Weapon.h/.cpp WheelZoomsScopeOnly/GetSecondVPFovNow, Actor.cpp);
+  built, NOT verified in a run (test weapons so far had no dynamic zoom: wpn_val_tac_pka zoom 0). User asked for it.
 - 2026-12-13 PiP finished (user: "дороби пип, добавь в настройках переключатель"): engine 5ecb45610 scope pass waits for
   the game thread body before ++dwFrame (aimed straddles old 56-299/300 -> 0/300, hold frames 526/508 vs 486/522 = noise);
   launcher 97d771f Settings checkbox "Scope picture in every frame (true PiP)" -> r__true_pip; 8aa124e appdata record for
