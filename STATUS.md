@@ -12,7 +12,7 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   launcher 97d771f Settings checkbox "Scope picture in every frame (true PiP)" -> r__true_pip; 8aa124e appdata record for
   existing files (critic MAJOR). NOT pushed. Default stays 0 until testers confirm. Critic reviewing 5ecb45610.
   ASan: build/asan-mt needs ASAN_OPTIONS=detect_leaks=0:protect_shadow_gap=0 (NVIDIA vkCreateDevice fails otherwise);
-  first UBSan hits only LuaJIT lj_gc/lj_meta null GCobj (benign macro pattern). Run in progress (scratchpad asan_pip2).
+  UBSan with print_stacktrace wrote 2 GB of logs in one run (filled /tmp): next time use UBSAN_OPTIONS=suppressions for luajit or log to build/. Hits so far only LuaJIT lj_gc/lj_meta null GCobj (benign macro pattern). ASan PiP run not finished.
 - 2026-12-13/14 WHOLE-PROJECT AUDIT with the critic (user: "вместе с критиком поищите ошибки, баги, оптимизации; всего проекта").
   Committed, NOT pushed. Engine: 1cc16af7e, 1f54a9a72 (staging Map waits only for its own copy, DO_NOT_WAIT honoured),
   d0da129f0 (overlay detach via temp+rename), 3ed383afd (CreateFile write detaches), c4c61e77d (VMA invalidate/flush staging).
