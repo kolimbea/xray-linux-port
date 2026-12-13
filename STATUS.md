@@ -8,7 +8,7 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
 (2026-12-13) committed in build/mt-wt (not pushed):
- - a8d1a7d0c static sun fix: user.ltx WITHOUT a `renderer` line (fresh/deleted user.ltx, Atmos install guide) left
+ - ba01ec48b static sun fix: user.ltx WITHOUT a `renderer` line (fresh/deleted user.ltx, Atmos install guide) left
    r2_sun_static TRUE -> R4 static-sun mode, USE_R2_STATIC_SUN in all shaders -> "Shader compilation failed" at start
    even for plain GAMMA (repro: fixture-gamma appdata/user_norenderer.ltx, old sunstatic 1 exit x3, new sunstatic 0 level
    OK; user_r2a.ltx same before/after). Likely cause of tester dlo's Atmos combine_1.ps:178 error and possibly of some
