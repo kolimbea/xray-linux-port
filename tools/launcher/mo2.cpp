@@ -779,6 +779,8 @@ namespace launcher::mo2
             return false;
         missing.assign(list.entries.size(), false);
         std::error_code ec;
+        // without mods/ every mod would look missing and the next save would drop them all from the list
+        mods_dir_gone = fs::is_directory(instance.mods_dir(), ec) ? fs::path() : instance.mods_dir();
         for (size_t i = 0; i < list.entries.size(); ++i)
             missing[i] = list.entries[i].state != '*' && !fs::is_directory(instance.mods_dir() / list.entries[i].name, ec);
         return true;
@@ -815,6 +817,8 @@ namespace launcher::mo2
 
     bool Profile::save(std::string &error)
     {
+        if (!mods_dir_gone.empty())
+            return error = "the mods folder " + mods_dir_gone.string() + " is not there (a disk not mounted?): the mod list is left as it is", false;
         std::error_code ec;
         const fs::path file = dir / "modlist.txt";
         if (!backed_up_ && fs::exists(file, ec))

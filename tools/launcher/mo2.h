@@ -130,6 +130,7 @@ namespace launcher::mo2
         fs::path dir;
         ModList list;
         std::vector<bool> missing; // per entry: no folder in mods/ (kept, as MO2 keeps it until it saves)
+        fs::path mods_dir_gone;    // mods/ itself was not there at load (store on a disk not mounted): save refuses
         bool dirty = false;
 
         bool load(const Instance &instance, const std::string &profile, std::string &error);

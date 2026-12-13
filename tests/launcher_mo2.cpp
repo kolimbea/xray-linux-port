@@ -143,6 +143,18 @@ int main(int argc, char **argv)
           "saved list: reversed, CRLF, the gone mod dropped: " + get(inst / "profiles" / "P" / "modlist.txt"));
     const auto b = p.backups();
     check(b.size() == 1 && get(b[0]).find("-Gone") != std::string::npos, "the original kept as MO2's dated backup");
+    {
+        // the mods folder is on a disk that is not mounted: every mod looks missing, and a save would have
+        // dropped them all from the list (critic audit)
+        const std::string before = get(inst / "profiles" / "P" / "modlist.txt");
+        fs::rename(inst / "mods", inst / "mods.unmounted");
+        Profile q;
+        check(q.load(in, "P", err), "profile loads without mods/: " + err);
+        q.set_enabled(1, false);
+        check(!q.save(err) && err.find("not there") != std::string::npos, "save refused without mods/: " + err);
+        check(get(inst / "profiles" / "P" / "modlist.txt") == before, "the list on disk unchanged");
+        fs::rename(inst / "mods.unmounted", inst / "mods");
+    }
     p.set_enabled(0, true);
     check(p.save(err) && p.backups().size() == 1, "one backup per run");
     check(p.restore(b[0], err) && p.find("Gone") >= 0 && p.missing[size_t(p.find("Gone"))], "backup restored: " + err);
