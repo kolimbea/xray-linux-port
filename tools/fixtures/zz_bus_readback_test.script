@@ -1,0 +1,33 @@
+-- Shader bus readback test (test fixture only, not part of GAMMA). Active only while appdata\bus_readback_test.txt
+-- exists: arms a "light" readback at the screen centre, logs each new result with its lag in frames, quits after 20 s.
+local t0, token, last_frame, results, lag_sum, lag_max
+local function log(s) printf("[bus_readback_test] %s", s) end
+local function update()
+	local now = time_global()
+	if not t0 then
+		t0 = now
+		token = shader_bus.register("zz_readback_test", "fixture", "readback test")
+		log("register " .. tostring(token) .. " set_readback " .. tostring(token and shader_bus.set_readback(token, "backbuffer", 0.5, 0.5, 16, 16, "mean")))
+		results, lag_sum, lag_max = 0, 0, 0
+		return
+	end
+	local ok, r, g, b, _, frame = shader_bus.get_readback("zz_readback_test")
+	if ok and frame ~= last_frame then
+		last_frame = frame
+		local lag = device().frame - frame
+		results = results + 1
+		lag_sum = lag_sum + lag
+		if lag > lag_max then lag_max = lag end
+	end
+	if now - t0 > 20000 then
+		log(string.format("results %d mean lag %.2f max lag %d last rgb %.3f %.3f %.3f", results, results > 0 and lag_sum / results or -1, lag_max, r or -1, g or -1, b or -1))
+		UnregisterScriptCallback("actor_on_update", update)
+		get_console():execute("quit")
+	end
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "bus_readback_test.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end
