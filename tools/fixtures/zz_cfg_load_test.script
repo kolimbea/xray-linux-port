@@ -1,0 +1,24 @@
+-- cfg_load must find a config whatever the case of its name, as on Windows (Atmospherics:
+-- "cfg_load atmos_neutral" for appdata/Atmos_Neutral.ltx). Gated by appdata/cfg_load_test.txt;
+-- put appdata/Cfg_Case_Test.ltx ("hud_crosshair_dist off") there before the start; the fixture loads it as cfg_case_test and logs PASS/FAIL.
+local root = getFS():update_path("$app_data_root$", "")
+local flag = root .. "cfg_load_test.txt"
+local function log(s) printf("[cfg_load_test] %s", s) end
+
+local done
+local function update()
+	if done then return end
+	done = true
+	get_console():execute("hud_crosshair_dist on")
+	get_console():execute("cfg_load cfg_case_test")
+	local v = get_console():get_bool("hud_crosshair_dist")
+	log(v and "FAIL: config not loaded" or "PASS")
+	get_console():execute("quit")
+end
+
+function on_game_start()
+	local f = io.open(flag, "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_first_update", update)
+end
