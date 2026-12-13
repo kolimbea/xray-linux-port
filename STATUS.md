@@ -7,6 +7,21 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+(2026-12-13) committed in build/mt-wt (not pushed):
+ - true PiP with upscaler WORKS (FSR3 + FSR FG, fixture-gamma-up user_pip_fg.ltx, MSAA off): dlss::Begin/EndSecondView
+   (scope pass: no jitter/history; its post chain's EndScene ends only the scope scene, main scene state restored),
+   deferred effect lists cleared after the scope pass, ++dwFrame moved AFTER the scope pass (scope N, main N+1 as stock;
+   before, main reused scope-view per-frame caches -> yellow-green glow at the left edge, also without upscaler),
+   FrameGeneration BeginSimulation: no scope-frame skip when singleFrame. Verified: main view every frame, lens = stock,
+   left-edge colour = stock; one window during the hold 49.3 vs 48.0 fps (no speedup claimed). regress.sh OK (2nd perf run; 1st GPU +4.7 % was noise). Committed 4de888cc0 cfc64030a 95ce84a22, not pushed.
+ - ALife crash (tester bazzite, SIGSEGV CPatrolPoint::level_vertex_id under CSE_ALifeOnlineOfflineGroup::update):
+   alife_smart_terrain_task.cpp falls back to the path's first point + "! [ALife] smart terrain task" log.
+   Reproduced with tools/fixtures/zz_patrol_point_test.script (flag patrol_point_test.txt): v0.2.4 build crashes, new PASS.
+ - gamedata/scripts/imgui_lua_debug.script: LuaDebug menu hidden without lua_debug 1 (F11 -> Start was a fatal).
+ OPEN: tester dlo: Atmospherics (mod 290, off in stock GAMMA) combine_1.ps:178 float3->float4 error in our shader
+   compiler (fatal at load); check if fxc accepts it -> make our compile as lenient. Tester: Atmos cfg_load
+   atmos_neutral: launcher re-copies mod appdata .ltx when missing (tools/launcher/core.cpp:937) + case of
+   Atmos_Neutral.ltx; fix launcher (no user.ltx restore) + case-insensitive cfg_load. GAMMA night_vision.h fails with MSAA 8x.
 (2026-12-12) PLAN "true PiP" (user: "Так"): port the single-frame scope pass of TheLostInPlace/xray-monolith-pip
 (remote `lostpip`, core: src/Layers/xrRenderPC_R4/svp_render.cpp renderViewports, svp_target.cpp, r4_rendertarget.cpp
 CRenderTarget(name,w,h)+SetActive). Ours now = stock SVP: every 2nd frame (frameDelay 2) a hidden full frame from the

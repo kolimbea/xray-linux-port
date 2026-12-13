@@ -1,0 +1,38 @@
+-- Regression for a tester crash (SIGSEGV in CPatrolPoint::level_vertex_id under
+-- CSE_ALifeOnlineOfflineGroup::update): a smart terrain task naming a point its patrol path
+-- does not have. Gated by appdata/patrol_point_test.txt; logs "[patrol_point_test] PASS" and quits.
+local flag = getFS():update_path("$app_data_root$", "") .. "patrol_point_test.txt"
+local function log(s) printf("[patrol_point_test] %s", s) end
+
+local done
+local function update()
+	if done then return end
+	done = true
+	local name
+	-- general smart terrain job paths: <smart>_<job>_<n>_walk
+	local suffixes = { "_walker_1_walk", "_camper_1_walk", "_sniper_1_walk", "_surge_1_walk", "_collector_1_walk", "_patrol_1_walk", "_kamp_1" }
+	for _, smart in pairs(SIMBOARD and SIMBOARD.smarts or {}) do
+		local st = smart.smrt
+		local sname = st and st:name()
+		if sname then
+			for _, suf in ipairs(suffixes) do
+				if level.patrol_path_exists(sname .. suf) then name = sname .. suf; break end
+			end
+		end
+		if name then break end
+	end
+	if not name then log("no known patrol path on this level"); get_console():execute("quit"); return end
+	local count = patrol(name):count()
+	log(string.format("path %s has %d points, asking for point %d", name, count, count + 5))
+	local task = CALifeSmartTerrainTask(name, count + 5)
+	log(string.format("level vertex %d, game vertex %d", task:level_vertex_id(), task:game_vertex_id()))
+	log("PASS")
+	get_console():execute("quit")
+end
+
+function on_game_start()
+	local f = io.open(flag, "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_first_update", update)
+end

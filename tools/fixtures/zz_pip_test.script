@@ -73,6 +73,17 @@ local function survey_list()
 	end)
 	table.sort(scopes)
 	local list = {}
+	-- PIP_SURVEY_LENS: the weapons with a second-viewport lens first (strongest first), then 3DSS scopes
+	if os.getenv("PIP_SURVEY_LENS") then
+		local l = {}
+		ini_sys:section_for_each(function(v)
+			if string.find(v, "_hud$") or not ini_sys:line_exist(v, "ammo_class") then return end
+			local f = ini_sys:r_float_ex(v, "scope_lense_fov") or 0
+			if f > 0 then l[#l + 1] = {v, f} end
+		end)
+		table.sort(l, function(x, y) return x[2] < y[2] end)
+		for _, e in ipairs(l) do list[#list + 1] = e[1] end
+	end
 	for _, sc in ipairs(scopes) do list[#list + 1] = by_scope[sc] end
 	return list
 end
@@ -140,7 +151,8 @@ function survey_update(now)
 	elseif sstep == 3 then
 		get_console():execute("screenshot 1")
 		local sc = ini_sys:r_string_ex(survey[si], "scopes") -- the variant's own scope: section suffix
-		log(string.format("survey: shot %d %s zoomed %s", si, survey[si], tostring(w and w:IsZoomed())))
+		log(string.format("survey: shot %d %s zoomed %s lens_fov %s", si, survey[si], tostring(w and w:IsZoomed()),
+			tostring(ini_sys:r_float_ex(survey[si], "scope_lense_fov"))))
 		sstep = 4; next_t = now + 1200
 	else
 		if w and w:IsZoomed() then level.press_action(zoom); level.release_action(zoom) end
@@ -154,6 +166,25 @@ end
 local function update()
 	local now = time_global()
 	if not t0 then t0 = now; log("first actor update, mode " .. tostring(forced)); return end
+	if forced == "give" then -- hand play test: PiP-lens weapons and 3DSS scopes in the inventory, nothing else
+		if not done and now - t0 > 5000 then
+			done = true
+			local list = survey_list()
+			for i = 1, math.min(#list, 24) do
+				alife_create_item(list[i], db.actor)
+				local ammo = str_explode(ini_sys:r_string_ex(list[i], "ammo_class") or "", ",")[1]
+				if ammo and ammo ~= "" then alife_create_item(ammo, db.actor) end
+				log("give " .. list[i] .. " lens_fov " .. tostring(ini_sys:r_float_ex(list[i], "scope_lense_fov")))
+			end
+		end
+		-- carry weight at the top, reapplied: outfits and backpacks recompute it
+		if not next_t or now >= next_t then
+			db.actor:set_actor_max_weight(10000)
+			db.actor:set_actor_max_walk_weight(10000)
+			next_t = now + 1000
+		end
+		return
+	end
 	if forced == "check" and not done then
 		if os.getenv("PIP_TEST_GOD") then db.actor.health = 1 end
 		ticks = (ticks or 0) + 1
