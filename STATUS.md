@@ -7,6 +7,15 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-13/14 WHOLE-PROJECT AUDIT with the critic (user: "вместе с критиком поищите ошибки, баги, оптимизации; всего проекта").
+  Committed, NOT pushed. Engine: 1cc16af7e, 1f54a9a72 (staging Map waits only for its own copy, DO_NOT_WAIT honoured),
+  d0da129f0 (overlay detach via temp+rename), 3ed383afd (CreateFile write detaches), c4c61e77d (VMA invalidate/flush staging).
+  Root: ce8e5ea keep_game_writes/overlay failures, 51641e0 modlist save refused without mods/, 5472845 saves import temp names,
+  51b5feb update ec+tag check / profile move compare, 8de5b9b appdata deleted stays deleted (appdata_copied.txt),
+  6f6c5d8+310c70a+9780787+6cdd659 packaging guards (engine commit, pushed, launcher clean, flatpak tmp, appimage sha).
+  Fixtures/tests: zz_bus_readback_test (lag 2.9 fr), compat_createfile, compat_overlay_write, launcher_mo2/overlay cases.
+  Measured no-change: path_resolve readdir 165 ms per cold start. Deferred: Sleep(int) NIT (header rebuild).
+  Disk: 24 old build/flatpak.* = 5 GB left (user's call). Next: ASan build build/asan-mt -> fixture runs, triage.
 - 2026-12-13 pushed engine 476ccedcd + root (gh credential helper; plain push waits on ksshaskpass). Since: engine 1cc16af7e (acquire log MINORs, verified fake 300:150), root 54aaa05 (shadow follow fixture). Next: GameThread dwFrame race before true PiP default; tester confirm floating shadow.
 - Floating shadow FIXED (engine 3235f57d1 + f88712ec8, 2026-12-13): SSS24 shaders sample `s_pos_special`; the SSS24 exe makes it (disassembly: RT A16B16G16R16F, accum<-position copy before HUD, ssfx_special_pos pass after MSAA edges, bound in ssfx_ao/sss/sss_ext). We did not -> stale slot -> camera-attached dark area. Now same as the SSS24 exe; other declaring passes get $null (+Msg). Verified repro gone (fixture-summer LTX=user_grass.ltx, scratchpad follow_p.txt, tag r); fixture-gamma regress OK. Not proven: visible SSS contact shadows (view drifts between shots). MSAA: pass off (gate commit after f88712ec8), verified 4x run. Critic v2: ship after MSAA gate (done). SSS effect PROVEN by temp readback (removed): pos_special 100% filled; ssfx_sss shadowed 3.8-7.6% px with SSS on, 0% off. PiP (r__true_pip 1, fixture-summer, wpn_scar_siber_m2_custom x20): lens renders, [SVP] 31 targets 4 aliases, no errors (no before/after twin-count A/B).
 (2026-12-13) committed in build/mt-wt (not pushed):
