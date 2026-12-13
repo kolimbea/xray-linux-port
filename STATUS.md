@@ -18,6 +18,7 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
    alife_smart_terrain_task.cpp falls back to the path's first point + "! [ALife] smart terrain task" log.
    Reproduced with tools/fixtures/zz_patrol_point_test.script (flag patrol_point_test.txt): v0.2.4 build crashes, new PASS.
  - gamedata/scripts/imgui_lua_debug.script: LuaDebug menu hidden without lua_debug 1 (F11 -> Start was a fatal).
+ Tester crash_1797144204 (v0.2.4): Lua fatal ui_inventory Cond_Childs `ci` nil on right-click (quick_use_prio + anti_closing hooks) = mod script bug, not engine; no action.
  OPEN: tester dlo: Atmospherics (mod 290, off in stock GAMMA) combine_1.ps:178 float3->float4 error in our shader
    compiler (fatal at load); check if fxc accepts it -> make our compile as lenient. Tester: Atmos cfg_load
    atmos_neutral: launcher re-copies mod appdata .ltx when missing (tools/launcher/core.cpp:937) + case of
