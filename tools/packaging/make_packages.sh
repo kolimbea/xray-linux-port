@@ -27,7 +27,12 @@ fi
 # type2 runtime for appimagetool (it would otherwise download "continuous" at build time)
 RT=$ROOT/build/deps/appimagetool-1.9.0/runtime-x86_64
 [ -f "$RT" ] || curl -sSfL -o "$RT" https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
-sha256sum "$AIT" "$RT"
+# the files every release so far was made with: "continuous" moves, so a new download that differs is refused
+# instead of shipping an untested runtime (check the new one, then record its sha256 here)
+sha256sum -c - <<SUMS || { echo "appimagetool or its runtime is not the recorded file" >&2; exit 1; }
+46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1  $AIT
+617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46  $RT
+SUMS
 
 podman run --rm -v "$ROOT:$ROOT:z" -w "$ROOT" -e TAG="$TAG" "$IMAGE" bash -euo pipefail -c '
 B=build/portable
