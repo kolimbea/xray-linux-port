@@ -7,7 +7,7 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
-- Floating shadow FIXED (engine 3235f57d1, 2026-12-13): SSS24/Atmos shaders sample `s_pos_special`, a buffer no engine makes; the slot held a stale texture and the SSS sun-shadow march drew a camera-attached dark area. r_End now binds $null to it. Repro: fixture-summer LTX=user_grass.ltx, scratchpad follow_p.txt (esc_smart_terrain_4_11, 12:00, r2_sun on); bisect: only ssfx_sss 0 removed it. Verified rectangle gone (follow_q). Critic review pending. Next: tester confirm; critic MINORs on 084f73b05.
+- Floating shadow FIXED (engine 3235f57d1 + f88712ec8, 2026-12-13): SSS24 shaders sample `s_pos_special`; the SSS24 exe makes it (disassembly: RT A16B16G16R16F, accum<-position copy before HUD, ssfx_special_pos pass after MSAA edges, bound in ssfx_ao/sss/sss_ext). We did not -> stale slot -> camera-attached dark area. Now same as the SSS24 exe; other declaring passes get $null (+Msg). Verified repro gone (fixture-summer LTX=user_grass.ltx, scratchpad follow_p.txt, tag r); fixture-gamma regress OK. Not proven: visible SSS contact shadows (view drifts between shots). Critic review of v2 pending.
 (2026-12-13) committed in build/mt-wt (not pushed):
  - ba01ec48b static sun fix: user.ltx WITHOUT a `renderer` line (fresh/deleted user.ltx, Atmos install guide) left
    r2_sun_static TRUE -> R4 static-sun mode, USE_R2_STATIC_SUN in all shaders -> "Shader compilation failed" at start
