@@ -176,6 +176,10 @@ namespace launcher
     inline constexpr int kVrsMask = 255;
     bool read_vrs(const fs::path &user_ltx);
     bool write_vrs(const fs::path &user_ltx, bool on, std::string &error);
+    // True PiP (r__true_pip): the scope view renders inside every frame, before the main view, instead of every
+    // other frame being a hidden scope frame. On = 1, off = 0; read: any non-zero.
+    bool read_true_pip(const fs::path &user_ltx);
+    bool write_true_pip(const fs::path &user_ltx, bool on, std::string &error);
     // Deletes appdata/shaders_cache (the engine compiles the shaders again at the next start). False with
     // `error` set if it could not; a missing folder is not an error.
     bool clear_shader_cache(std::string &error);

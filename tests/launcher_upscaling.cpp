@@ -85,6 +85,13 @@ int main(int argc, char **argv)
     check(get(ltx).find("r__vrs_other 1\r\n") != std::string::npos, "longer key untouched");
     check(read_upscaling(ltx) == Upscaling::Off, "upscaling lines untouched");
 
+    // true PiP (read_true_pip / write_true_pip): the engine's r__true_pip line
+    check(!read_true_pip(ltx), "no r__true_pip line reads as off");
+    check(write_true_pip(ltx, true, error) && read_true_pip(ltx), "write true PiP on: " + error);
+    check(get(ltx).find("r__true_pip 1\r\n") != std::string::npos, "r__true_pip appended, CRLF");
+    check(write_true_pip(ltx, false, error) && !read_true_pip(ltx), "write true PiP off: " + error);
+    check(get(ltx).find("r__true_pip 0\r\n") != std::string::npos && read_vrs(ltx) == false, "off in place, VRS untouched");
+
     std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails ? 1 : 0;
 }

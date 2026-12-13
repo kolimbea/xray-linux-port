@@ -203,6 +203,14 @@ namespace
                           "fragment shading rate (NVIDIA Turing и новее, AMD RDNA 2 и новее); остальные игнорируют. "
                           "Применяется при следующем запуске."}},
             {"vrs_saved", {"Shading rate saved", "Частота шейдинга сохранена"}},
+            {"true_pip", {"Scope picture in every frame (true PiP)", "Картинка прицела в каждом кадре (true PiP)"}},
+            {"true_pip_hint", {"Scopes with a magnified lens picture draw it in the same frame as the main view, instead of "
+                               "every other frame: no flicker, the lens moves as smoothly as the game. Aiming such a scope "
+                               "costs more GPU time. Applies at the next start.",
+                               "Прицелы с увеличенной картинкой в линзе рисуют её в том же кадре, что и основной вид, а не "
+                               "через кадр: без мерцания, линза движется так же плавно, как игра. Прицеливание через такой "
+                               "прицел дороже для видеокарты. Применяется при следующем запуске."}},
+            {"true_pip_saved", {"Scope picture setting saved", "Настройка картинки прицела сохранена"}},
             {"shader_cache", {"Clear shader cache", "Очистить кэш шейдеров"}},
             {"shader_cache_tip", {"Deletes the compiled shaders; the game compiles them again at the next start, which then takes longer.",
                                   "Удаляет скомпилированные шейдеры; игра скомпилирует их заново при следующем запуске, он будет дольше."}},
@@ -1322,6 +1330,22 @@ namespace
                 }
                 ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
                 ImGui::TextWrapped("%s", tr("vrs_hint"));
+                ImGui::PopStyleColor();
+                ImGui::Dummy(ImVec2(0, 2 * sc()));
+            }
+            {
+                const fs::path user_ltx = game_dir() / "appdata" / "user.ltx";
+                bool pip = read_true_pip(user_ltx);
+                if (ImGui::Checkbox(tr("true_pip"), &pip))
+                {
+                    std::string error;
+                    if (write_true_pip(user_ltx, pip, error))
+                        ui::toast(ui::Tone::Info, tr("true_pip_saved"));
+                    else
+                        ui::toast(ui::Tone::Error, error);
+                }
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
+                ImGui::TextWrapped("%s", tr("true_pip_hint"));
                 ImGui::PopStyleColor();
                 ImGui::Dummy(ImVec2(0, 2 * sc()));
             }
