@@ -8,7 +8,7 @@
 -- "heading <rad>" with "walk": face that way and step along the view instead of along x.
 -- "at <m>" shifts the start along x. "shot <label>|<cmd;cmd>" lines = instead, one shot per line after running
 -- its commands, "fwd <m>" metres along the view (with "heading") or along x
--- ("yaw <rad>" among them sets the heading).
+-- ("yaw <rad>" among them sets the heading, "move <dx> <dz>" shifts the actor by metres).
 -- Logs "[shadow_follow] <n> <what>", then quits.
 local target, hour, t0, next_t, moved, step, base, dir = nil, nil, nil, nil, nil, nil, nil, 0
 local steps = {
@@ -21,7 +21,7 @@ local steps = {
 	{ "yaw W hud on", function() dir = 4.7124 end, "hud_weapon on" },
 	{ "yaw W hud off", nil, "hud_weapon off" },
 }
-local cmds, walk, shots, at, heading, along, fwd = {}, nil, {}, 0, nil, nil, 0
+local cmds, walk, shots, at, heading, along, fwd, pitch = {}, nil, {}, 0, nil, nil, 0, 0.5
 local function log(s) printf("[shadow_follow] %s", s) end
 local function place()
 	local s = step and steps[step]
@@ -34,7 +34,7 @@ local function place()
 		if vid and vid < 4294967295 then pos = level.vertex_position(vid) end
 	end
 	db.actor:set_actor_position(pos)
-	db.actor:set_actor_direction(dir, 0.5)
+	db.actor:set_actor_direction(dir, pitch)
 end
 local function update()
 	local now = time_global()
@@ -97,7 +97,13 @@ local function update()
 	if s[3] then
 		for c in s[3]:gmatch("[^;]+") do
 			local y = c:match("^yaw%s+(%S+)") -- not a console command: the heading for this shot
-			if y then dir = tonumber(y) or 0 else get_console():execute(c) end
+			local mx, mz = c:match("^move%s+(%S+)%s+(%S+)") -- not a console command: shift the actor by x z metres
+			if y then dir = tonumber(y) or 0
+			elseif mx then
+				base = vector():set(base.x + (tonumber(mx) or 0), base.y, base.z + (tonumber(mz) or 0))
+				local vid = level.vertex_id(base)
+				if vid and vid < 4294967295 then base = level.vertex_position(vid) end
+			else get_console():execute(c) end
 		end
 	end
 	place()
@@ -118,6 +124,8 @@ function on_game_start()
 		end
 		local fw = l:match("^fwd%s+(%S+)")
 		if fw then fwd = tonumber(fw) or 0 end
+		local pt = l:match("^pitch%s+(%S+)") -- radians, positive looks down (default 0.5)
+		if pt then pitch = tonumber(pt) or 0.5 end
 		local a = l:match("^at%s+(%S+)")
 		if a then at = tonumber(a) or 0 end
 		local lab, sc = l:match("^shot%s+([^|]+)|(.*)")
