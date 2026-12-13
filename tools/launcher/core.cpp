@@ -999,7 +999,15 @@ namespace launcher
                 std::error_code sec;
                 const std::string sig = std::to_string(fs::file_size(from.file, sec)) + "\t" +
                                         std::to_string(fs::last_write_time(from.file, sec).time_since_epoch().count());
-                if (fs::exists(dst, ec) || (!sec && copied.count(rel) && copied[rel] == sig))
+                if (fs::exists(dst, ec))
+                {
+                    // there already (made by an older launcher, or the player's own): recorded, so that deleting
+                    // it later sticks too. A reinstall of the mod (new file time) copies a deleted file once more.
+                    if (!sec && !copied.count(rel))
+                        copied[rel] = sig, changed = true;
+                    continue;
+                }
+                if (!sec && copied.count(rel) && copied[rel] == sig)
                     continue;
                 fs::create_directories(dst.parent_path(), ec);
                 fs::copy_file(from.file, dst, ec);

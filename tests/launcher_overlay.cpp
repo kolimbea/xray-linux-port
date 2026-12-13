@@ -276,6 +276,18 @@ int main(int argc, char **argv)
         Task t3;
         build_overlay(t3, c);
         check(t3.ok && read_all(g / "appdata" / "zz_mod_settings.ltx") == "v2 longer\n", "a new version of the mod's file copied again");
+        // an install whose appdata was filled by an older launcher has no record yet: a file deleted there stays
+        // deleted from the first rebuild on (critic)
+        put(mods / "A" / "appdata" / "zz_old_launcher.ltx", "old\n");
+        put(g / "appdata" / "zz_old_launcher.ltx", "old\n");
+        Task t4;
+        build_overlay(t4, c);
+        fs::remove(g / "appdata" / "zz_old_launcher.ltx");
+        put(mo2 / "profiles" / "P" / "modlist.txt", "+B\n-Old\n+A\n+Sep_separator\n\n");
+        Task t5;
+        build_overlay(t5, c);
+        check(t4.ok && t5.ok && !fs::exists(g / "appdata" / "zz_old_launcher.ltx"), "a file an older launcher copied stays deleted");
+        put(mo2 / "profiles" / "P" / "modlist.txt", "+B\n-Old\n+A\n+Sep_separator\n");
     }
 
     std::printf(fails == 0 ? "all checks passed\n" : "FAILED %d\n", fails);
