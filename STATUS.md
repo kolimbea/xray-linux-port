@@ -8,6 +8,19 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
 (2026-12-13) committed in build/mt-wt (not pushed):
+ - a8d1a7d0c static sun fix: user.ltx WITHOUT a `renderer` line (fresh/deleted user.ltx, Atmos install guide) left
+   r2_sun_static TRUE -> R4 static-sun mode, USE_R2_STATIC_SUN in all shaders -> "Shader compilation failed" at start
+   even for plain GAMMA (repro: fixture-gamma appdata/user_norenderer.ltx, old sunstatic 1 exit x3, new sunstatic 0 level
+   OK; user_r2a.ltx same before/after). Likely cause of tester dlo's Atmos combine_1.ps:178 error and possibly of some
+   "no sun shadow / odd shadow" reports from fresh installs. Workaround for old builds: add `renderer renderer_r4`.
+ - c89859dae true PiP: Core.dwFrame = one step per FrameMove; game/UI "every N frames" timers, motion-vector history and
+   FSR FG continuity use it (scope pass made dwFrame +2/frame: HUD gate froze or doubled, zero object motion while aimed).
+   In-run A/B 3 runs (scratchpad diag_lens1-3). OPEN before true PiP becomes default (critic): RenderScopePass ++dwFrame
+   while GameThread runs in parallel (device.cpp:556, EngineThreading.cpp:166) -> once-per-frame guards in game code may
+   see two numbers in one frame; measure with a temp Msg or give render caches their own id. Note Level_network.cpp:55
+   steps dwFrame without Core.dwFrame (no effect found).
+ - Critic loop (user decision 2026-12-13): second session = critic (~/.claude-second/critic-prompt.md); I post
+   HYPOTHESIS/PLAN/RESULT in build/mailbox/to_second.md, it answers in to_main.md. Remote Control on in its terminal.
  - true PiP with upscaler WORKS (FSR3 + FSR FG, fixture-gamma-up user_pip_fg.ltx, MSAA off): dlss::Begin/EndSecondView
    (scope pass: no jitter/history; its post chain's EndScene ends only the scope scene, main scene state restored),
    deferred effect lists cleared after the scope pass, ++dwFrame moved AFTER the scope pass (scope N, main N+1 as stock;
@@ -18,7 +31,7 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
    alife_smart_terrain_task.cpp falls back to the path's first point + "! [ALife] smart terrain task" log.
    Reproduced with tools/fixtures/zz_patrol_point_test.script (flag patrol_point_test.txt): v0.2.4 build crashes, new PASS.
  - gamedata/scripts/imgui_lua_debug.script: LuaDebug menu hidden without lua_debug 1 (F11 -> Start was a fatal).
- Second Claude session (2026-12-13, user request; account 936, CLAUDE_CONFIG_DIR=~/.claude-second, Konsole window): no-GPU tasks in worktree build/mt-wt2 (branch stage-4-atmos, build build/monolith-mt2): 1) Atmos combine_1.ps:178 float3->float4 leniency, 2) review unpushed engine commits. Main session alone runs the game and edits STATUS.md. Messages via files build/mailbox/to_main.md / to_second.md (ListAgents does not see the other config dir).
+ Second Claude session: account 936, CLAUDE_CONFIG_DIR=~/.claude-second, Konsole window, scratch worktree build/mt-wt2; mailbox build/mailbox (ListAgents does not see it).
  Floating shadow, open meadow (user: "find an open place, sunny"): esc_smart_terrain_4_11 at -24, w_clear1, 08:00: near ground dark in all 8 yaws, lit at 12:00; near cascade 5/20/40 m no change. Walk north 12x2 m toward the lit band: band comes closer and passes under the camera (near-ground brightness 32 -> 57) = world-fixed long morning tree shadows, NOT camera-attached. Still not reproduced.
  Floating shadow repro attempt 2026-12-13 (fixture-summer, esc_smart_terrain_5_4, 08:00, scratchpad follow.sh + follow_a..d): walking east (toward the low sun) a dark band stays ahead of the weapon in all 12 walk shots, but it is tree-trunk shadows parallel to the walk; in-place toggles at one spot: r__actor_shadow, hud_weapon, ssfx_sss, r__enable_grass_shadow change nothing; near cascade 5 m changed it once (view had moved), not on rerun. Camera-attached area NOT reproduced. Need tester save + user.ltx.
  Floating shadow (2026-12-13, user: "решай"): checked sun far-cascade cache (xform restored with the map: world-consistent), depth clip/clamp mapping (DepthClipEnable always TRUE), actor/legs shadow gating (all behind r__actor_shadow). No cause found; no repro (fixture-summer Cordon 08/12/16 earlier). Proton reference (build/proton-ref/run_ref.sh) unreliable: runs 4-7 never finished. Next: tester bisect in place (r4_sun_cascade_cache 0, r4_sun_parallel_cull 0, r__vrs 0, r_upscaler off, ssfx_grass_shadows, ssfx_sss) + his save at the spot.
