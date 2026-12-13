@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <set>
 #include <sstream>
@@ -979,13 +980,44 @@ namespace launcher
             return task.fail(std::to_string(failed) + " files could not be linked or copied into " + game.string() +
                              ", first: " + first_error),
                    task.running = false, void();
-        for (const auto &[rel, from] : plan.appdata) // copied once; the player's settings are never overwritten
+        // appdata files of mods are copied once and the player's settings are never overwritten. A file the
+        // player deleted stays deleted (as MO2's overwrite does) until the mod ships another version of it:
+        // appdata_copied.txt holds "<rel>\t<mod file size>\t<mod file time>" of each copy made
         {
-            const fs::path dst = game / rel;
-            if (fs::exists(dst, ec))
-                continue;
-            fs::create_directories(dst.parent_path(), ec);
-            fs::copy_file(from.file, dst, ec);
+            const fs::path record = data_dir() / "appdata_copied.txt";
+            std::map<std::string, std::string> copied;
+            {
+                std::ifstream in(record);
+                for (std::string line; std::getline(in, line);)
+                    if (const size_t tab = line.find('\t'); tab != std::string::npos)
+                        copied[line.substr(0, tab)] = line.substr(tab + 1);
+            }
+            bool changed = false;
+            for (const auto &[rel, from] : plan.appdata)
+            {
+                const fs::path dst = game / rel;
+                std::error_code sec;
+                const std::string sig = std::to_string(fs::file_size(from.file, sec)) + "\t" +
+                                        std::to_string(fs::last_write_time(from.file, sec).time_since_epoch().count());
+                if (fs::exists(dst, ec) || (!sec && copied.count(rel) && copied[rel] == sig))
+                    continue;
+                fs::create_directories(dst.parent_path(), ec);
+                fs::copy_file(from.file, dst, ec);
+                if (ec)
+                    std::cerr << "cannot copy " << from.file << " to " << dst << ": " << ec.message() << "\n";
+                else if (!sec)
+                    copied[rel] = sig, changed = true;
+                ec.clear();
+            }
+            if (changed)
+            {
+                std::string text;
+                for (const auto &[rel, sig] : copied)
+                    text += rel + "\t" + sig + "\n";
+                std::string werr;
+                if (!mo2::write_file_atomic(record, text, werr))
+                    std::cerr << werr << "\n";
+            }
         }
         for (const char *d : {"appdata/logs", "appdata/savedgames", "appdata/screenshots"})
             fs::create_directories(game / d, ec);

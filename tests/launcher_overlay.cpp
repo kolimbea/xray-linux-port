@@ -258,6 +258,26 @@ int main(int argc, char **argv)
         check(read_all(g / "gamedata" / "configs" / "zz_new_user.ltx") == "[x]\nv = 7\n", "the game write survives that rebuild");
     }
 
+    // a mod's appdata file is copied once; one the player deleted stays deleted until the mod ships another
+    // version of it (critic: it came back on every rebuild, unlike MO2's overwrite)
+    {
+        const fs::path g = game_dir();
+        put(mods / "A" / "appdata" / "zz_mod_settings.ltx", "v1\n");
+        Task t;
+        build_overlay(t, c);
+        check(t.ok && read_all(g / "appdata" / "zz_mod_settings.ltx") == "v1\n", "a mod's appdata file copied: " + t.error);
+        fs::remove(g / "appdata" / "zz_mod_settings.ltx");
+        put(mo2 / "profiles" / "P" / "modlist.txt", "+B\n-Old\n+A\n+Sep_separator\n\n"); // forces a rebuild
+        Task t2;
+        build_overlay(t2, c);
+        check(t2.ok && !fs::exists(g / "appdata" / "zz_mod_settings.ltx"), "a deleted appdata file stays deleted");
+        put(mods / "A" / "appdata" / "zz_mod_settings.ltx", "v2 longer\n");
+        put(mo2 / "profiles" / "P" / "modlist.txt", "+B\n-Old\n+A\n+Sep_separator\n");
+        Task t3;
+        build_overlay(t3, c);
+        check(t3.ok && read_all(g / "appdata" / "zz_mod_settings.ltx") == "v2 longer\n", "a new version of the mod's file copied again");
+    }
+
     std::printf(fails == 0 ? "all checks passed\n" : "FAILED %d\n", fails);
     return fails ? 1 : 0;
 }
