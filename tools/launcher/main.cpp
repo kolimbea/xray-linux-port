@@ -1274,6 +1274,8 @@ namespace
             ImGui::TextWrapped("%s", tr("smap_hint"));
             ImGui::PopStyleColor();
             ImGui::Dummy(ImVec2(0, 2 * sc()));
+            // the game rewrites user.ltx when it quits: a change made while it runs would be lost
+            ImGui::BeginDisabled(a.game_running);
             {
                 // the player's user.ltx is the setting: what the game menu changed shows here too
                 const fs::path user_ltx = game_dir() / "appdata" / "user.ltx";
@@ -1349,6 +1351,7 @@ namespace
                 ImGui::PopStyleColor();
                 ImGui::Dummy(ImVec2(0, 2 * sc()));
             }
+            ImGui::EndDisabled();
             if (ui::button(tr("saves"), ui::Kind::Secondary))
                 open_folder(game_dir() / "appdata" / "savedgames");
             ImGui::SameLine();
