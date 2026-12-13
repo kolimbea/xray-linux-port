@@ -382,6 +382,9 @@ namespace launcher
                 continue;
             Release rel;
             rel.tag = r["tag_name"].str();
+            // the tag names a folder of versions_dir() that an update removes and replaces
+            if (rel.tag.empty() || rel.tag[0] == '.' || rel.tag.find_first_of("/\\") != std::string::npos)
+                continue;
             rel.name = r["name"].str();
             rel.notes = r["body"].str();
             rel.published = r["published_at"].str().substr(0, 10);
@@ -446,9 +449,12 @@ namespace launcher
         const fs::path dst = versions_dir() / rel.tag;
         fs::remove_all(dst, ec);
         fs::rename(root, dst, ec);
+        const std::error_code moved = ec;
         fs::remove_all(tmp, ec);
         fs::remove(file, ec);
-        if (ec || !fs::exists(dst / "bin" / "xray_vk"))
+        if (moved)
+            return task.fail("cannot move the new version to " + dst.string() + ": " + moved.message()), task.running = false, void();
+        if (!fs::exists(dst / "bin" / "xray_vk"))
             return task.fail("the package has no bin/xray_vk"), task.running = false, void();
         // the launcher updates itself: the installed copy is the one the desktop entry starts
         fs::copy_file(dst / "bin" / "xray-launcher", data_dir() / "xray-launcher.new", fs::copy_options::overwrite_existing, ec);

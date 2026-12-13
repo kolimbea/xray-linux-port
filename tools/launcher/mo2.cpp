@@ -1,3 +1,4 @@
+#include <map>
 #include "mo2.h"
 #include <fcntl.h>
 #include <linux/fs.h>
@@ -590,6 +591,17 @@ namespace launcher::mo2
         {
             ec.clear();
             fs::copy(src, dst, fs::copy_options::recursive, ec);
+            // the original goes only when the copy holds every file with its size
+            auto files = [](const fs::path &dir, std::error_code &e) {
+                std::map<std::string, uintmax_t> out;
+                for (auto it = fs::recursive_directory_iterator(dir, e); !e && it != fs::recursive_directory_iterator(); it.increment(e))
+                    if (it->is_regular_file(e))
+                        out[it->path().lexically_relative(dir).string()] = it->file_size(e);
+                return out;
+            };
+            std::error_code e1, e2;
+            if (!ec && (files(src, e1) != files(dst, e2) || e1 || e2))
+                ec = e1 ? e1 : e2 ? e2 : std::make_error_code(std::errc::io_error);
             if (ec)
                 return error = "cannot move profile \"" + name + "\" to " + trash.string() + ": " + ec.message(), false;
             fs::remove_all(src, ec);
