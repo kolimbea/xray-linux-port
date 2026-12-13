@@ -1,6 +1,7 @@
 -- PIP scope test (test fixture only, not part of GAMMA). Active only while appdata\pip_test.txt exists:
 -- gives the actor a weapon whose scope has a second-viewport lens (scope_lense_fov > 0), aims down the
 -- scope, takes screenshots (hip, aimed, aimed later), then quits.
+local hold_frame, hold_t
 local t0, step, next_t, sec, done, forced, waited, ticks, start_pos, series, aim_con_done
 local function log(s) printf("[pip_test] %s", s) end
 
@@ -349,9 +350,9 @@ local function update()
 		next_t = now + 200
 	elseif step == 40 then
 		-- 20 s aimed: the vk stats lines between the hold markers give the scoped frame time
-		log("hold begin"); next_t = now + 20000
+		hold_frame, hold_t = device().frame, time_global(); log("hold begin"); next_t = now + 20000
 	elseif step == 41 then
-		log("hold end")
+		log(string.format("hold end: %d frames (device) in %d ms", device().frame - hold_frame, time_global() - hold_t))
 		get_console():execute("screenshot 1"); log("screenshot aimed, highest zoom, zoomed " .. tostring(w and w:IsZoomed()))
 		db.actor:set_actor_direction(1.9, -0.01)
 		next_t = now + 2500
