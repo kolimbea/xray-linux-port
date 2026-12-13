@@ -22,5 +22,18 @@ int main(int, char** argv){
   if (slurp(mod.c_str()) != "original\n") { printf("FAIL mod file changed: %s", slurp(mod.c_str()).c_str()); ++fails; }
   if (!w_regular || slurp(w.c_str()) != "rewritten\n") { printf("FAIL w copy\n"); ++fails; }
   if (!a_regular || slurp(a.c_str()) != "original\nappended\n") { printf("FAIL a copy: %s\n", slurp(a.c_str()).c_str()); ++fails; }
+  // the mod's file cannot be read (permissions): the append still goes to a copy of the game's own, never
+  // through the link into the mod (critic audit: a failed copy used to leave the path half detached)
+  std::string mod2 = d + "/mod2.ltx", a2 = d + "/overlay_a2.ltx";
+  f = ::fopen(mod2.c_str(), "w"); fputs("locked\n", f); fclose(f);
+  symlink(mod2.c_str(), a2.c_str());
+  chmod(mod2.c_str(), 0200);
+  f = xr_linux_fopen(a2.c_str(), "a"); if (f) { fputs("appended\n", f); fclose(f); }
+  chmod(mod2.c_str(), 0600);
+  lstat(a2.c_str(), &sb);
+  if (slurp(mod2.c_str()) != "locked\n") { printf("FAIL unreadable mod file changed: %s", slurp(mod2.c_str()).c_str()); ++fails; }
+  if (!S_ISREG(sb.st_mode) || slurp(a2.c_str()) != "appended\n") { printf("FAIL a2 copy: %s\n", slurp(a2.c_str()).c_str()); ++fails; }
+  std::string tmp = a2 + ".xr_detach";
+  if (::access(tmp.c_str(), F_OK) == 0) { printf("FAIL temp left\n"); ++fails; }
   printf(fails ? "FAILED\n" : "all checks passed\n"); return fails;
 }
