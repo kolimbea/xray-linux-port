@@ -18,6 +18,7 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
    alife_smart_terrain_task.cpp falls back to the path's first point + "! [ALife] smart terrain task" log.
    Reproduced with tools/fixtures/zz_patrol_point_test.script (flag patrol_point_test.txt): v0.2.4 build crashes, new PASS.
  - gamedata/scripts/imgui_lua_debug.script: LuaDebug menu hidden without lua_debug 1 (F11 -> Start was a fatal).
+ Tester dgarcia (v0.2.4, RTX 4070S, DLSS FG): after pause every vkAcquireNextImageKHR = VK_NOT_READY, picture frozen. Engine now recreates the swapchain on it; simulated (XR_VK_TEST_ACQUIRE_NOT_READY=900): 1 failure, presents resume. Real NVIDIA case not reproduced (no RTX 40).
  Tester crash_1797144204 (v0.2.4): Lua fatal ui_inventory Cond_Childs `ci` nil on right-click (quick_use_prio + anti_closing hooks) = mod script bug, not engine; no action.
  OPEN: tester dlo: Atmospherics (mod 290, off in stock GAMMA) combine_1.ps:178 float3->float4 error in our shader
    compiler (fatal at load); check if fxc accepts it -> make our compile as lenient. Tester: Atmos cfg_load
