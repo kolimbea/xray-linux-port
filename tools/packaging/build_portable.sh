@@ -13,6 +13,12 @@ podman build -q -t "$IMAGE" -f "$ROOT/tools/packaging/Containerfile.debian13" "$
 "$ROOT/tools/fetch_deps.sh" > /dev/null
 # build/pgo/release.profdata (tools/pgo.sh): profile-guided optimisation, ~9 % less frame time
 PROF=$ROOT/build/pgo/release.profdata
+# the engine commit the package is built from (tools/package.sh compares it with the release branch)
+if [ -n "$(git -C "$ROOT/monolith" status --porcelain --untracked-files=no)" ]; then
+    echo "monolith/ has uncommitted changes: commit or reset them before a release build" >&2
+    exit 1
+fi
+ENGINE=$(git -C "$ROOT/monolith" rev-parse HEAD)
 [ -f "$PROF" ] && echo "using the profile $PROF ($(date -r "$PROF" +%F))" || PROF=""
 podman run --rm -v "$ROOT:$ROOT:z" -w "$ROOT" -e PROF="$PROF" "$IMAGE" bash -euo pipefail -c '
     B=build/portable
@@ -52,3 +58,5 @@ podman run --rm -v "$ROOT:$ROOT:z" -w "$ROOT" -e PROF="$PROF" "$IMAGE" bash -euo
     ldd --version | sed -n 1p
 '
 ls -la "$ROOT/build/portable/monolith/xray_vk" "$ROOT/build/portable/launcher/xray-launcher"
+echo "$ENGINE" > "$ROOT/build/portable/monolith/.engine_rev"
+echo "engine $ENGINE"

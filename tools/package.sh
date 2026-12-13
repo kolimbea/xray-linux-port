@@ -2,25 +2,39 @@
 # Release of the native port (docs/LAUNCHER.md, docs/INSTALL.md): portable build in the Debian 13
 # container, the packages (tar.gz, AppImage, .deb, Flatpak bundle), the AUR PKGBUILD, and with --publish a
 # GitHub pre-release of kolimbea/xray-linux-port carrying them.
-#   tools/package.sh <tag> [--publish] [--notes <file>] [--no-build]
+#   tools/package.sh <tag> [--publish] [--notes <file>] [--no-build] [--engine <commit>]
+# monolith/ must be checked out at the engine commit (default: the tip of stage-4-upscale in build/mt-wt).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
-TAG=${1:?usage: tools/package.sh <tag> [--publish] [--notes <file>] [--no-build]}
+TAG=${1:?usage: tools/package.sh <tag> [--publish] [--notes <file>] [--no-build] [--engine <commit>]}
 shift
 PUBLISH=0
 BUILD=1
 NOTES=""
+ENGINE=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --publish) PUBLISH=1 ;;
         --no-build) BUILD=0 ;;
         --notes) NOTES=$2; shift ;;
+        --engine) ENGINE=$2; shift ;;
         *) echo "unknown option $1" >&2; exit 2 ;;
     esac
     shift
 done
 P=$ROOT/tools/packaging
+# a release must not ship another engine than intended (monolith/ is a separate checkout)
+WANT=$(git -C "$ROOT/build/mt-wt" rev-parse "${ENGINE:-stage-4-upscale}")
+HAVE=$(git -C "$ROOT/monolith" rev-parse HEAD)
+if [ "$WANT" != "$HAVE" ]; then
+    echo "monolith/ is at $HAVE, the release engine is $WANT: git -C monolith fetch && git -C monolith checkout $WANT" >&2
+    exit 1
+fi
 [ $BUILD = 1 ] && "$P/build_portable.sh"
+if [ "$(cat "$ROOT/build/portable/monolith/.engine_rev" 2>/dev/null)" != "$HAVE" ]; then
+    echo "build/portable was not built from $HAVE: run without --no-build" >&2
+    exit 1
+fi
 "$P/make_packages.sh" "$TAG"
 
 # Flatpak bundle (needs org.flatpak.Builder and org.freedesktop.Sdk//25.08 in the user installation)

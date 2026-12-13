@@ -114,6 +114,7 @@ for d in /usr/share/doc/libtbb12 /usr/share/doc/libvorbis0a \
     [ -f $d/copyright ] && cp $d/copyright $L/$(basename $d).copyright
 done
 echo "$TAG" > $P/VERSION
+cp build/portable/monolith/.engine_rev $P/ENGINE # the engine commit, for bug reports
 cp tools/packaging/xray-native.svg $P/share/icons/hicolor/scalable/apps/xray-native.svg
 cat > $P/share/applications/xray-native.desktop <<EOF
 [Desktop Entry]
