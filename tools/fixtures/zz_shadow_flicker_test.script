@@ -1,0 +1,91 @@
+-- Shadow flicker check (test fixture only, not part of GAMMA; active only while appdata\shadow_test.txt exists):
+-- first line "barman" ("barman slow": the world at 1% speed) = indoors in front of the bar's barman, else clear noon outdoors; further lines = console
+-- commands run before the shots. The view switches to the still demo camera, 16 screenshots 30 frames apart, then quits. Shadows that pop while
+-- nothing moves differ between the frames.
+local mode_slow
+local t0, next_t, next_f, shots, hold, mode, cmds, look = nil, nil, nil, nil, nil, nil, {}, nil
+
+local function log(s) printf("[shadow_test] %s", s) end
+
+local function update()
+	local now = time_global()
+	if not t0 then t0 = now; next_t = now + 5000; return end
+	if not shots then
+		if now < next_t then return end
+		-- the barman's server object: its position is there whether he is online yet or not
+		local id = mode == "barman" and story_objects.object_id_by_story_id["bar_visitors_barman"]
+		local se = id and alife_object(id)
+		if mode == "barman" and not se then
+			for i = 1, 65534 do
+				local o = alife_object(i)
+				if o and string.find(o:name(), "barman") and IsStalker(nil, o:clsid())
+					and game_graph():vertex(o.m_game_vertex_id):level_id() == game_graph():vertex(db.actor:game_vertex_id()):level_id() then se = o; id = i; log("barman by name " .. o:name()); break end
+			end
+		end
+		if mode == "barman" and not se then log("no barman (id " .. tostring(id) .. ")") end
+		if se then
+			-- indoors by the bar's lamps: 1.5 m from the barman along x, facing him
+			local p = se.position
+			local at = vector():set(p.x + 1.5, p.y, p.z)
+			local vid = level.vertex_id(at)
+			if vid and vid < 4294967295 then at = level.vertex_position(vid) end
+			db.actor:set_actor_position(at)
+			look = math.pi / 2 -- heading towards -x
+			log("by the barman at " .. at.x .. " " .. at.y .. " " .. at.z)
+		else
+			level.set_weather("w_clear1", true)
+			local h = level.get_time_hours()
+			if h < 11 or h > 14 then level.change_game_time(0, (12 - h) % 24, 0) end
+			local here, best, bd = db.actor:position(), nil, 0
+			for _, sm in pairs(SIMBOARD.smarts_by_names) do
+				if game_graph():vertex(sm.m_game_vertex_id):level_id() == game_graph():vertex(db.actor:game_vertex_id()):level_id() then
+					local d = sm.position:distance_to(here)
+					if d > bd and d < 150 then best, bd = sm, d end
+				end
+			end
+			if best then db.actor:set_actor_position(best.position); log("at " .. best:name()) end
+		end
+		look = look or 0.35
+		db.actor:set_actor_direction(look, -0.03)
+		for _, c in ipairs(cmds) do get_console():execute(c); log("console " .. c) end
+		get_console():execute("hud_draw off")
+		shots, next_t = 0, now + 10000
+		return
+	end
+	-- only the view is held: setting the position every frame made the camera jump between two points indoors
+	if hold then db.actor:set_actor_direction(look, -0.03) end
+	if now < next_t then return end
+	db.actor.radiation = -1
+	if not hold then
+		-- the world nearly stops (NPCs, physics, wind) so the frames compare; rendering and light checks go on
+		hold = vector():set(db.actor:position())
+		if mode_slow then get_console():execute("time_factor 0.01") end
+		-- the free demo camera stays exactly still without input (the actor's view still swayed and drifted)
+		get_console():execute("demo_record shadow_test"); log("holding")
+		next_t = now; next_f = device().frame + 60; return
+	end
+	-- game time barely moves now: frames pace the shots (names carry the second, so about a second apart)
+	if device().frame < next_f then return end
+	if shots < 16 then
+		get_console():execute("screenshot 1")
+		shots = shots + 1
+		log("shot " .. shots .. " at frame " .. device().frame)
+		next_f = device().frame + 30
+		return
+	end
+	get_console():execute("time_factor 1")
+	log("done")
+	UnregisterScriptCallback("actor_on_update", update)
+	get_console():execute("quit")
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "shadow_test.txt", "r")
+	if not f then return end
+	mode = f:read("*l")
+	mode_slow = mode and string.find(mode, "slow") ~= nil
+	if mode and string.find(mode, "^barman") then mode = "barman" end
+	for l in f:lines() do if l ~= "" then cmds[#cmds + 1] = l end end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end

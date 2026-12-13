@@ -7,6 +7,12 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-13 LAMP SHADOWS BLINK (user, Bar by the barman): Vulkan light occlusion queries with stencil on passed 0
+  fragments always -> every light/omni part "hidden" a frame -> blink. Engine 267f7f61d: on USE_VK the query runs without
+  stencil (depth only). Root cause of the stencil failure in vk is NOT found (targets bound right, EQUAL0/NOTEQUAL0 both 0)
+  - open item. GPU by the barman 42.4 -> 44.1 ms. 56f2a49f5: ssfx_water/ssfx_volumetric ranges accept SSS24 release values
+  (were "Invalid syntax", settings never applied). Fixture tools/fixtures/zz_shadow_flicker_test.script (barman mode,
+  demo camera). NOT pushed. Zoom-wheel change still uncommitted/unverified.
 - 2026-12-13 VRAM SPILL (user: aimed VSS lags, "после смены разрешения невероятно лагает"): on 4 GB cards render targets made
   after the textures (PiP twins +296 MB, resize) landed in sysmem -> 5 fps. Engine 28fd97aa0 log line "vk memory outside VRAM";
   712093a67 textures go to sysmem once VRAM can't hold targets x2 + 128 MB. fixture-sss24rel (release SSS24 from ~/Завантажене),
