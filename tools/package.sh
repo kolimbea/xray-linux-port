@@ -30,6 +30,17 @@ if [ "$WANT" != "$HAVE" ]; then
     echo "monolith/ is at $HAVE, the release engine is $WANT: git -C monolith fetch && git -C monolith checkout $WANT" >&2
     exit 1
 fi
+if [ $PUBLISH = 1 ]; then
+    # the GPL source of a published build must be on GitHub, and the launcher built from committed sources
+    if [ -z "$(git -C "$ROOT/build/mt-wt" branch -r --contains "$WANT" 'kolimbea/*')" ]; then
+        echo "the engine commit $WANT is not pushed to kolimbea: push it before publishing" >&2
+        exit 1
+    fi
+    if [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no -- tools/launcher)" ]; then
+        echo "tools/launcher has uncommitted changes: commit them before publishing" >&2
+        exit 1
+    fi
+fi
 [ $BUILD = 1 ] && "$P/build_portable.sh"
 if [ "$(cat "$ROOT/build/portable/monolith/.engine_rev" 2>/dev/null)" != "$HAVE" ]; then
     echo "build/portable was not built from $HAVE: run without --no-build" >&2
