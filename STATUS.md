@@ -23,7 +23,9 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
     now set true first. ASan PiP run 0 hits, release run unchanged. UBSan print_stacktrace=1 crashes inside LuaJIT JIT
     frames (rc 139, empty crash stack): use stacktraces only with build/asan-runs/ubsan.supp-style suppressions + luajit off.
     Other UBSan: skinned model NaN weights (mod data, same on Windows), luabind float->uint wrap (same on MSVC), str_trim("").
-  * ASan level tour (zz_level_tour_test, seeded flag file, 4-min runs): 24 of 33 levels loaded/unloaded, 0 ASan errors.
+  * ASan level tour (zz_level_tour_test, seeded flag file, 4-min runs): all 33 levels loaded/unloaded, 0 ASan errors.
+    Flaky, not reproduced with a log: 3 first attempts after a timeout-killed ASan instance died with a Lua fatal in
+    CScriptBinderObjectWrapper::net_Destroy (crash_*.log stack only; scripts now keep <label>_try1.log for the message).
     Combat bench under ASan: 0 errors. f249b3f75 action condition time -1 -> u64 via s64 (UB, same value as MSVC).
     Bone visibility: Weapon::UpdateAddonsVisibility passes BI_NONE (model without the silencer bone) to
     LL_GetBoneVisible -> shift by 65535 (UB). Shifts now use bone_id & 63 = what x86 shl did (no behaviour change).
