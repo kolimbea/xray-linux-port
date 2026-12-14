@@ -3,7 +3,7 @@
 # (XR_VK_VALIDATION=1 ...), T = timeout s (240). Fixture build/fixture-sss24rel; user.ltx is restored; keypress_on_start is
 # turned off for the run (on: the game waits on the load screen, game time stands still and the fixture never runs).
 # Log -> $OUT/<label>.log, shots -> $OUT/shots_<label>; tools/flicker.py $OUT/shots_a $OUT/shots_b compares still frames.
-F=/home/verboten/projects/xray-linux-port/build/fixture-sss24rel; S=${OUT:-/home/verboten/projects/xray-linux-port/build/shadow-runs}; mkdir -p $S; L=$1
+F=/home/verboten/projects/xray-linux-port/build/fixture-sss24rel; S=$(realpath -m "${OUT:-/home/verboten/projects/xray-linux-port/build/shadow-runs}"); mkdir -p $S; L=$1
 for i in $(seq 60); do pgrep -f "monolith-mt/xray_vk -nointro" >/dev/null || break; sleep 1; done
 : > $F/appdata/logs/xray_verboten.log
 cp $F/appdata/user.ltx $S/user.ltx.bak
