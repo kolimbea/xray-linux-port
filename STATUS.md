@@ -45,6 +45,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   * Candidate (not changed, no repro): CTexture::Load ends with bLoading=false then bLoaded=true (dx10SH_Texture.cpp:812);
     our promote pass (71b47160c, main thread) may run ProcessStaging in that window -> RMW of the same bitfield word.
     Worst case a second promotion copy; Load() self-heals bLoaded via pSurface. Swap the two stores if it ever shows.
+  * true PiP speed (engine ddc46ea0b, not pushed): GAMMA lenses sample the WHOLE scope view by mesh UV (a ~300 px
+    lens shows 1080 px), so clipping the scope pass to the lens is wrong (tried: stale square in the lens). Instead the
+    scope pass uses VRS 2x2 when the lens minifies >=3.4x (4x4 >=7x, hysteresis), cvar r__true_pip_vrs 1.
+    wpn_val_tac_pka aimed: 612/624 -> 772/780 frames per 20 s; siber (bigger lens) stays 1x1. Validation 0, regress OK.
+    Ideas left for the scope pass: shadow cascades per view (scope renders its own), lower render scale (big change).
   * Vulkan validation (user asked "check for a wrong picture", option 3): XR_VK_VALIDATION=1 +
     VK_KHRONOS_VALIDATION_VALIDATE_SYNC=1 (env name confirmed: it reported a hazard). Core: 0 messages (PiP aimed).
     Sync: 1 hazard (double clear of the null MSAA texture) fixed in bea9f378e; then PiP, vidmode, combat, shadow: 0.
