@@ -7,6 +7,12 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-14 realistic scope, done (engine e2d0df407, NOT pushed): r__scope_light (transmission 0.90 + exit pupil vs eye
+  pupil from the game's adapted lum, power law calibrated: noon 0.18->4000 cd/m2, 21:00 0.019->0.02), r__scope_dof
+  (focus follows centre depth of the scope view, blur k^2*|1/d-1/f|*aperture). All default OFF. pka 8x: day light 0.90,
+  night 21:00 light 0.51 (pupil 6.6 mm vs exit 5 mm). Aimed hold off 790/810 vs on 800/780 frames/20 s (noise).
+  Validation 0. Not done: ASan run, enabling by default (user decision), 3DSS's own exit-pupil size (mod side).
+  Note: GAMMA's SSS weapon DOF already blurs the scope view edges (existing, not engine).
 - 2026-12-14 realistic scope (docs/prompts/realistic-scope.md): engine eye-box pass (r__scope_eyebox, compute on
   $user$viewport2) built and ran (pass ready, 0 VUID), but it never fires in GAMMA: all scopes use 3DSS (mod 410,
   1468 meshes with models\scope_reticle, 0 with the stock lense_scope), and 3DSS already does exit pupil/eye relief

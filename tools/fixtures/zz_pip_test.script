@@ -242,6 +242,12 @@ local function update()
 			end
 			if not obj then log("aim: no weapon " .. tostring(aim_sec)); done = true; get_console():execute("quit"); return end
 			level.set_weather("w_clear1", true)
+			local hour = tonumber(os.getenv("PIP_TEST_HOUR") or "")
+			if hour then -- forward to that hour of the day (night scope tests)
+				local ahead = (hour - level.get_time_hours() - 1 + 48) % 24 -- the minutes make up the last hour
+				level.change_game_time(0, ahead, 60 - level.get_time_minutes())
+				log("aim: time " .. level.get_time_hours() .. ":" .. level.get_time_minutes())
+			end
 			if os.getenv("PIP_TEST_OUTDOOR") then -- the bright first shooting spot (the save is indoors)
 				local sm = SIMBOARD.smarts_by_names["bar_zastava_dogs_lair"]
 				if sm then db.actor:set_actor_position(sm.position); log("aim: at bar_zastava_dogs_lair") end
@@ -256,7 +262,7 @@ local function update()
 			if not w or w:IsPending() then next_t = now + 500; return end
 			if os.getenv("PIP_TEST_SERIES") then get_console():execute("time_factor 0.05") end
 			level.press_action(zoom); level.release_action(zoom)
-			next_t = now + 3000
+			next_t = now + (tonumber(os.getenv("PIP_TEST_WAIT") or "") or 3000)
 			if os.getenv("PIP_TEST_SERIES") then series = 0; next_t = now + 300 end
 		elseif step == 2 and os.getenv("PIP_TEST_CON_AIM") and not aim_con_done then
 			-- experiments after aiming (the scope view mod sets hud_fov on zoom in)
