@@ -2,7 +2,7 @@
 -- gives the actor a weapon whose scope has a second-viewport lens (scope_lense_fov > 0), aims down the
 -- scope, takes screenshots (hip, aimed, aimed later), then quits.
 local hold_frame, hold_t
-local t0, step, next_t, sec, done, forced, waited, ticks, start_pos, series, aim_con_done
+local t0, step, next_t, sec, done, forced, waited, ticks, start_pos, series, aim_con_done, aim_sec
 local function log(s) printf("[pip_test] %s", s) end
 
 -- zoomed field of view of a scope (scopes list entry -> scope_name section); smaller = stronger
@@ -220,8 +220,27 @@ local function update()
 		db.actor.radiation = -1
 		local zoom = bind_to_dik(key_bindings.kWPN_ZOOM)
 		if step == 0 then
-			local obj = db.actor:object("wpn_sr25_marchf")
-			if not obj then log("aim: no wpn_sr25_marchf"); done = true; get_console():execute("quit"); return end
+			local obj = db.actor:object(aim_sec or "wpn_sr25_marchf")
+			-- no such rifle in the save: spawn a lens weapon whose scope zooms with the wheel (scope_dynamic_zoom)
+			if not obj and not aim_sec and os.getenv("PIP_TEST_WPN") then
+				aim_sec = os.getenv("PIP_TEST_WPN")
+				alife_create_item(aim_sec, db.actor)
+				log(string.format("aim: spawned %s lens_fov %s dynamic_zoom %s", aim_sec, tostring(ini_sys:r_string_ex(aim_sec, "scope_lense_fov")),
+					tostring(ini_sys:r_string_ex(aim_sec, "scope_dynamic_zoom"))))
+				next_t = now + 3000; return
+			end
+			if not obj and not aim_sec then
+				ini_sys:section_for_each(function(v)
+					if aim_sec or string.find(v, "_hud$") or not ini_sys:line_exist(v, "ammo_class") then return end
+					if (ini_sys:r_float_ex(v, "scope_lense_fov") or 0) <= 0 then return end
+					local dyn = ini_sys:r_bool_ex(v, "scope_dynamic_zoom")
+					local sn = ini_sys:r_string_ex(v, "scope_name")
+					if dyn == nil and sn and ini_sys:section_exist(sn) then dyn = ini_sys:r_bool_ex(sn, "scope_dynamic_zoom") end
+					if dyn and ini_sys:section_exist(v .. "_hud") then aim_sec = v end
+				end)
+				if aim_sec then alife_create_item(aim_sec, db.actor); log("aim: spawned " .. aim_sec); next_t = now + 3000; return end
+			end
+			if not obj then log("aim: no weapon " .. tostring(aim_sec)); done = true; get_console():execute("quit"); return end
 			level.set_weather("w_clear1", true)
 			if os.getenv("PIP_TEST_OUTDOOR") then -- the bright first shooting spot (the save is indoors)
 				local sm = SIMBOARD.smarts_by_names["bar_zastava_dogs_lair"]

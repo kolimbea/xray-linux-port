@@ -15,7 +15,10 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
     works (EQUAL0 = 0 fragments, NOTEQUAL0 and stock LESSEQUAL1 pass), hidden 1617/1653 vs 1615/1652, 16 still frames show
     no blink either way (tools/flicker.py). The user's lamp-blink report is NOT reproduced: need a tester save/location.
   * tools/shadow_run.sh fixed (save load args, keypress off, waits for the previous instance), tools/flicker.py added.
-  * Zoom wheel (Weapon/Actor) still uncommitted, unverified. TEMP_SDIAG diagnostics removed.
+  * Zoom wheel (Weapon/Actor) still uncommitted: it acts only on a lens scope (scope_lense_fov) with scope_dynamic_zoom.
+    wpn_val_pso1m21 (PIP_TEST_WPN in zz_pip_test aim mode): dyn 0, lens 0 with the scope on -> never active. Need the
+    weapon the user zooms (3DSS scopes have no lens: maybe the wish is about 3DSS). TEMP diagnostics removed.
+  * Atmos (dlo): fixture-sss24rel user.ltx without the renderer line, current binary: loads, fixture done, 0 shader errors.
 - 2026-12-13 LAMP SHADOWS BLINK (user, Bar by the barman): Vulkan light occlusion queries with stencil on passed 0
   fragments always -> every light/omni part "hidden" a frame -> blink. Engine 267f7f61d: on USE_VK the query runs without
   stencil (depth only). Root cause of the stencil failure in vk is NOT found (targets bound right, EQUAL0/NOTEQUAL0 both 0)
