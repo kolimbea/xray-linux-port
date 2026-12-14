@@ -23,6 +23,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
     now set true first. ASan PiP run 0 hits, release run unchanged. UBSan print_stacktrace=1 crashes inside LuaJIT JIT
     frames (rc 139, empty crash stack): use stacktraces only with build/asan-runs/ubsan.supp-style suppressions + luajit off.
     Other UBSan: skinned model NaN weights (mod data, same on Windows), luabind float->uint wrap (same on MSVC), str_trim("").
+  * ASan level tour (zz_level_tour_test, seeded flag file, 4-min runs): 24 of 33 levels loaded/unloaded, 0 ASan errors.
+    Combat bench under ASan: 0 errors. f249b3f75 action condition time -1 -> u64 via s64 (UB, same value as MSVC).
+    Bone visibility: Weapon::UpdateAddonsVisibility passes BI_NONE (model without the silencer bone) to
+    LL_GetBoneVisible -> shift by 65535 (UB). Shifts now use bone_id & 63 = what x86 shl did (no behaviour change).
+    Not touched: LL_VisibleBoneCount (1 << 64 for 64-bone models gives mask 0 on x86 and MSVC alike).
   * NEXT PLAN (written 2026-12-14 night): 1) ASan build build/asan-mt (running) -> PiP + shadow fixture runs with
     ASAN_OPTIONS=detect_leaks=0:protect_shadow_gap=0, logs to build/, triage non-LuaJIT hits; 2) lamp blink: needs tester
     save; 3) zoom wheel: needs the user's scope name; 4) 1440p VRAM reserve A/B; 5) push after the user's "так".

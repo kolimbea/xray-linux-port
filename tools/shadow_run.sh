@@ -15,6 +15,7 @@ mkdir -p $S/shots_$L
 cd $F; XR_NO_MSGBOX=1 timeout ${T:-240} nice bwrap --die-with-parent --dev-bind / / --ro-bind "$HOME/Games/gamma" "$HOME/Games/gamma" \
   /home/verboten/projects/xray-linux-port/build/monolith-mt/xray_vk -nointro -start "server(autotest/single/alife/load) client(localhost)"
 rc=$?; echo rc $rc
+cp $F/appdata/logs/xray_verboten.log $S/${L}_try1.log
 if [ $rc = 1 ]; then sleep 15; XR_NO_MSGBOX=1 timeout ${T:-240} nice bwrap --die-with-parent --dev-bind / / --ro-bind "$HOME/Games/gamma" "$HOME/Games/gamma" /home/verboten/projects/xray-linux-port/build/monolith-mt/xray_vk -nointro -start "server(autotest/single/alife/load) client(localhost)"; echo retry rc $?; fi
 sleep 5
 cp $S/user.ltx.bak $F/appdata/user.ltx
