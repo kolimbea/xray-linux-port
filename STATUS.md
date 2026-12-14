@@ -7,6 +7,13 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-14 scope stage 3 (engine 287093b6f, NOT pushed): g_scope_breath 1 (default 0, changes gameplay: the shot goes
+  where the reticle wanders) = breathing 4 s cycle with the pause after exhale, pulse, tremor; crouched less, moving
+  x2, tired up to x2.5. Gate: zoomed + scope addon or 3DSS lens (built-in scopes have no addon status). Real objective
+  diameters of GAMMA's scopes by section name (sv98 -> 40 mm seen in log; pka not in the table -> estimate). Runs: aim
+  fixture pka and sv98, "aim: done". Item 9 (lower scope render scale): not done, VRS already gives 612 -> 772 frames;
+  a smaller scope target needs viewports through the whole post chain (big). Item 1 (optical axis per weapon) not done:
+  bullets would have to follow it (gameplay, risky).
 - 2026-12-14 realistic scope stage 2 (engine 90f72c083, NOT pushed), user list "как в жизни", all cvars default OFF:
   r__scope_true_mag (lens minify measured per frame; pka 8x showed ~1.2x, now drawn at fov 1.7-3.3 deg = real 8x;
   note: 3DSS reticle marks no longer match ranges), r__scope_eye (eye lag 4 mm per rad/s -> exit pupil crescent,
