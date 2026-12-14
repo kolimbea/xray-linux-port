@@ -25,11 +25,15 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
     Other UBSan: skinned model NaN weights (mod data, same on Windows), luabind float->uint wrap (same on MSVC), str_trim("").
   * ASan level tour (zz_level_tour_test, seeded flag file, 4-min runs): all 33 levels loaded/unloaded, 0 ASan errors.
     Flaky, not reproduced with a log: 3 first attempts after a timeout-killed ASan instance died with a Lua fatal in
-    CScriptBinderObjectWrapper::net_Destroy (crash_*.log stack only; scripts now keep <label>_try1.log for the message).
+    CScriptBinderObjectWrapper::net_Destroy. Cause (engine log inside crash_*.log): mod more_dangerous_phantoms.script:17
+    db.actor:position() with db.actor nil, a phantom destroyed during a level change (bunker -> hospital). Mod bug, the
+    same fatal path as the Windows Modded Exes (lua_pcall_failed -> Debug.fatal); not an engine fix.
     Combat bench under ASan: 0 errors. f249b3f75 action condition time -1 -> u64 via s64 (UB, same value as MSVC).
     Bone visibility: Weapon::UpdateAddonsVisibility passes BI_NONE (model without the silencer bone) to
     LL_GetBoneVisible -> shift by 65535 (UB). Shifts now use bone_id & 63 = what x86 shl did (no behaviour change).
     Not touched: LL_VisibleBoneCount (1 << 64 for 64-bone models gives mask 0 on x86 and MSVC alike).
+  * b107408f7 ai_obstacle::compute_matrix: alloca sized by LL_VisibleBoneCount overflowed for 65..127-bone models
+    (mask wraps); now sized by bone_count, box from the points written (same result up to 63 bones). Not hit in a run.
   * NEXT PLAN (written 2026-12-14 night): 1) ASan build build/asan-mt (running) -> PiP + shadow fixture runs with
     ASAN_OPTIONS=detect_leaks=0:protect_shadow_gap=0, logs to build/, triage non-LuaJIT hits; 2) lamp blink: needs tester
     save; 3) zoom wheel: needs the user's scope name; 4) 1440p VRAM reserve A/B; 5) push after the user's "так".
