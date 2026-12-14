@@ -7,6 +7,15 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-14 night (second session as lead; former lead out of credits, see HANDOFF.md). NOT pushed.
+  * acd0992fd water SSR viewport + ssfx_water constant clamped to res >= 1 (56f2a49f5 allowed <1; 0 = infinite viewport).
+    Validation run with x 0.5: 0 VUID (Bar, no water in view: the water image itself is unchecked).
+  * 735aa2c4b REVERTS 267f7f61d (stencil off in light queries). Its counters were taken on the load screen: fixture user.ltx
+    has keypress_on_start on, the game waited for a key, game time stood still. With the fixture really running: stencil
+    works (EQUAL0 = 0 fragments, NOTEQUAL0 and stock LESSEQUAL1 pass), hidden 1617/1653 vs 1615/1652, 16 still frames show
+    no blink either way (tools/flicker.py). The user's lamp-blink report is NOT reproduced: need a tester save/location.
+  * tools/shadow_run.sh fixed (save load args, keypress off, waits for the previous instance), tools/flicker.py added.
+  * Zoom wheel (Weapon/Actor) still uncommitted, unverified. TEMP_SDIAG diagnostics removed.
 - 2026-12-13 LAMP SHADOWS BLINK (user, Bar by the barman): Vulkan light occlusion queries with stencil on passed 0
   fragments always -> every light/omni part "hidden" a frame -> blink. Engine 267f7f61d: on USE_VK the query runs without
   stencil (depth only). Root cause of the stencil failure in vk is NOT found (targets bound right, EQUAL0/NOTEQUAL0 both 0)
