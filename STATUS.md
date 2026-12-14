@@ -13,7 +13,8 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   eye relief ring, smear; 1 rad/s swing: eye 4.3 mm, shadow 1.19, smear 64 px), r__scope_parallax, r__scope_glare
   (sun veil/halo, occluded by the scene at the field edge; heat shimmer). Glare seen in logs (veil 0.018 halo 0.10
   with the sun in view); in the screenshots the sun was behind trees or filled the lens white, so its look is unjudged.
-  Hold A/B all on vs off: 780/814 vs 806/800 frames/20 s (noise). Validation 0. Not done: ASan, other levels.
+  Hold A/B all on vs off: 780/814 vs 806/800 frames/20 s (noise). Validation 0. ASan (all on, swing+shot): rc 0, 0 ASan
+  errors, UBSan only old hits (LuaJIT, luabind, a NaN iFloor in R4 already in earlier logs). Not done: other levels.
   3DSS constants scope_w_ffp/sfp/eyepiece, shader_scope_params are not bound by us nor by Modded Exes (only Next Gen).
 - 2026-12-14 realistic scope, done (engine e2d0df407, NOT pushed): r__scope_light (transmission 0.90 + exit pupil vs eye
   pupil from the game's adapted lum, power law calibrated: noon 0.18->4000 cd/m2, 21:00 0.019->0.02), r__scope_dof
