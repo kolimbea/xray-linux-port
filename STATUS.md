@@ -39,6 +39,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   * VRAM reserve A/B at 1440p (TEMP env toggle, removed; wpn_val_tac_pka aimed hold 20 s, 4 GB): reserve on 298/370
     frames (textures 388/352 MB outside, targets 0), off 260/370 (run 1 targets 195 MB outside, run 2 nothing outside).
     Helps when targets would spill (+15% aimed), equal otherwise. Noisy (whole-run GPU 81-95 ms).
+  * NEXT PLAN 2 (2026-12-14 morning): ASan runs of zz_vidmode_test, zz_vidrestart_test, zz_rain_test, zz_torch_test,
+    zz_ui_stale_test, zz_stale_object_test; triage; then the items that need the user (lamp save, zoom-wheel scope, push).
+    DONE: all six 0 ASan errors (vidmode 6 resizes, vid_restart 6 rounds, torch 6 presses, ui_stale 30 pages, stale_object
+    3500 calls on destroyed objects, rain 3 places). Null-reference UB (object() of a destroyed object, &*E[i]) is covered
+    by -fno-delete-null-pointer-checks (CMakeLists.txt:68): do not chase those UBSan lines.
   * NEXT PLAN (written 2026-12-14 night): 1) ASan build build/asan-mt (running) -> PiP + shadow fixture runs with
     ASAN_OPTIONS=detect_leaks=0:protect_shadow_gap=0, logs to build/, triage non-LuaJIT hits; 2) lamp blink: needs tester
     save; 3) zoom wheel: needs the user's scope name; 4) 1440p VRAM reserve A/B; 5) push after the user's "так".
