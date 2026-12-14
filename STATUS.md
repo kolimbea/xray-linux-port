@@ -36,6 +36,9 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
     (mask wraps); now sized by bone_count, box from the points written (same result up to 63 bones). Not hit in a run.
   * 8bd699ec1 Shader::equal / dsgraph E[4]: null shader elements compared as pointers (UB gone in ASan run).
     Old NEXT item "release symbols for readable crash stacks" was already done (launcher 32c208f).
+  * VRAM reserve A/B at 1440p (TEMP env toggle, removed; wpn_val_tac_pka aimed hold 20 s, 4 GB): reserve on 298/370
+    frames (textures 388/352 MB outside, targets 0), off 260/370 (run 1 targets 195 MB outside, run 2 nothing outside).
+    Helps when targets would spill (+15% aimed), equal otherwise. Noisy (whole-run GPU 81-95 ms).
   * NEXT PLAN (written 2026-12-14 night): 1) ASan build build/asan-mt (running) -> PiP + shadow fixture runs with
     ASAN_OPTIONS=detect_leaks=0:protect_shadow_gap=0, logs to build/, triage non-LuaJIT hits; 2) lamp blink: needs tester
     save; 3) zoom wheel: needs the user's scope name; 4) 1440p VRAM reserve A/B; 5) push after the user's "так".
