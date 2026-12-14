@@ -45,7 +45,7 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   * Candidate (not changed, no repro): CTexture::Load ends with bLoading=false then bLoaded=true (dx10SH_Texture.cpp:812);
     our promote pass (71b47160c, main thread) may run ProcessStaging in that window -> RMW of the same bitfield word.
     Worst case a second promotion copy; Load() self-heals bLoaded via pSurface. Swap the two stores if it ever shows.
-  * WAITING FOR THE USER: push (engine 9 commits since 735aa2c4b + root), lamp-blink save, which scope the wheel zoom is
+  * WAITING FOR THE USER: push (engine 19 commits unpushed, root 42), lamp-blink save, which scope the wheel zoom is
     for (zoom-wheel diff in Weapon/Actor still uncommitted), deleting /tmp/claude-1000/s (7.8 GB, /tmp quota).
   * NEXT PLAN 2 (2026-12-14 morning): ASan runs of zz_vidmode_test, zz_vidrestart_test, zz_rain_test, zz_torch_test,
     zz_ui_stale_test, zz_stale_object_test; triage; then the items that need the user (lamp save, zoom-wheel scope, push).
