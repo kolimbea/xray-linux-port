@@ -48,6 +48,10 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   * Bug hunt 2026-12-14 (ASan build with today's commits, staged drop forced 65536/age 300): PiP, vidmode, vid_restart,
     combat: 0 ASan, 0 new UB. Level tour: 14 levels, then Lua fatal on entering l08_yantar: mod drx_da_main.script:2823
     (anomaly binder update, db.actor nil) - second mod fatal of this kind in tours (phantoms, bunker -> hospital).
+    Fixture tools/fixtures/zz_actor_order_test.script (flag actor_order_test.txt) logs it: release tour 16 levels: actor
+    always spawned before any anomaly update. ASan tour: once on l08_yantar an anomaly updated with db.actor nil (no
+    actor net_spawn logged before it); a direct jump to Yantar under ASan did not repeat it. Phantom fatal is on LEAVING
+    a level (after '- Disconnect', more_dangerous_phantoms.script:17 give_psy_damage). Only under ASan so far.
     OPEN QUESTION: can binders update before the actor's net_spawn after a level change in our engine (timing, MT)?
     On Windows these mods would crash every level change if so. Next: fixture hook logging the frame of actor
     net_spawn vs first anomaly update with db.actor nil. Retry run then stalled on l08u_brainlab (no level change, 20 min).

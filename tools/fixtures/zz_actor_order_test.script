@@ -1,0 +1,33 @@
+-- Actor order test (test fixture only, not part of GAMMA). Active only while appdata\actor_order_test.txt exists.
+-- After a level change, do anomaly binders update before the actor is spawned (db.actor nil)? Logs each such update
+-- (first per level) with the device frame and skips it, so a mod that indexes db.actor there does not stop the run.
+local seen = {}
+local spawned_frame
+
+local function frame() return device().frame end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "actor_order_test.txt", "r")
+	if not f then return end
+	f:close()
+	printf("[actor_order] active")
+	local upd = bind_anomaly_field.anomaly_field_binder.update
+	bind_anomaly_field.anomaly_field_binder.update = function(self, delta)
+		if not db.actor then
+			local lvl = level.name()
+			if not seen[lvl] then
+				seen[lvl] = true
+				printf("[actor_order] %s: anomaly %s updates with db.actor nil, frame %s, time %s", lvl,
+					self.object and self.object:name() or "?", tostring(frame()), tostring(time_global()))
+			end
+			return
+		end
+		return upd(self, delta)
+	end
+	local net_spawn = bind_stalker.actor_binder.net_spawn
+	bind_stalker.actor_binder.net_spawn = function(self, se)
+		local r = net_spawn(self, se)
+		printf("[actor_order] %s: actor net_spawn, frame %s, time %s", level.name(), tostring(frame()), tostring(time_global()))
+		return r
+	end
+end
