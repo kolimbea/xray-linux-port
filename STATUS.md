@@ -39,6 +39,8 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   * VRAM reserve A/B at 1440p (TEMP env toggle, removed; wpn_val_tac_pka aimed hold 20 s, 4 GB): reserve on 298/370
     frames (textures 388/352 MB outside, targets 0), off 260/370 (run 1 targets 195 MB outside, run 2 nothing outside).
     Helps when targets would spill (+15% aimed), equal otherwise. Noisy (whole-run GPU 81-95 ms).
+  * Night engine commits 4dadfd00b..8bd699ec1: tools/regress.sh --no-perf REGRESS OK (l01/l05 16 views, 0 over limits).
+    Perf regress not run (laptop GPU two-speed noise; changes are logging/UB-only, no hot-path cost except dsgraph _get()).
   * NEXT PLAN 2 (2026-12-14 morning): ASan runs of zz_vidmode_test, zz_vidrestart_test, zz_rain_test, zz_torch_test,
     zz_ui_stale_test, zz_stale_object_test; triage; then the items that need the user (lamp save, zoom-wheel scope, push).
     DONE: all six 0 ASan errors (vidmode 6 resizes, vid_restart 6 rounds, torch 6 presses, ui_stale 30 pages, stale_object
