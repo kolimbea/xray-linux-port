@@ -8,6 +8,16 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
 - 2026-12-14 night (second session as lead; former lead out of credits, see HANDOFF.md). NOT pushed.
+  * /tmp user quota 12 GB is full (7.8 GB in /tmp/claude-1000/s = former lead's scratchpad, deletion needs the user):
+    the xray_vk link failed with EDQUOT and left NO binary. Build with TMPDIR=$PWD/build/tmp.
+  * VRAM reserve at 1440p (wpn_val_tac_pka aimed, true PiP, 4 GB): targets outside VRAM 0 MB, textures 511 MB moved
+    out instead (rule fired), hold 356 frames/20 s, GPU 84 ms. No reserve-off A/B (toggle removed). Note: 6.4 GB of
+    host RAM in 2300 staging textures (loaded, never promoted while VRAM is full) - possible RAM saving, not studied.
+    Game runs during a full build starve (no frames in 200 s): pause the build (kill -STOP its tree) for GPU tests.
+  * NEXT PLAN (written 2026-12-14 night): 1) ASan build build/asan-mt (running) -> PiP + shadow fixture runs with
+    ASAN_OPTIONS=detect_leaks=0:protect_shadow_gap=0, logs to build/, triage non-LuaJIT hits; 2) lamp blink: needs tester
+    save; 3) zoom wheel: needs the user's scope name; 4) 1440p VRAM reserve A/B; 5) push after the user's "так".
+  * ssfx_volumetric z<1/24 (0 allowed by console): 0 slices -> DrawIndexed(0) is valid in Vulkan, inf L_clr unused: no fix.
   * acd0992fd water SSR viewport + ssfx_water constant clamped to res >= 1 (56f2a49f5 allowed <1; 0 = infinite viewport).
     Validation run with x 0.5: 0 VUID (Bar, no water in view: the water image itself is unchecked).
   * 735aa2c4b REVERTS 267f7f61d (stencil off in light queries). Its counters were taken on the load screen: fixture user.ltx
@@ -18,6 +28,10 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   * Zoom wheel (Weapon/Actor) still uncommitted: it acts only on a lens scope (scope_lense_fov) with scope_dynamic_zoom.
     wpn_val_pso1m21 (PIP_TEST_WPN in zz_pip_test aim mode): dyn 0, lens 0 with the scope on -> never active. Need the
     weapon the user zooms (3DSS scopes have no lens: maybe the wish is about 3DSS). TEMP diagnostics removed.
+    awk over all GAMMA mods configs: NO section sets both scope_lense_fov>0 and scope_dynamic_zoom on -> the change is inert
+    in GAMMA as written; ask the user which scope they wheel-zoom.
+  * VRAM reserve 712093a67, critic's A/B (env toggle, removed): Bar hip, 1080p, 4 GB, 2 runs each: reserve on GPU 40.34/40.33 ms,
+    off 41.80/40.55; VRAM 2770/3607 MB, 0 MB outside VRAM either way, the rule never fired. 1440p/4K not measured.
   * Atmos (dlo): fixture-sss24rel user.ltx without the renderer line, current binary: loads, fixture done, 0 shader errors.
 - 2026-12-13 LAMP SHADOWS BLINK (user, Bar by the barman): Vulkan light occlusion queries with stencil on passed 0
   fragments always -> every light/omni part "hidden" a frame -> blink. Engine 267f7f61d: on USE_VK the query runs without
