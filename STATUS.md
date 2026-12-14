@@ -14,6 +14,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
     out instead (rule fired), hold 356 frames/20 s, GPU 84 ms. No reserve-off A/B (toggle removed). Note: 6.4 GB of
     host RAM in 2300 staging textures (loaded, never promoted while VRAM is full) - possible RAM saving, not studied.
     Game runs during a full build starve (no frames in 200 s): pause the build (kill -STOP its tree) for GPU tests.
+  * 4dadfd00b logger (ASan): two threads printed the last record (front() of an empty queue, heap overflow) and
+    InternalCloseLog SetEvent on the event the log thread had closed (use-after-free). Same code in CnRJay. ASan PiP and
+    shadow fixture runs now rc 0 with 0 ASan errors. ASAN_OPTIONS=detect_leaks=0:protect_shadow_gap=0:alloc_dealloc_mismatch=0
+    (xrCore vector<string> malloc/delete mismatch at start). UBSan left: Shader::equal null this (release code keeps the
+    null checks, checked in objdump), mod effector ids outside the enum, ODE pointer math, LuaJIT, memcpy(null,0).
   * NEXT PLAN (written 2026-12-14 night): 1) ASan build build/asan-mt (running) -> PiP + shadow fixture runs with
     ASAN_OPTIONS=detect_leaks=0:protect_shadow_gap=0, logs to build/, triage non-LuaJIT hits; 2) lamp blink: needs tester
     save; 3) zoom wheel: needs the user's scope name; 4) 1440p VRAM reserve A/B; 5) push after the user's "так".
