@@ -49,7 +49,13 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
     Startup reports only: xrMemory stat_calls++ (stats, benign); str_container refcount (NonAtomic) races between main and
     the stat_memory_async thread (a GAMMA script runs it at start; the container is global, never freed). For the user:
     str_value/str_container refcounts are NonAtomic in Modded Exes and CnRJay too - safe only while one thread at a time
-    copies shared_str; making them Atomic costs every shared_str copy. No str_value race seen (run ended at device init).
+    copies shared_str; making them Atomic costs every shared_str copy.
+    TSan WORKS on the AMD iGPU: VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.x86_64.json (got past device creation,
+    killed at ~240 s while loading, rc 137). Reports: str_value refcount races (TBB texture tasks vs main) are benign:
+    str_value deletion is a no-op (on_deferred_release empty, strings live until str_container::clean at exit);
+    str_container (Immediate delete) count drift could only matter at exit. CTexture flags bitfield (bLoaded/bLoading,
+    dx10SH_Texture.cpp:572-576) written by the TBB Load task while main reads/writes other flag bits: real race, upstream
+    MT design, not touched (needs a design, not a one-liner). Logs build/tsan-runs/.
   * NEXT PLAN (written 2026-12-14 night): 1) ASan build build/asan-mt (running) -> PiP + shadow fixture runs with
     ASAN_OPTIONS=detect_leaks=0:protect_shadow_gap=0, logs to build/, triage non-LuaJIT hits; 2) lamp blink: needs tester
     save; 3) zoom wheel: needs the user's scope name; 4) 1440p VRAM reserve A/B; 5) push after the user's "так".
