@@ -47,7 +47,8 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
     3500 calls on destroyed objects, rain 3 places). Null-reference UB (object() of a destroyed object, &*E[i]) is covered
     by -fno-delete-null-pointer-checks (CMakeLists.txt:68): do not chase those UBSan lines.
     Also 0 ASan errors: shoot (161 taps), slot, patrol_point PASS, add_call (10200 actions), bus_readback (lag 2).
-    UBSan suppressions file patterns did not match (needs another syntax); R4 NaN->int = skinned model NaN weights.
+    UBSan suppressions never match here: matching symbolizes the PC and llvm-symbolizer is not installed (no system
+    packages); filter the logs with grep instead. R4 NaN->int = skinned model NaN weights (mod data).
   * TSan build build/tsan-mt (configure: pass the build/deps *_DIR paths from build/asan-mt/CMakeCache.txt): the game dies
     in vkCreateDevice (TSan CHECK "thr->slot != 0" inside the NVIDIA driver, also with ignore_noninstrumented_modules).
     Startup reports only: xrMemory stat_calls++ (stats, benign); str_container refcount (NonAtomic) races between main and
