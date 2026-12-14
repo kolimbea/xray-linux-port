@@ -44,6 +44,12 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
     DONE: all six 0 ASan errors (vidmode 6 resizes, vid_restart 6 rounds, torch 6 presses, ui_stale 30 pages, stale_object
     3500 calls on destroyed objects, rain 3 places). Null-reference UB (object() of a destroyed object, &*E[i]) is covered
     by -fno-delete-null-pointer-checks (CMakeLists.txt:68): do not chase those UBSan lines.
+  * TSan build build/tsan-mt (configure: pass the build/deps *_DIR paths from build/asan-mt/CMakeCache.txt): the game dies
+    in vkCreateDevice (TSan CHECK "thr->slot != 0" inside the NVIDIA driver, also with ignore_noninstrumented_modules).
+    Startup reports only: xrMemory stat_calls++ (stats, benign); str_container refcount (NonAtomic) races between main and
+    the stat_memory_async thread (a GAMMA script runs it at start; the container is global, never freed). For the user:
+    str_value/str_container refcounts are NonAtomic in Modded Exes and CnRJay too - safe only while one thread at a time
+    copies shared_str; making them Atomic costs every shared_str copy. No str_value race seen (run ended at device init).
   * NEXT PLAN (written 2026-12-14 night): 1) ASan build build/asan-mt (running) -> PiP + shadow fixture runs with
     ASAN_OPTIONS=detect_leaks=0:protect_shadow_gap=0, logs to build/, triage non-LuaJIT hits; 2) lamp blink: needs tester
     save; 3) zoom wheel: needs the user's scope name; 4) 1440p VRAM reserve A/B; 5) push after the user's "так".
