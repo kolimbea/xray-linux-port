@@ -7,6 +7,24 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-15 night: RELEASE v0.2.5 PREPARED, NOT PUBLISHED/PUSHED (user asleep; needs "так"). Engine bde3e7bf5
+  (monolith/ switched to it), notes docs/release-notes/v0.2.5.md, packages by tools/package.sh v0.2.5 (no --publish).
+  Regress: shots 16/16 ok; perf RUNS=4: GPU 15.41 -> 15.54 (+0.8 %), frame -2.1 %, p99 -4.6 % = OK (first 2-run
+  pass read +5.1 % GPU, laptop speed modes). To publish: push engine + root (commands in the final report), then
+  tools/package.sh v0.2.5 --publish --no-build --notes docs/release-notes/v0.2.5.md.
+  Scope work tonight (all default OFF; launcher section "Realistic scope", 9 switches): r__scope_pip_3dss (3DSS
+  scopes as PiP, main view unzoomed, lens reads the scope pass twins of generic_temp/generic2/heat; only lenses that
+  sample generic_temp/scene_final: Kobra red dot 0 scope passes), r__scope_axis (scope view along the shot
+  direction = barrel with g_aimpos_zoom on, HUD kick low-passed 0.12 s), mouse speed by the lens field
+  (g_scope_eye_fov), g_scope_breath now turns the WEAPON (player_hud) not the camera + rotational inertia
+  (tau 25 ms + 8 ms/kg) + Shift breath hold (4-9 s by stamina, then shake, gasp). User feedback applied: sens too high
+  -> fixed; red dot "in the centre" -> sway/inertia on the weapon; sway too strong -> 1.0/0.3 mrad breath.
+  Critic (subagent) review: fixed NaN fov, pass-failure latch (stock zoom 600 frames), weapon-switch lens stamp,
+  lag reset after gaps, mouse fov only while zoomed, WaitGameThreadBody stops waiting after 3 timeouts.
+  Deferred (next): atomic inPass, vk optics objects not freed on vid_restart, scope_lens_minify per-frame cost,
+  Core.dwFrame phase after vid_restart, scope pass at lower resolution (critic's top optimisation), sharing shadows.
+  Open: SV-98 lens looked smeared in one run with all effects (not reproduced/rooted; user did not report it);
+  SVT-40 (mod 489 model vs mod 71 animation) fatal m_Motions on equip - check whether Windows GAMMA has it too.
 - 2026-12-14 scope stage 3 (engine 287093b6f, NOT pushed): g_scope_breath 1 (default 0, changes gameplay: the shot goes
   where the reticle wanders) = breathing 4 s cycle with the pause after exhale, pulse, tremor; crouched less, moving
   x2, tired up to x2.5. Gate: zoomed + scope addon or 3DSS lens (built-in scopes have no addon status). Real objective
