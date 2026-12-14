@@ -7,6 +7,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-14 realistic scope (docs/prompts/realistic-scope.md): engine eye-box pass (r__scope_eyebox, compute on
+  $user$viewport2) built and ran (pass ready, 0 VUID), but it never fires in GAMMA: all scopes use 3DSS (mod 410,
+  1468 meshes with models\scope_reticle, 0 with the stock lense_scope), and 3DSS already does exit pupil/eye relief
+  shadow, FFP/SFP, chromatism, dirt, reflections, vignette (defaults on). Shelved: docs/patches/2026-12-14-scope-eyebox-shelved.patch,
+  reverted in build/mt-wt. Left engine-side: DOF in scope (user asked for no blur earlier), sensitivity/FOV. Asked the user.
 - 2026-12-14 night (second session as lead; former lead out of credits, see HANDOFF.md). NOT pushed.
   * /tmp user quota 12 GB is full (7.8 GB in /tmp/claude-1000/s = former lead's scratchpad, deletion needs the user):
     the xray_vk link failed with EDQUOT and left NO binary. Build with TMPDIR=$PWD/build/tmp.

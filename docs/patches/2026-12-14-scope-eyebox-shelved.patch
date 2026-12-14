@@ -1,0 +1,453 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 99aab81cd..5fe8076c8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -291,7 +291,7 @@ target_compile_options(ffx_fsr3 PRIVATE -include ${XR_SRC}/Common/linux/ffx_comp
+ target_link_libraries(ffx_fsr3 PRIVATE xr_common)
+ 
+ # xrVK_core: the Vulkan device layer, independent of the engine (tests/vk_smoke.cpp links it alone).
+-set(XR_VK_CORE_SRC vkCore.cpp vkFormat.cpp vkObjects.cpp vkDevice.cpp vkDXGI.cpp vkShader.cpp vkReflection.cpp vkShaderObjects.cpp vkHeap.cpp vkBuffer.cpp vkTexture.cpp vkViews.cpp vkStates.cpp vkContext.cpp vkQuery.cpp vkPresent.cpp vkFsr.cpp)
++set(XR_VK_CORE_SRC vkCore.cpp vkFormat.cpp vkObjects.cpp vkDevice.cpp vkDXGI.cpp vkShader.cpp vkReflection.cpp vkShaderObjects.cpp vkHeap.cpp vkBuffer.cpp vkTexture.cpp vkViews.cpp vkStates.cpp vkContext.cpp vkQuery.cpp vkPresent.cpp vkFsr.cpp vkScopeOptics.cpp)
+ list(TRANSFORM XR_VK_CORE_SRC PREPEND ${XR_SRC}/Layers/xrRenderVK/)
+ add_library(xrVK_core STATIC ${XR_VK_CORE_SRC} ${XR_SRC}/Common/linux/dds_codec.cpp)
+ target_include_directories(xrVK_core BEFORE PUBLIC ${XR_SRC}/Layers/xrRenderVK/include ${XR_SRC}/Layers/xrRenderVK)
+diff --git a/src/Layers/xrRender/r__dsgraph_render.cpp b/src/Layers/xrRender/r__dsgraph_render.cpp
+index edc5d4a5e..eac7fb282 100644
+--- a/src/Layers/xrRender/r__dsgraph_render.cpp
++++ b/src/Layers/xrRender/r__dsgraph_render.cpp
+@@ -1075,13 +1075,26 @@ static bool samples_scope_view(ShaderElement* se)
+ 	return false;
+ }
+ 
++static bool stock_lens_mapping(ShaderElement* se)
++{
++	for (const auto& pass : se->passes)
++	{
++		const char* name = pass->ps ? pass->ps->cName.c_str() : nullptr;
++		if (name && (strstr(name, "model_scope_lense") || strstr(name, "models_scope_nv_")))
++			return true;
++	}
++	return false;
++}
++
+ // How much smaller than the scope view the lens meshes draw it: the part of the view they sample (GAMMA's lens
+ // shaders sample it at the mesh texture coordinates, x squeezed about the centre by the screen aspect) over their
+-// size on screen. 0: unknown (no vertex copy, coordinates outside 0..1 that wrap, a corner behind the camera).
++// size on screen. minify 0: unknown (no vertex copy, coordinates outside 0..1 that wrap, a corner behind the camera).
++// Also where the largest stock-mapped lens is on screen (svp_lens_info::stock).
+ template <class Graph>
+-static float scope_lens_minify(Graph& graph)
++static void scope_lens_measure(Graph& graph, svp_lens_info& out)
+ {
+-	float minify = 0.f;
++	float minify = 0.f, stock_size = 0.f;
++	out.stock = false;
+ 	for (auto& item : graph)
+ 	{
+ 		if (!item.pSE || !samples_scope_view(item.pSE))
+@@ -1090,7 +1103,11 @@ static float scope_lens_minify(Graph& graph)
+ 		Fbox2 uv;
+ 		if (!skinned || !skinned->GetUVBounds(uv) || uv.min.x < -0.001f || uv.min.y < -0.001f || uv.max.x > 1.001f ||
+ 			uv.max.y > 1.001f)
+-			return 0.f;
++		{
++			out.minify = 0.f;
++			out.stock = false;
++			return;
++		}
+ 		CCustomFOVInitializer projection(item.fov);
+ 		Fmatrix vp, wvp;
+ 		vp.mul(RCache.xforms.get_P(), RCache.xforms.get_V());
+@@ -1105,17 +1122,38 @@ static float scope_lens_minify(Graph& graph)
+ 			Fvector4 p;
+ 			wvp.transform(p, corner);
+ 			if (p.w <= EPS_S)
+-				return 0.f;
++			{
++				out.minify = 0.f;
++				out.stock = false;
++				return;
++			}
+ 			screen.modify(Fvector2().set(p.x * 0.5f, p.y * 0.5f)); // 0..1 of the screen per unit
+ 		}
+ 		const float sx = screen.max.x - screen.min.x, sy = screen.max.y - screen.min.y;
+ 		if (sx <= EPS_S || sy <= EPS_S)
+-			return 0.f;
++		{
++			out.minify = 0.f;
++			out.stock = false;
++			return;
++		}
+ 		const float aspect = float(Device.dwWidth) / float(Device.dwHeight);
+ 		const float m = std::min((uv.max.x - uv.min.x) / aspect / sx, (uv.max.y - uv.min.y) / sy);
+ 		minify = minify > 0.f ? std::min(minify, m) : m;
++
++		const float w = float(Device.dwWidth), h = float(Device.dwHeight);
++		const float radius = 0.25f * (sx * w + sy * h); // pixels
++		if (stock_lens_mapping(item.pSE) && radius > stock_size)
++		{
++			stock_size = radius;
++			out.stock = true;
++			out.eye_x = 0.5f * (screen.min.x + screen.max.x) * w / radius;
++			out.eye_y = -0.5f * (screen.min.y + screen.max.y) * h / radius;
++			out.uv_x = 0.5f * (uv.min.x + uv.max.x);
++			out.uv_y = 0.5f * (uv.min.y + uv.max.y);
++			out.uv_r = 0.25f * (uv.max.x - uv.min.x + uv.max.y - uv.min.y);
++		}
+ 	}
+-	return minify;
++	out.minify = minify;
+ }
+ #endif
+ 
+@@ -1135,7 +1173,7 @@ void CDSGraphManager::r_dsgraph_render_sorted_hud()
+ #if RENDER == R_R4
+ 	if (ps_r__true_pip && !Device.m_SecondViewport.inPass)
+ 	{
+-		g_svp_lens.minify = scope_lens_minify(RGraph.mapHUDSorted.Sorted);
++		scope_lens_measure(RGraph.mapHUDSorted.Sorted, g_svp_lens);
+ 		g_svp_lens.frame = Device.dwFrame;
+ 	}
+ #endif
+diff --git a/src/Layers/xrRender/svp_lens.h b/src/Layers/xrRender/svp_lens.h
+index 4c942deaf..25d358bdc 100644
+--- a/src/Layers/xrRender/svp_lens.h
++++ b/src/Layers/xrRender/svp_lens.h
+@@ -6,5 +6,11 @@ struct svp_lens_info
+ {
+ 	float minify = 0.f;
+ 	u32 frame = 0; // Device.dwFrame when noted
++	// The largest lens whose shader maps the scope view as the stock lens does (model_scope_lense, Boomsticks'
++	// night vision lenses): x of the mesh texture coordinates squeezed about 0.5 by the screen aspect. The scope
++	// optics pass (r__scope_eyebox) draws into the scope view where that lens shows it.
++	bool stock = false;
++	float eye_x = 0.f, eye_y = 0.f; // lens centre on screen from the screen centre, in lens radii, y down
++	float uv_x = 0.5f, uv_y = 0.5f, uv_r = 0.5f; // the lens disc in its texture coordinates
+ };
+ extern svp_lens_info g_svp_lens;
+diff --git a/src/Layers/xrRender/xrRender_console.cpp b/src/Layers/xrRender/xrRender_console.cpp
+index 7cf17a102..142bea513 100644
+--- a/src/Layers/xrRender/xrRender_console.cpp
++++ b/src/Layers/xrRender/xrRender_console.cpp
+@@ -599,6 +599,7 @@ int ps_r__svp_twin_test = 0;
+ int ps_r__true_pip = 0;
+ // r__true_pip: shade the scope view coarser (2x2 or 4x4) when the lens shows it much smaller than it is drawn
+ int ps_r__true_pip_vrs = 1;
++float ps_r__scope_eyebox = 0.f; // r__true_pip: exit pupil shadow strength, 0 = off
+ // dev: with r__true_pip, present the scope view itself instead of the main view
+ int ps_r__svp_show = 0;
+ 
+@@ -2216,6 +2217,7 @@ void xrRender_initconsole()
+ 	CMD4(CCC_Integer, "r__svp_twin_test", &ps_r__svp_twin_test, 0, 1);
+ 	CMD4(CCC_Integer, "r__true_pip", &ps_r__true_pip, 0, 1);
+ 	CMD4(CCC_Integer, "r__true_pip_vrs", &ps_r__true_pip_vrs, 0, 1);
++	CMD4(CCC_Float, "r__scope_eyebox", &ps_r__scope_eyebox, 0.f, 4.f);
+ 	CMD4(CCC_Integer, "r__svp_show", &ps_r__svp_show, 0, 1);
+ 	CMD3(CCC_Mask, "r__use_precompiled_shaders", &psDeviceFlags2, rsPrecompiledShaders); //Alundaio
+ 	CMD3(CCC_Mask, "r__enable_grass_shadow", &psDeviceFlags2, rsGrassShadow); //Alundaio
+diff --git a/src/Layers/xrRenderPC_R4/r4_R_render.cpp b/src/Layers/xrRenderPC_R4/r4_R_render.cpp
+index 152ac5f96..b0593a1c1 100644
+--- a/src/Layers/xrRenderPC_R4/r4_R_render.cpp
++++ b/src/Layers/xrRenderPC_R4/r4_R_render.cpp
+@@ -459,7 +459,37 @@ void CRender::RenderScene()
+ // After TheLostInPlace's xray-monolith-pip (renderViewports); this first step still renders the scope
+ // view's own culling and shadows.
+ #include "../xrRender/svp_lens.h"
++#include "vkScopeOptics.h"
+ extern int ps_r__true_pip_vrs;
++extern float ps_r__scope_eyebox;
++
++// The exit pupil: a riflescope shows its whole image only to an eye on its axis at the right distance; off the axis
++// a shadow closes in from the side the lens moved away from, the faster the higher the magnification (the exit
++// pupil, objective / magnification, shrinks). The eye is the camera, the scope the HUD lens: the lens centre's offset
++// from the screen centre (sway, recoil, aiming in) stands for the eye's offset.
++static void apply_scope_optics(float magnification)
++{
++	const svp_lens_info& lens = g_svp_lens;
++	if (ps_r__scope_eyebox <= 0.f || !lens.stock || Device.dwFrame - lens.frame > 4)
++		return;
++	ID3D11Resource* view = RImplementation.Target->rt_secondVP->pSurface;
++	const float w = float(RImplementation.Target->rt_secondVP->dwWidth), h = float(RImplementation.Target->rt_secondVP->dwHeight);
++	const float gain = ps_r__scope_eyebox * clampr(magnification / 4.f, 0.5f, 3.f);
++	xrvk::ScopeOptics o;
++	o.centre_x = (lens.uv_x - 0.5f) * h + 0.5f * w; // x squeezed by the aspect about 0.5 (see svp_lens_info)
++	o.centre_y = lens.uv_y * h;
++	o.radius = lens.uv_r * h;
++	o.shift_x = lens.eye_x * gain;
++	o.shift_y = lens.eye_y * gain;
++	o.penumbra = 0.12f;
++	// less of the exit pupil enters the eye
++	o.light = 1.f - 0.3f * clampr(_sqrt(o.shift_x * o.shift_x + o.shift_y * o.shift_y), 0.f, 1.f);
++	static const bool debug = getenv("XR_SCOPE_DEBUG") != nullptr;
++	if (debug && Device.dwFrame % 60 == 0)
++		Msg("* [SVP] eye offset %.3f %.3f (lens radii), x%.2f, lens uv %.3f %.3f r %.3f", lens.eye_x, lens.eye_y,
++			magnification, lens.uv_x, lens.uv_y, lens.uv_r);
++	xrvk::scope_optics(HW.pContext, view, o);
++}
+ 
+ // Fragment shading rate for the scope pass: the lens shows the view minified, so a shaded block of 2x2 (4x4)
+ // pixels still maps to about one lens pixel. GAMMA's lenses magnify their sharp centre about twice the average
+@@ -535,6 +565,7 @@ bool CRender::RenderScopePass()
+ 		PIX_EVENT(SVP_SCENE);
+ 		RenderScene();
+ 		RenderToTarget(rtSVP);
++		apply_scope_optics(k);
+ 		// effects held back for after the upscale (lasers, native HUD) belong to the view that queued them
+ 		GMBase.RGraph.mapHUDNativeUi.clear();
+ 		GMBase.RGraph.mapDlssEffects.clear();
+diff --git a/src/Layers/xrRenderVK/vkScopeOptics.h b/src/Layers/xrRenderVK/vkScopeOptics.h
+new file mode 100644
+index 000000000..9d1cfe96a
+--- /dev/null
++++ b/src/Layers/xrRenderVK/vkScopeOptics.h
+@@ -0,0 +1,22 @@
++// Riflescope optics drawn into the scope view (r__true_pip) after it is rendered, before the lens shaders of the
++// main view sample it: the exit pupil's shadow when the eye is off the optical axis. A compute pass of its own, so
++// no game or mod shader changes.
++#pragma once
++#include <cstdint>
++
++struct ID3D11Resource;
++struct ID3D11DeviceContext;
++
++namespace xrvk
++{
++    struct ScopeOptics
++    {
++        float centre_x = 0.f, centre_y = 0.f; // the lens disc in the scope view, pixels
++        float radius = 0.f;                   // pixels
++        float shift_x = 0.f, shift_y = 0.f;   // centre of the light the eye receives, lens radii (exit pupil shadow)
++        float penumbra = 0.f;                 // half width of the shadow edge, lens radii
++        float light = 1.f;                    // brightness of the lit part
++    };
++    // false (logged once) when the view's format cannot be written (only 8-bit RGBA/BGRA can) or the pass failed.
++    bool scope_optics(ID3D11DeviceContext *context, ID3D11Resource *view, const ScopeOptics &params);
++} // namespace xrvk
+diff --git a/src/Layers/xrRenderVK/vkScopeOptics.cpp b/src/Layers/xrRenderVK/vkScopeOptics.cpp
+new file mode 100644
+index 000000000..d28a08d01
+--- /dev/null
++++ b/src/Layers/xrRenderVK/vkScopeOptics.cpp
+@@ -0,0 +1,222 @@
++#include "vkScopeOptics.h"
++
++#include "vkCore.h"
++#include "vkDxc.h"
++#include "vkExternal.h"
++
++#include <cstring>
++#include <string>
++#include <vector>
++
++namespace xrvk
++{
++    namespace
++    {
++        // Reads the view (sampled), writes a copy (storage, RGBA8; swapped when the view is BGRA so the raw copy
++        // back keeps the channels) that replaces the view.
++        const char *const kHlsl = R"hlsl(
++[[vk::binding(0)]] Texture2D<float4> src;
++[[vk::binding(2)]] [[vk::image_format("rgba8")]] RWTexture2D<float4> dst;
++struct Consts { float4 a; float4 b; uint4 c; };
++[[vk::push_constant]] Consts pc;
++// a: shift.xy, penumbra, light   b: 1 / radius, centre.xy   c: bgra, width, height
++
++[numthreads(8, 8, 1)]
++void main(uint3 id : SV_DispatchThreadID)
++{
++    if (id.x >= pc.c.y || id.y >= pc.c.z)
++        return;
++    float4 c = src.Load(int3(id.xy, 0));
++    float2 p = (float2(id.xy) + 0.5 - pc.b.yz) * pc.b.x;
++    // the eye takes the light of a disc as large as the lens, moved off it with the eye
++    float d = length(p - pc.a.xy);
++    float lit = 1.0 - smoothstep(1.0 - pc.a.z, 1.0 + pc.a.z, d);
++    c.rgb *= lit * pc.a.w;
++    dst[id.xy] = pc.c.x != 0 ? c.bgra : c;
++}
++)hlsl";
++
++        struct Pass
++        {
++            int state = 0; // 0 not tried, 1 ready, -1 failed
++            VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
++            VkPipelineLayout layout = VK_NULL_HANDLE;
++            VkPipeline pipeline = VK_NULL_HANDLE;
++            VkImage image = VK_NULL_HANDLE;
++            VmaAllocation alloc = nullptr;
++            VkImageView view = VK_NULL_HANDLE;
++            uint32_t w = 0, h = 0;
++            bool fresh = true;
++        } g;
++
++        bool init()
++        {
++            Core &c = *core();
++            VkDescriptorSetLayoutBinding b[2] = {{0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
++                                                 {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr}};
++            VkDescriptorSetLayoutCreateInfo dl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
++            dl.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
++            dl.bindingCount = 2;
++            dl.pBindings = b;
++            XRVK_CHECK(vkCreateDescriptorSetLayout(c.device, &dl, nullptr, &g.set_layout));
++            const VkPushConstantRange pr{VK_SHADER_STAGE_COMPUTE_BIT, 0, 48};
++            VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
++            pl.setLayoutCount = 1;
++            pl.pSetLayouts = &g.set_layout;
++            pl.pushConstantRangeCount = 1;
++            pl.pPushConstantRanges = &pr;
++            XRVK_CHECK(vkCreatePipelineLayout(c.device, &pl, nullptr, &g.layout));
++
++            std::string pre, errors;
++            std::vector<uint32_t> spirv;
++            if (!dxc::preprocess(kHlsl, {}, [](const std::string &, std::string &) { return false; }, pre, errors) ||
++                !dxc::compile(pre, {"-spirv", "-fspv-target-env=vulkan1.3", "-HV", "2018", "-T", "cs_6_0", "-E", "main", "-O3"}, spirv, errors))
++            {
++                log("! vk: scope optics: shader: %s", errors.c_str());
++                return false;
++            }
++            VkShaderModuleCreateInfo sm{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
++            sm.codeSize = spirv.size() * sizeof(uint32_t);
++            sm.pCode = spirv.data();
++            VkShaderModule module;
++            XRVK_CHECK(vkCreateShaderModule(c.device, &sm, nullptr, &module));
++            VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
++            ci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
++            ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
++            ci.stage.module = module;
++            ci.stage.pName = "main";
++            ci.layout = g.layout;
++            const VkResult r = vkCreateComputePipelines(c.device, VK_NULL_HANDLE, 1, &ci, nullptr, &g.pipeline);
++            vkDestroyShaderModule(c.device, module, nullptr);
++            XRVK_CHECK(r);
++            log("* vk: scope optics pass ready");
++            return true;
++        }
++
++        void ensure_target(uint32_t w, uint32_t h)
++        {
++            if (g.image && g.w == w && g.h == h)
++                return;
++            Core &c = *core();
++            if (g.image)
++            {
++                // frames in flight may still copy from it
++                c.defer([image = g.image, alloc = g.alloc, view = g.view]() {
++                    vkDestroyImageView(core()->device, view, nullptr);
++                    vmaDestroyImage(core()->vma, image, alloc);
++                });
++                g.image = VK_NULL_HANDLE;
++            }
++            VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
++            ii.imageType = VK_IMAGE_TYPE_2D;
++            ii.format = VK_FORMAT_R8G8B8A8_UNORM;
++            ii.extent = {w, h, 1};
++            ii.mipLevels = ii.arrayLayers = 1;
++            ii.samples = VK_SAMPLE_COUNT_1_BIT;
++            ii.tiling = VK_IMAGE_TILING_OPTIMAL;
++            ii.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
++            VmaAllocationCreateInfo ai{};
++            ai.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
++            XRVK_CHECK(vmaCreateImage(c.vma, &ii, &ai, &g.image, &g.alloc, nullptr));
++            VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
++            vi.image = g.image;
++            vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
++            vi.format = VK_FORMAT_R8G8B8A8_UNORM;
++            vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
++            XRVK_CHECK(vkCreateImageView(c.device, &vi, nullptr, &g.view));
++            g.w = w;
++            g.h = h;
++            g.fresh = true;
++        }
++    } // namespace
++
++    bool scope_optics(ID3D11DeviceContext *context, ID3D11Resource *view, const ScopeOptics &params)
++    {
++        static bool s_logged_format = false;
++        if (g.state == 0)
++            g.state = init() ? 1 : -1;
++        if (g.state < 0)
++            return false;
++        ExternalImage img;
++        if (!external_image(view, img))
++            return false;
++        const bool bgra = img.format == VK_FORMAT_B8G8R8A8_UNORM;
++        if (!bgra && img.format != VK_FORMAT_R8G8B8A8_UNORM)
++        {
++            if (!s_logged_format)
++                log("! vk: scope optics: scope view format %d is not 8-bit RGBA/BGRA, pass off", int(img.format));
++            s_logged_format = true;
++            return false;
++        }
++        Core &c = *core();
++        ensure_target(img.width, img.height);
++
++        VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
++        vi.image = img.image;
++        vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
++        vi.format = img.format;
++        vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
++        VkImageView src = VK_NULL_HANDLE;
++        if (vkCreateImageView(c.device, &vi, nullptr, &src) != VK_SUCCESS)
++            return false;
++        c.defer([src]() { vkDestroyImageView(core()->device, src, nullptr); });
++
++        struct
++        {
++            float a[4], b[4];
++            uint32_t u[4];
++        } pc{{params.shift_x, params.shift_y, params.penumbra, params.light},
++             {params.radius > 0.f ? 1.f / params.radius : 0.f, params.centre_x, params.centre_y, 0.f},
++             {bgra ? 1u : 0u, img.width, img.height, 0u}};
++
++        record_external(context, &view, 1, [&](VkCommandBuffer cb) {
++            VkImageMemoryBarrier2 ib{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
++            ib.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
++            ib.srcAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
++            ib.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
++            ib.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
++            ib.oldLayout = g.fresh ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL;
++            ib.newLayout = VK_IMAGE_LAYOUT_GENERAL;
++            ib.srcQueueFamilyIndex = ib.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++            ib.image = g.image;
++            ib.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
++            VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
++            d.imageMemoryBarrierCount = 1;
++            d.pImageMemoryBarriers = &ib;
++            vkCmdPipelineBarrier2(cb, &d);
++            g.fresh = false;
++
++            VkDescriptorImageInfo in{VK_NULL_HANDLE, src, VK_IMAGE_LAYOUT_GENERAL};
++            VkDescriptorImageInfo out{VK_NULL_HANDLE, g.view, VK_IMAGE_LAYOUT_GENERAL};
++            VkWriteDescriptorSet w[2] = {{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}, {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
++            w[0].dstBinding = 0;
++            w[0].descriptorCount = 1;
++            w[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
++            w[0].pImageInfo = &in;
++            w[1].dstBinding = 2;
++            w[1].descriptorCount = 1;
++            w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
++            w[1].pImageInfo = &out;
++            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g.pipeline);
++            c.ext.push_descriptor_set(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g.layout, 0, 2, w);
++            vkCmdPushConstants(cb, g.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
++            vkCmdDispatch(cb, (img.width + 7) / 8, (img.height + 7) / 8, 1);
++
++            // the copy overwrites what the dispatch read
++            VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
++            mb.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
++            mb.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
++            mb.dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
++            mb.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
++            VkDependencyInfo d2{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
++            d2.memoryBarrierCount = 1;
++            d2.pMemoryBarriers = &mb;
++            vkCmdPipelineBarrier2(cb, &d2);
++            VkImageCopy copy{};
++            copy.srcSubresource = copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
++            copy.extent = {img.width, img.height, 1};
++            vkCmdCopyImage(cb, g.image, VK_IMAGE_LAYOUT_GENERAL, img.image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
++        });
++        return true;
++    }
++} // namespace xrvk
