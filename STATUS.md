@@ -19,6 +19,10 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
     shadow fixture runs now rc 0 with 0 ASan errors. ASAN_OPTIONS=detect_leaks=0:protect_shadow_gap=0:alloc_dealloc_mismatch=0
     (xrCore vector<string> malloc/delete mismatch at start). UBSan left: Shader::equal null this (release code keeps the
     null checks, checked in objdump), mod effector ids outside the enum, ODE pointer math, LuaJIT, memcpy(null,0).
+  * 721f26bd8 AI game-graph path search read m_start_is_accessible before setting it (UBSan bool 91 in all 7 ASan runs);
+    now set true first. ASan PiP run 0 hits, release run unchanged. UBSan print_stacktrace=1 crashes inside LuaJIT JIT
+    frames (rc 139, empty crash stack): use stacktraces only with build/asan-runs/ubsan.supp-style suppressions + luajit off.
+    Other UBSan: skinned model NaN weights (mod data, same on Windows), luabind float->uint wrap (same on MSVC), str_trim("").
   * NEXT PLAN (written 2026-12-14 night): 1) ASan build build/asan-mt (running) -> PiP + shadow fixture runs with
     ASAN_OPTIONS=detect_leaks=0:protect_shadow_gap=0, logs to build/, triage non-LuaJIT hits; 2) lamp blink: needs tester
     save; 3) zoom wheel: needs the user's scope name; 4) 1440p VRAM reserve A/B; 5) push after the user's "так".
