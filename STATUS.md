@@ -45,6 +45,12 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   * Candidate (not changed, no repro): CTexture::Load ends with bLoading=false then bLoaded=true (dx10SH_Texture.cpp:812);
     our promote pass (71b47160c, main thread) may run ProcessStaging in that window -> RMW of the same bitfield word.
     Worst case a second promotion copy; Load() self-heals bLoaded via pSurface. Swap the two stores if it ever shows.
+  * Bug hunt 2026-12-14 (ASan build with today's commits, staged drop forced 65536/age 300): PiP, vidmode, vid_restart,
+    combat: 0 ASan, 0 new UB. Level tour: 14 levels, then Lua fatal on entering l08_yantar: mod drx_da_main.script:2823
+    (anomaly binder update, db.actor nil) - second mod fatal of this kind in tours (phantoms, bunker -> hospital).
+    OPEN QUESTION: can binders update before the actor's net_spawn after a level change in our engine (timing, MT)?
+    On Windows these mods would crash every level change if so. Next: fixture hook logging the frame of actor
+    net_spawn vs first anomaly update with db.actor nil. Retry run then stalled on l08u_brainlab (no level change, 20 min).
   * Scope pass sun shadows: skipping them entirely gave only ~2 % (813 -> 830 frames): left as is.
   * RAM (engine 4bce338cb, not pushed): below r__tex_staging_low_ram_mb (2048) free, idle staged texture copies are
     dropped + malloc_trim. Forced test: RSS 13.1 -> 5.9 GB, textures reload on sight (regress shots OK).
