@@ -2,6 +2,7 @@
 -- gives the actor a weapon whose scope has a second-viewport lens (scope_lense_fov > 0), aims down the
 -- scope, takes screenshots (hip, aimed, aimed later), then quits.
 local hold_frame, hold_t
+local turn_t0, turn_shot, fire_t, fire_shot, sweep
 local t0, step, next_t, sec, done, forced, waited, ticks, start_pos, series, aim_con_done, aim_sec
 local function log(s) printf("[pip_test] %s", s) end
 
@@ -289,6 +290,34 @@ local function update()
 			log("aim: zoomed " .. tostring(w and w:IsZoomed()) .. ", factor " .. tostring(w and w:GetZoomFactor()))
 			get_console():execute("screenshot 1"); log("aim: screenshot strongest zoom")
 			next_t = now + 2000
+		elseif step == 5 and os.getenv("PIP_TEST_TURN") then
+			-- a swing at PIP_TEST_TURN rad/s: a shot of the scope mid-swing (exit pupil shadow, smear)
+			turn_t0 = turn_t0 or now
+			local rate = tonumber(os.getenv("PIP_TEST_TURN")) or 1.0
+			local el = (now - turn_t0) / 1000
+			db.actor:set_actor_direction(0.35 + rate * el, -0.03)
+			if el >= 0.35 and not turn_shot then turn_shot = true; get_console():execute("screenshot 1"); log("aim: screenshot turning " .. rate .. " rad/s") end
+			if el < 0.6 then return end
+			next_t = now + 1500
+		elseif step == 6 and os.getenv("PIP_TEST_SWEEP") then
+			-- look around in 12 steps of 30 degrees, raised a little: a shot each (the sun's glare)
+			sweep = (sweep or -1) + 1 -- even: turn, odd: shoot (not in the same frame as the turn)
+			if sweep >= 24 then next_t = now + 500 else
+				local i = math.floor(sweep / 2)
+				-- PIP_TEST_SWEEP "yaw0,step,pitch" in degrees/radians: a finer sweep (default 0, 30 degrees, -0.12)
+				local y0, st, pitch = string.match(os.getenv("PIP_TEST_SWEEP"), "([-%d.]+),([-%d.]+),([-%d.]+)")
+				y0, st, pitch = tonumber(y0) or 0, tonumber(st) or 30, tonumber(pitch) or -0.12
+				if sweep % 2 == 0 then db.actor:set_actor_direction((y0 + i * st) * math.pi / 180, pitch); next_t = now + 1500
+				else get_console():execute("screenshot 1"); log("aim: screenshot sweep " .. i); next_t = now + 300 end
+				return
+			end
+		elseif step == 7 and os.getenv("PIP_TEST_FIRE") then
+			-- one shot: a screenshot during the recoil
+			local fire = bind_to_dik(key_bindings.kWPN_FIRE)
+			if not fire_t then fire_t = now; level.press_action(fire); return end
+			if now - fire_t >= 60 and not fire_shot then fire_shot = true; level.release_action(fire); get_console():execute("screenshot 1"); log("aim: screenshot after a shot") end
+			if now - fire_t < 250 then return end
+			next_t = now + 1500
 		else
 			done = true; log("aim: done"); get_console():execute("quit"); return
 		end
