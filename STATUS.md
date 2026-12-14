@@ -170,6 +170,10 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
  Tester (Atmos): cfg_load is case-insensitive for files present at start (fixture zz_cfg_load_test: appdata/Cfg_Case_Test.ltx loaded as cfg_case_test, PASS on current build). The launcher copies Atmos_*.ltx into game/appdata; deleting ALL appdata .ltx removes them too (until the next overlay rebuild). user.ltx is rewritten on exit, as on Windows. No engine bug; told tester to delete only user.ltx. Floating shadow, tester: sun shadows only, r__actor_shadow 0 does not remove it, absent in Garbage on a new game (location or weather?).
  Tester dgarcia (v0.2.4, RTX 4070S, DLSS FG): after pause every vkAcquireNextImageKHR = VK_NOT_READY, picture frozen. Engine now recreates the swapchain on it; simulated (XR_VK_TEST_ACQUIRE_NOT_READY=900): 1 failure, presents resume. Real NVIDIA case not reproduced (no RTX 40).
  Tester crash_1797144204 (v0.2.4): Lua fatal ui_inventory Cond_Childs `ci` nil on right-click (quick_use_prio + anti_closing hooks) = mod script bug, not engine; no action.
+ 2026-12-14 re-check: GAMMA + Atmospherics 290 shaders on fixture-gamma (run_level, current engine): loads, no shader
+   error (line 178 = USE_R2_STATIC_SUN, only with renderer r1/r2a, which this build ignores: 'Valid arguments:
+   renderer_r4'). MSAA 8x + r__nightvision 1: no shader error (GPU 139 ms/frame at 8x vs 18 off). Not reproduced.
+   Found on the way: exit/fatal lost the log tail (FlushLog async) -> engine b52f02c00 CloseLog (verified).
  OPEN: tester dlo: Atmospherics (mod 290, off in stock GAMMA) combine_1.ps:178 float3->float4 error in our shader
    compiler (fatal at load); check if fxc accepts it -> make our compile as lenient. Tester: Atmos cfg_load
    atmos_neutral: launcher re-copies mod appdata .ltx when missing (tools/launcher/core.cpp:937) + case of
