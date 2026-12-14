@@ -180,6 +180,9 @@ namespace launcher
     // other frame being a hidden scope frame. On = 1, off = 0; read: any non-zero.
     bool read_true_pip(const fs::path &user_ltx);
     bool write_true_pip(const fs::path &user_ltx, bool on, std::string &error);
+    // An engine switch in user.ltx (0/1; read: any non-zero, absent = off), e.g. the realistic scope cvars.
+    bool read_ltx_flag(const fs::path &user_ltx, const std::string &key);
+    bool write_ltx_flag(const fs::path &user_ltx, const std::string &key, bool on, std::string &error);
     // Deletes appdata/shaders_cache (the engine compiles the shaders again at the next start). False with
     // `error` set if it could not; a missing folder is not an error.
     bool clear_shader_cache(std::string &error);

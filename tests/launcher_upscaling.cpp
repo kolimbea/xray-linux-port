@@ -92,6 +92,14 @@ int main(int argc, char **argv)
     check(write_true_pip(ltx, false, error) && !read_true_pip(ltx), "write true PiP off: " + error);
     check(get(ltx).find("r__true_pip 0\r\n") != std::string::npos && read_vrs(ltx) == false, "off in place, VRS untouched");
 
+    // realistic scope switches (read_ltx_flag / write_ltx_flag): one line per cvar, others untouched
+    check(!read_ltx_flag(ltx, "g_scope_breath"), "no g_scope_breath line reads as off");
+    check(write_ltx_flag(ltx, "g_scope_breath", true, error) && read_ltx_flag(ltx, "g_scope_breath"), "breath on: " + error);
+    check(write_ltx_flag(ltx, "r__scope_axis", true, error) && read_ltx_flag(ltx, "r__scope_axis"), "axis on: " + error);
+    check(write_ltx_flag(ltx, "g_scope_breath", false, error) && !read_ltx_flag(ltx, "g_scope_breath") &&
+              read_ltx_flag(ltx, "r__scope_axis") && !read_true_pip(ltx),
+          "breath off in place, axis and true PiP untouched");
+
     std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails ? 1 : 0;
 }

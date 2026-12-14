@@ -211,6 +211,23 @@ namespace
                                "через кадр: без мерцания, линза движется так же плавно, как игра. Прицеливание через такой "
                                "прицел дороже для видеокарты. Применяется при следующем запуске."}},
             {"true_pip_saved", {"Scope picture setting saved", "Настройка картинки прицела сохранена"}},
+            {"scope_real", {"Realistic scope (needs the setting above)", "Реалистичный прицел (нужна настройка выше)"}},
+            {"scope_real_hint", {"Each part on its own; all apply at the next start. Shift while aiming holds the breath.",
+                                 "Каждая часть отдельно; применяется при следующем запуске. Shift при прицеливании "
+                                 "задерживает дыхание."}},
+            {"scope_pip_3dss", {"Sniper scopes (3DSS) as a picture in picture: the screen stays unzoomed",
+                                "Снайперские прицелы (3DSS) картинкой в картинке: экран не зумится"}},
+            {"scope_true_mag", {"True magnification in lens scopes", "Настоящая кратность в прицелах с линзой"}},
+            {"scope_axis", {"The scope looks along the barrel, the shot goes there (with g_aimpos_zoom)",
+                            "Прицел смотрит по оси ствола, туда же летит пуля (с g_aimpos_zoom)"}},
+            {"scope_breath", {"Breathing, pulse and weapon inertia while aiming", "Дыхание, пульс и инерция оружия при прицеливании"}},
+            {"scope_eye", {"Eye behind the scope: exit pupil shadow, smear on fast turns",
+                           "Глаз за прицелом: тень выходного зрачка, смаз при резком повороте"}},
+            {"scope_light", {"Scope brightness by daylight and exit pupil", "Яркость прицела по свету и выходному зрачку"}},
+            {"scope_dof", {"Scope focus: near and far objects out of focus", "Фокус прицела: ближнее и дальнее размыто"}},
+            {"scope_parallax", {"Scope parallax", "Параллакс прицела"}},
+            {"scope_glare", {"Sun glare and heat haze in the scope", "Блики солнца и марево в прицеле"}},
+            {"scope_saved", {"Scope setting saved", "Настройка прицела сохранена"}},
             {"shader_cache", {"Clear shader cache", "Очистить кэш шейдеров"}},
             {"shader_cache_tip", {"Deletes the compiled shaders; the game compiles them again at the next start, which then takes longer.",
                                   "Удаляет скомпилированные шейдеры; игра скомпилирует их заново при следующем запуске, он будет дольше."}},
@@ -1348,6 +1365,35 @@ namespace
                 }
                 ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
                 ImGui::TextWrapped("%s", tr("true_pip_hint"));
+                ImGui::PopStyleColor();
+                ImGui::Dummy(ImVec2(0, 2 * sc()));
+            }
+            {
+                const fs::path user_ltx = game_dir() / "appdata" / "user.ltx";
+                ImGui::TextUnformatted(tr("scope_real"));
+                ImGui::BeginDisabled(!read_true_pip(user_ltx));
+                static const std::pair<const char *, const char *> scope_flags[] = {
+                    {"scope_pip_3dss", "r__scope_pip_3dss"}, {"scope_true_mag", "r__scope_true_mag"},
+                    {"scope_axis", "r__scope_axis"},         {"scope_breath", "g_scope_breath"},
+                    {"scope_eye", "r__scope_eye"},           {"scope_light", "r__scope_light"},
+                    {"scope_dof", "r__scope_dof"},           {"scope_parallax", "r__scope_parallax"},
+                    {"scope_glare", "r__scope_glare"},
+                };
+                for (const auto &[label, key] : scope_flags)
+                {
+                    bool on = read_ltx_flag(user_ltx, key);
+                    if (ImGui::Checkbox(tr(label), &on))
+                    {
+                        std::string error;
+                        if (write_ltx_flag(user_ltx, key, on, error))
+                            ui::toast(ui::Tone::Info, tr("scope_saved"));
+                        else
+                            ui::toast(ui::Tone::Error, error);
+                    }
+                }
+                ImGui::EndDisabled();
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
+                ImGui::TextWrapped("%s", tr("scope_real_hint"));
                 ImGui::PopStyleColor();
                 ImGui::Dummy(ImVec2(0, 2 * sc()));
             }

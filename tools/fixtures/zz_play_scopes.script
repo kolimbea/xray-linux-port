@@ -1,0 +1,114 @@
+-- Hands-on scope test (test fixture only, not part of GAMMA). Active only while appdata\play_scopes.txt exists:
+-- after a load, moves the actor to the bright Bar spot the scope tests use, gives every weapon that has a
+-- second-viewport (true PiP) lens with ammo, a big carry weight and no damage, and turns the scope effects on.
+local function log(s) printf("[play_scopes] %s", s) end
+local active, given, t0, last_fix = false, false, nil, 0
+
+-- GAMMA keeps sections of weapons it does not ship: their models are missing and equipping one is fatal
+local function models_exist(sec)
+	local function has(path)
+		if not path or path == "" then return true end
+		path = string.gsub(path, "%.ogf$", "") .. ".ogf"
+		return getFS():exist("$game_meshes$", path) ~= nil
+	end
+	if not has(ini_sys:r_string_ex(sec, "visual")) then return false end
+	local hud = ini_sys:r_string_ex(sec, "hud")
+	if hud and ini_sys:section_exist(hud) and not has(ini_sys:r_string_ex(hud, "item_visual")) then return false end
+	return true
+end
+
+local function on_before_hit(shit, bone, flags)
+	if active then flags.ret_value = false end
+end
+
+local function give()
+	local l = {}
+	ini_sys:section_for_each(function(v)
+		if string.find(v, "_hud$") or not ini_sys:line_exist(v, "ammo_class") then return end
+		local f = ini_sys:r_float_ex(v, "scope_lense_fov") or 0
+		if f > 0 and models_exist(v) then l[#l + 1] = {v, f} end
+	end)
+	table.sort(l, function(x, y) return x[2] < y[2] end)
+	local n = 0
+	for i = 1, #l do
+		local sec = l[i][1]
+		alife_create_item(sec, db.actor)
+		local ammo = str_explode(ini_sys:r_string_ex(sec, "ammo_class") or "", ",")[1]
+		if ammo and ammo ~= "" and ini_sys:section_exist(ammo) then
+			for _ = 1, 4 do alife_create_item(ammo, db.actor) end
+		end
+		n = n + 1
+		log(string.format("gave %s (lens fov %.2f)", sec, l[i][2]))
+	end
+	log("weapons " .. n)
+	-- sniper rifles (skipping pre-scoped variants, which carry a scope's name) and every scope that fits a weapon
+	local snipers, scopes = {}, {}
+	ini_sys:section_for_each(function(v)
+		if string.find(v, "_hud$") or not ini_sys:line_exist(v, "ammo_class") then return end
+		local list = str_explode(ini_sys:r_string_ex(v, "scopes") or "", ",")
+		for _, sc in ipairs(list) do
+			if sc ~= "" and ini_sys:section_exist(sc) and ini_sys:line_exist(sc, "inv_name") and ini_sys:line_exist(sc, "cost")
+				and ini_sys:line_exist(sc, "visual") and models_exist(sc) then
+				scopes[sc] = true
+			end
+		end
+		if not string.find(ini_sys:r_string_ex(v, "kind") or "", "w_sniper") then return end
+		-- base sections other weapons inherit from are not items (no scope_status: spawning one is fatal)
+		for _, key in ipairs({"scope_status", "inv_name", "visual", "cost"}) do
+			if not ini_sys:line_exist(v, key) then return end
+		end
+		if not models_exist(v) then return end
+		-- multiplayer and quest copies; the SVT-40 HUD model of one mod does not match another mod's animations
+		-- (fatal m_Motions.size() on equip, crash_1797283412): left out until that is looked into
+		if string.find(v, "^mp_") or string.find(v, "^pri_") or string.find(v, "quest") or string.find(v, "svt40") then return end
+		for _, sc in ipairs(list) do
+			if sc ~= "" and string.find(v, sc, 1, true) then return end
+		end
+		snipers[#snipers + 1] = v
+	end)
+	table.sort(snipers)
+	for _, sec in ipairs(snipers) do
+		alife_create_item(sec, db.actor)
+		local ammo = str_explode(ini_sys:r_string_ex(sec, "ammo_class") or "", ",")[1]
+		if ammo and ammo ~= "" and ini_sys:section_exist(ammo) then
+			for _ = 1, 3 do alife_create_item(ammo, db.actor) end
+		end
+	end
+	log("snipers " .. #snipers .. ": " .. table.concat(snipers, " "))
+	local m = 0
+	for sc in pairs(scopes) do alife_create_item(sc, db.actor); m = m + 1 end
+	log("scopes " .. m)
+end
+
+local function update()
+	if not active then return end
+	local now = time_global()
+	t0 = t0 or now
+	if not given and now - t0 > 3000 then
+		given = true
+		local sm = SIMBOARD.smarts_by_names["bar_zastava_dogs_lair"]
+		if sm then db.actor:set_actor_position(sm.position) end
+		give()
+		local con = get_console()
+		for _, c in ipairs({"r__true_pip 1", "r__scope_light 1", "r__scope_dof 1", "r__scope_eye 1", "r__scope_parallax 1",
+			"r__scope_glare 1", "r__scope_true_mag 1", "g_scope_breath 1",
+			"r__scope_pip_3dss 1", "r__scope_axis 1"}) do con:execute(c) end
+	end
+	if now - last_fix > 500 then -- GAMMA scripts recompute weight and drain health: keep both pinned
+		last_fix = now
+		db.actor:set_actor_max_weight(2000)
+		db.actor:set_actor_max_walk_weight(2000)
+		db.actor:set_health_ex(1)
+		db.actor.bleeding = 1
+		db.actor.radiation = -1
+	end
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "play_scopes.txt", "r")
+	if not f then return end
+	f:close()
+	active = true
+	RegisterScriptCallback("actor_on_update", update)
+	RegisterScriptCallback("actor_on_before_hit", on_before_hit)
+end

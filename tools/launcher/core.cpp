@@ -1195,17 +1195,27 @@ namespace launcher
 
     bool read_true_pip(const fs::path &user_ltx)
     {
-        std::ifstream f(user_ltx);
-        std::string v = "0";
-        for (std::string line; std::getline(f, line);)
-            if (auto x = ltx_value(line, "r__true_pip"); !x.empty())
-                v = x;
-        return v != "0";
+        return read_ltx_flag(user_ltx, "r__true_pip");
     }
 
     bool write_true_pip(const fs::path &user_ltx, bool on, std::string &error)
     {
-        return write_ltx_values(user_ltx, {{"r__true_pip", on ? "1" : "0"}}, error);
+        return write_ltx_flag(user_ltx, "r__true_pip", on, error);
+    }
+
+    bool read_ltx_flag(const fs::path &user_ltx, const std::string &key)
+    {
+        std::ifstream f(user_ltx);
+        std::string v = "0";
+        for (std::string line; std::getline(f, line);)
+            if (auto x = ltx_value(line, key); !x.empty())
+                v = x;
+        return v != "0";
+    }
+
+    bool write_ltx_flag(const fs::path &user_ltx, const std::string &key, bool on, std::string &error)
+    {
+        return write_ltx_values(user_ltx, {{key, on ? "1" : "0"}}, error);
     }
 
     bool clear_shader_cache(std::string &error)
