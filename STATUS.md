@@ -48,6 +48,7 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   * Vulkan validation (user asked "check for a wrong picture", option 3): XR_VK_VALIDATION=1 +
     VK_KHRONOS_VALIDATION_VALIDATE_SYNC=1 (env name confirmed: it reported a hazard). Core: 0 messages (PiP aimed).
     Sync: 1 hazard (double clear of the null MSAA texture) fixed in bea9f378e; then PiP, vidmode, combat, shadow: 0.
+    GPU-assisted (VK_KHRONOS_VALIDATION_GPUAV_ENABLE=1, active: layer forced shaderInt64): PiP aimed 0 errors.
     tools/shadow_run.sh: OUT is made absolute (a relative OUT lost the log and the user.ltx restore after cd).
   * PUSHED 2026-12-14: engine 8bd699ec1, root c844b47. WAITING FOR THE USER: lamp-blink save, which scope the wheel zoom is
     for (zoom-wheel diff in Weapon/Actor still uncommitted), deleting /tmp/claude-1000/s (7.8 GB, /tmp quota).
