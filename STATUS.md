@@ -45,6 +45,9 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   * Candidate (not changed, no repro): CTexture::Load ends with bLoading=false then bLoaded=true (dx10SH_Texture.cpp:812);
     our promote pass (71b47160c, main thread) may run ProcessStaging in that window -> RMW of the same bitfield word.
     Worst case a second promotion copy; Load() self-heals bLoaded via pSurface. Swap the two stores if it ever shows.
+  * Scope pass sun shadows: skipping them entirely gave only ~2 % (813 -> 830 frames): left as is.
+  * RAM (engine 4bce338cb, not pushed): below r__tex_staging_low_ram_mb (2048) free, idle staged texture copies are
+    dropped + malloc_trim. Forced test: RSS 13.1 -> 5.9 GB, textures reload on sight (regress shots OK).
   * Lens blur (user: "убери размытые"): NOT engine. SSS weapon DOF while aiming (MCM Screen Space Shaders -> Weapon DOF,
     aim_blur_mcm 2 / aim_edgeblur_mcm 1) blurs the lens as part of the weapon, stock path too. Fixture test with both 0:
     lens sharp (build/shadow-runs/shots_wdof0). Skipping r2 DOF in the scope view changed nothing (reverted).
