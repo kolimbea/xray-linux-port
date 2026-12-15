@@ -1,0 +1,16 @@
+-- get_bool of a non-integer on/off command (test fixture only, not part of GAMMA). Active only while
+-- appdata\vrs_getbool_test.txt exists: logs what the options menu reads for r_vrs (its checkbox uses get_bool),
+-- next to r__vrs and the console status, then quits.
+local function first_update()
+	local c = get_console()
+	printf("[vrs_getbool_test] r__vrs=%s r_vrs status=%s get_bool(r_vrs)=%s get_bool(g_crouch_toggle)=%s",
+		tostring(c:get_string("r__vrs")), tostring(c:get_string("r_vrs")), tostring(c:get_bool("r_vrs")),
+		tostring(c:get_bool("g_crouch_toggle")))
+	c:execute("quit")
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "vrs_getbool_test.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_first_update", first_update)
+end
