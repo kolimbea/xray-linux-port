@@ -7,7 +7,7 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
-- 2026-12-15 night: RELEASE v0.2.5 PREPARED, NOT PUBLISHED/PUSHED (needs "так"). Engine 384c58377 (3DSS PiP with FSR/DLSS
+- 2026-12-15 night: RELEASE v0.2.5 PUBLISHED 2026-12-15 (pre-release, 4 packages; AUR PKGBUILD not pushed). Engine 384c58377 (3DSS PiP with FSR/DLSS
   too: scope pass copies its frame for the lenses drawn after reconstruction; FSR3 run on SV-98: x10.66, vuid 0;
   thermal 3DSS under an upscaler still read the main view's heat). Launcher: one 'Realistic scope' switch, no text. Was bde3e7bf5
   (monolith/ switched to it), notes docs/release-notes/v0.2.5.md, packages by tools/package.sh v0.2.5 (no --publish).
