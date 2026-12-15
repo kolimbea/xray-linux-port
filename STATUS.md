@@ -20,6 +20,8 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   one unreadable folder in a mod silently dropped ALL later files of that mod (test: 0/40). Fits 'half an SSS'. Now folder walk,
   unreadable folders named in overlay.log + build status. Unconfirmed for chansen: needs his overlay.log after the fix or
   `find <MO2>/mods -type d ! -readable`. Ships with the next launcher release.
+  Verified d3525cf launcher end-to-end (scratch XDG_DATA_HOME copy, GAMMA ro-bind, v0.2.5 package, save autotest, 240 s):
+  SSS 23 overlay 61526 files: 0 fatal, ~46 fps; SSS 24 RC6 + Atmos RC8.2 (mods.txt replace/top/drop) 62697 files: 0 fatal, 22 fps.
 - 2026-12-15 (second session as lead, HANDOFF.md is stale: its bugs 1-4 and TEMP_SDIAG are closed/removed). Deferred list checked, no code change:
   * 'vk optics objects not freed on vid_restart': not a leak. The Vulkan Core/device lives for the whole process (destroy_core() has no caller),
     vid_restart keeps it; vkScopeOptics pipelines are made once, targets resize through c.defer. Only freed by process exit.
