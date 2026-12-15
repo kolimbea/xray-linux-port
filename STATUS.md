@@ -16,6 +16,10 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   Update (3 more logs): 05:49 run had SSS core 1 but ssfx_bloom.ps of SSS 24 (line 10 #include screenspace_materials.h) without
   SSS 24's screenspace_materials.h -> shader compile fatal; later runs (05:58, 06:08) SSS shaders gone -> the ssfx_water Lua fatal.
   = mixed SSS 23 + SSS 24 bloom module, then SSS disabled with its scripts left. Mod setup; told the tester.
+  OUR SIDE FOUND (d3525cf, root, NOT pushed, not released): launcher scan_layer used recursive_directory_iterator + `if (ec) break`:
+  one unreadable folder in a mod silently dropped ALL later files of that mod (test: 0/40). Fits 'half an SSS'. Now folder walk,
+  unreadable folders named in overlay.log + build status. Unconfirmed for chansen: needs his overlay.log after the fix or
+  `find <MO2>/mods -type d ! -readable`. Ships with the next launcher release.
 - 2026-12-15 (second session as lead, HANDOFF.md is stale: its bugs 1-4 and TEMP_SDIAG are closed/removed). Deferred list checked, no code change:
   * 'vk optics objects not freed on vid_restart': not a leak. The Vulkan Core/device lives for the whole process (destroy_core() has no caller),
     vid_restart keeps it; vkScopeOptics pipelines are made once, targets resize through c.defer. Only freed by process exit.
