@@ -7,7 +7,9 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
-- 2026-12-15 night: RELEASE v0.2.5 PREPARED, NOT PUBLISHED/PUSHED (user asleep; needs "так"). Engine bde3e7bf5
+- 2026-12-15 night: RELEASE v0.2.5 PREPARED, NOT PUBLISHED/PUSHED (needs "так"). Engine 384c58377 (3DSS PiP with FSR/DLSS
+  too: scope pass copies its frame for the lenses drawn after reconstruction; FSR3 run on SV-98: x10.66, vuid 0;
+  thermal 3DSS under an upscaler still read the main view's heat). Launcher: one 'Realistic scope' switch, no text. Was bde3e7bf5
   (monolith/ switched to it), notes docs/release-notes/v0.2.5.md, packages by tools/package.sh v0.2.5 (no --publish).
   Regress: shots 16/16 ok; perf RUNS=4: GPU 15.41 -> 15.54 (+0.8 %), frame -2.1 %, p99 -4.6 % = OK (first 2-run
   pass read +5.1 % GPU, laptop speed modes). To publish: push engine + root (commands in the final report), then
