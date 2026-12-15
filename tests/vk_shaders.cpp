@@ -4,6 +4,10 @@
 // with spirv-val. Also prints the inter-stage semantics in use.
 // Usage: vk_shaders <shader-root> [out-dir] [list]   (shader-root contains r3/; out-dir gets the .spv files;
 //        list = a file with one r3 file name per line: only those are compiled, e.g. one mod's shaders)
+// VK_SHADERS_VARIANTS=<file>: every file is also compiled with each variant of the define set, one per line
+// "name: DEF=value DEF2=- ... [!skip=text]" (value "-" removes the define; !skip: files whose name has the text
+// are left out, e.g. the *_nomsaa twins the engine never compiles with MSAA): the settings a player can pick (MSAA, sun and
+// SSAO quality, SSFX options...) select code a single default set never compiles (tools/shader_variants.txt).
 // Exit 0 = every shader that compiles also reflects and validates; compile failures are listed.
 #include "../monolith/src/xrCore/xrCore_platform.h"
 #include "vkCommonTypes.h"
@@ -21,6 +25,8 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <sstream>
+#include <memory>
 
 #include <SDL3/SDL.h>
 #include <string>
@@ -32,7 +38,8 @@ namespace fs = std::filesystem;
 struct Result
 {
     std::string file, error;
-    std::string variant; // "": the file with the default macros; "tess": with the tessellation pass's (r_TessPass)
+    std::string variant; // "": the file with the default macros; "tess": with the tessellation pass's (r_TessPass);
+                         // else a VK_SHADERS_VARIANTS line
     bool compiled = false, reflected = false;
     xrvk::ShaderInfo info;
     std::vector<uint8_t> code; // D3DCompile output
@@ -89,6 +96,69 @@ int main(int argc, char **argv)
     const auto &macros = shader_tree::macros();
     std::vector<D3D_SHADER_MACRO> tess_macros = {{"TESS_PN", "1"}, {"TESS_HM", "1"}};
     tess_macros.insert(tess_macros.end(), macros.begin(), macros.end());
+    // name -> its define set (strings owned by variant_text)
+    std::map<std::string, std::vector<D3D_SHADER_MACRO>> variant_macros;
+    std::vector<std::unique_ptr<std::string>> variant_text;
+    if (const char *vf = getenv("VK_SHADERS_VARIANTS"))
+    {
+        std::ifstream in(vf);
+        if (!in)
+        {
+            printf("FAIL: cannot read the variants file %s\n", vf);
+            return 1;
+        }
+        const size_t files_before = results.size();
+        for (std::string line; std::getline(in, line);)
+        {
+            const size_t colon = line.find(':');
+            if (line.empty() || line[0] == '#' || colon == std::string::npos)
+                continue;
+            const std::string name = line.substr(0, colon);
+            std::map<std::string, std::string> defs;
+            for (const D3D_SHADER_MACRO &m : macros)
+                if (m.Name)
+                    defs[m.Name] = m.Definition;
+            std::istringstream words(line.substr(colon + 1));
+            std::string skip; // "!skip=<text>": files whose name contains it are not compiled in this variant
+            for (std::string w; words >> w;)
+            {
+                if (w.rfind("!skip=", 0) == 0)
+                {
+                    skip = w.substr(6);
+                    continue;
+                }
+                const size_t eq = w.find('=');
+                const std::string key = w.substr(0, eq), value = eq == std::string::npos ? "1" : w.substr(eq + 1);
+                if (value == "-")
+                    defs.erase(key);
+                else
+                    defs[key] = value;
+            }
+            std::vector<D3D_SHADER_MACRO> &set = variant_macros[name];
+            for (const auto &[k, v] : defs)
+            {
+                variant_text.push_back(std::make_unique<std::string>(k));
+                const char *kp = variant_text.back()->c_str();
+                variant_text.push_back(std::make_unique<std::string>(v));
+                set.push_back({kp, variant_text.back()->c_str()});
+            }
+            set.push_back({nullptr, nullptr});
+            for (size_t i = 0; i < files_before; ++i)
+                if (results[i].variant.empty() && (skip.empty() || results[i].file.find(skip) == std::string::npos))
+                {
+                    results.push_back({results[i].file});
+                    results.back().variant = name;
+                }
+        }
+        printf("variants: %zu from %s\n", variant_macros.size(), vf);
+    }
+    auto macros_of = [&](const std::string &variant) -> const D3D_SHADER_MACRO * {
+        if (variant.empty())
+            return macros.data();
+        if (variant == "tess")
+            return tess_macros.data();
+        return variant_macros.at(variant).data();
+    };
 
     std::atomic<size_t> next{0};
     auto worker = [&] {
@@ -100,7 +170,7 @@ int main(int argc, char **argv)
             const std::string src = shader_tree::read(root / "r3" / r.file);
             const std::string target = shader_tree::target(r.file);
             ID3DBlob *code = nullptr, *err = nullptr;
-            const HRESULT hr = D3DCompile(src.data(), src.size(), "", (r.variant.empty() ? macros : tess_macros).data(), &inc, "main", target.c_str(),
+            const HRESULT hr = D3DCompile(src.data(), src.size(), "", macros_of(r.variant), &inc, "main", target.c_str(),
                 D3D10_SHADER_PACK_MATRIX_ROW_MAJOR, 0, &code, &err);
             if (FAILED(hr))
             {
@@ -225,7 +295,7 @@ int main(int argc, char **argv)
         printf("  %4d  %s\n", n, e.c_str());
     for (const Result &r : results)
         if (!r.compiled)
-            printf("  failed: %s: %s\n", r.file.c_str(), r.error.c_str());
+            printf("  failed: %s%s: %s\n", r.file.c_str(), r.variant.empty() ? "" : ("[" + r.variant + "]").c_str(), r.error.c_str());
     printf("files %zu, compiled %zu, reflected %zu, spirv-val failures %zu\n", results.size(), compiled, reflected, invalid);
     // shader objects on the GPU: every shader alone, and each VS with the PS of the same name (a linked
     // pair, as most X-Ray passes use), with the validation layers watching
@@ -255,7 +325,8 @@ int main(int argc, char **argv)
         std::map<std::string, std::shared_ptr<const xrvk::ShaderModule>> modules; // file -> module
         for (const Result &r : results)
         {
-            if (!r.reflected)
+            // the variants are a compile check only
+            if (!r.reflected || (!r.variant.empty() && r.variant != "tess"))
                 continue;
             const char t0 = r.file[r.file.size() - 2];
             HRESULT hr = E_FAIL;

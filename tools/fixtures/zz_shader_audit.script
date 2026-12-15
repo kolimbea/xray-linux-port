@@ -1,0 +1,20 @@
+-- Shader audit (test fixture only, not part of GAMMA). Active only while appdata\shader_audit.txt exists: plays for
+-- the number of seconds on its first line (default 40; the passes drawn by then are audited), runs the console
+-- command r_shader_audit (constants and textures the shaders read but the engine never provided), then quits.
+local t0, wait
+local function update()
+	local now = time_global()
+	t0 = t0 or now
+	if now - t0 < wait then return end
+	UnregisterScriptCallback("actor_on_update", update)
+	get_console():execute("r_shader_audit")
+	printf("[shader_audit] done")
+	get_console():execute("quit")
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "shader_audit.txt", "r")
+	if not f then return end
+	wait = (tonumber(f:read("*l") or "") or 40) * 1000
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end
