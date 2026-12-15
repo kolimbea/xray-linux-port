@@ -7,6 +7,14 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-15 weather matrix (fixture-summer SSS24+Atmos, Cordon/Agroprom/Bar x 6 weathers x 13/23 h + 7/19 h, capture nan
+  + audit each, results build/tmp/matrix): 48 runs, 0 crashes, 0 NaN/Inf, 0 validation errors; 46 full, 2 Agroprom day
+  runs stopped at 6-7 shots (mutant fight at the spot; zz_level_shots now keeps actor health 1). Audit extra findings,
+  all same as upstream/CnRJay: ssfx_bloom_combine reads s_ssfx_bloom, engine binds s_bloom -> t0 keeps the last upsample
+  s_bloom (tmp4_2) by set_Textures leftover, as on Windows by code (our slots compact like FXC); A/B by dump max not
+  conclusive (scene not deterministic). SSS24 water s_rainsplash/s_water_height2 ($user$ssfx_rain_ripples,
+  _water_waves_tmp) never created here; CnRJay creates them but never writes. generic0_r only with MSAA (upstream same).
+  chansen v0.2.6 crash: Atmos RC8 bloom (needs SSS24 screenspace_materials.h) over SSS 23 - mod mix, Discord text given.
 - 2026-12-15 SSS 24 + Atmos graphics hunt + shader debugging tools (engine 596c05e89, root 4370706, docs/vk/shader-debugging.md):
   r_shader_audit (+fixture zz_shader_audit), XR_VK_CAPTURE=nan|dump, XR_VK_VALIDATION=gpu|sync, tools/shader_variants.sh.
   fixture-summer runs: Cordon 9/13/21 h shots fine, 0 shader errors; capture in level 89 scopes 0 NaN/Inf; GPU-AV 0 errors;
