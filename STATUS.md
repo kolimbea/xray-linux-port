@@ -7,6 +7,18 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- PLAN 2026-12-16 night (lead, second account): 1) commit zz_weather_ab + tools/fxc_scan (Windows FXC under wine with
+  the decoded Modded Exes defines; checks mod shaders the way Windows compiles them). 2) Atmos 2.69 on our engine: black
+  terrain + NaN in $user$position (DEFER_PART0): deffer_terrain_*_flat_d reads s_terrain_h, no engine branch binds it;
+  capture dump -> first NaN pass, find what s_terrain_h should be, bind it (.cpp), shots rain/clear Cordon. 3) Then A/B
+  the tester fix atmos_fix269 (5 files, scratch) on our engine: same picture. 4) Rain "blocky wet road" (user, r__vrs 255
+  + FSR3): puddle scene A/B r__vrs 0/255, if VRS -> keep wet/SSR passes at full rate. 5) Scope scissor
+  (docs/prompts/scope-render-scale.md). Push/release only after "так".
+- 2026-12-16 tester jk (Windows Modded Exes, Proton GE 11-19/Cachy, Arc B580, GAMMA + SSS 24 + Atmos 2.69): FXC X4580
+  atmos_light_volume.h, X4014 accum_sun/pbr_brdf_character, X4014 rain_patch_normal. NOT reproduced: FXC 10.0.26100 +
+  10.0.17134 (GAMMA-Linux winetricks), wine GE 11-12/11-19, his decoded defines, all 22 Atmos 2.69 features, both mod
+  orders. Real rule breaks in Atmos 2.69 (gradients / early return in [branch]) -> 5-file fix sent (FXC both: same 15
+  legacy-file failures as unpatched, DXC 545 programs 0 errors). Waiting for his result.
 - 2026-12-15 weather matrix (fixture-summer SSS24+Atmos, Cordon/Agroprom/Bar x 6 weathers x 13/23 h + 7/19 h, capture nan
   + audit each, results build/tmp/matrix): 48 runs, 0 crashes, 0 NaN/Inf, 0 validation errors; 46 full, 2 Agroprom day
   runs stopped at 6-7 shots (mutant fight at the spot; zz_level_shots now keeps actor health 1). Audit extra findings,

@@ -1,0 +1,37 @@
+-- Weather frame-time A/B (test fixture only, not part of GAMMA). Active only while appdata\weather_ab.txt exists.
+-- File: line 1 = phase seconds (default 45), line 2 = weathers to cycle (default "w_clear1 w_rain3 w_clear1 w_rain3").
+-- Moves the actor to the northernmost smart terrain of the current level at noon, then holds each weather for the
+-- phase time and logs "[weather_ab] phase N W" so the vk stats windows can be grouped; quits after the last phase.
+local t0, next_t, phases, idx, secs
+local function log(s) printf("[weather_ab] %s", s) end
+local function update()
+	local now = time_global()
+	db.actor.health = 1
+	if not t0 then t0 = now; next_t = now + 5000; return end
+	if now < next_t then return end
+	if not idx then
+		local best
+		for n, sm in pairs(SIMBOARD.smarts_by_names) do
+			if alife():level_name(game_graph():vertex(sm.m_game_vertex_id):level_id()) == level.name() and (not best or sm.position.z > best.position.z) then best = sm end
+		end
+		if best then db.actor:set_actor_position(best.position); log("at " .. best:name()) end
+		level.change_game_time(0, (12 - level.get_time_hours()) % 24, 0)
+		db.actor:set_actor_direction(0, 0.05)
+		idx = 0
+	end
+	idx = idx + 1
+	if idx > #phases then log("done"); get_console():execute("quit"); return end
+	level.set_weather(phases[idx], true)
+	log("phase " .. idx .. " " .. phases[idx])
+	next_t = now + secs * 1000
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "weather_ab.txt", "r")
+	if not f then return end
+	secs = tonumber(f:read("*l") or "") or 45
+	local w = f:read("*l") or "w_clear1 w_rain3 w_clear1 w_rain3"
+	f:close()
+	phases = {}
+	for s in w:gmatch("%S+") do phases[#phases + 1] = s end
+	RegisterScriptCallback("actor_on_update", update)
+end
