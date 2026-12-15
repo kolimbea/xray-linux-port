@@ -7,6 +7,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-15 scope check (SV-98, SSS 24, all effects on vs off): no errors. g_svp_lens.minify is 0 for 3DSS lenses
+  (drawn from mapScopeHUDSorted), so r__scope_true_mag and the minify VRS are inert there - BY DESIGN OK: the 3DSS lens
+  samples the scope frame at its own screen position x1/IMAGE_SIZE (0.2*s3ds_param_2.w+0.8 ~1.1), i.e. already about
+  true magnification (~10 % over) and 1:1 pixels. Consequence: a lower scope render scale would blur 3DSS lenses; the
+  gain for 3DSS is a scissor around the lens disc (prompt updated). Open: optional 10 % IMAGE_SIZE compensation.
 - PLAN 2026-12-15 (day): 1) SV-98 aimed shots SSS 24, scope off vs all effects (running) -> send. 2) After the user's
   "так"/"публікуй": push engine (671feff62 sliders, f09b0502b get_bool/VRS checkbox) + root, release v0.2.7.
   3) zz_pip_test: a sun-facing aimed shot (glare) and check that the shot is taken at full aim. 4) Scope render scale:

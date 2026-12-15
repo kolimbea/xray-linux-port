@@ -23,6 +23,17 @@ launcher slider. Success = measurable gain (A/B, >= 2 runs) at `r__svp_scale 0.5
 - Lens shaders (GAMMA 3DSS, stock lense_scope) sample `rt_secondVP` with mesh UVs 0..1, so a smaller source is fine
   for them as long as the copy into `rt_secondVP` fills it (or `rt_secondVP` itself is scaled — decide in step 1).
 
+## IMPORTANT (lead, 2026-12-15): GAMMA's scopes are 3DSS, and a 3DSS lens does NOT minify
+All GAMMA scopes are 3DSS (mod 410). Its lens shader (models_scope_reticle.ps:787-791) samples the frame copy at the
+lens's own SCREEN position: scope_tc = (screen_tc - 0.5) / IMAGE_SIZE + 0.5 (+ a small parallax shift), with
+IMAGE_SIZE = 0.2 * s3ds_param_2.w + 0.8 (~1.1 at full aim; GAMMA log: s3ds_param_2.w = 1.501). So the lens shows the
+scope pass about 1:1 in pixels, only the disc it covers. A lower render scale would visibly blur 3DSS lenses
+(g_svp_lens.minify stays 0 for them: they are drawn from mapScopeHUDSorted, not mapHUDSorted).
+=> For 3DSS the gain is NOT a lower scale but rendering only the part of the scope view the lens samples: a scissor /
+smaller viewport around the lens disc (its screen bounds from mapScopeHUDSorted + the IMAGE_SIZE/shift margin).
+Do step 1 for BOTH ideas, measure how big the lens disc is on screen (share of pixels) and report before coding;
+the lower scale stays only for stock second-viewport lenses (rare in GAMMA).
+
 ## The real work: everything that assumes "screen size"
 A smaller twin set only works if every pass of the scope frame uses the twin size. Audit (grep) and fix:
 1. Viewport/scissor: `u_setrt` and friends in `r4_rendertarget*.cpp` — must follow the bound target's size, not
