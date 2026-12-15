@@ -204,16 +204,6 @@ namespace
                           "Применяется при следующем запуске."}},
             {"vrs_saved", {"Shading rate saved", "Частота шейдинга сохранена"}},
             {"scope_real", {"Realistic scope", "Реалистичный прицел"}},
-            {"scope_real_hint", {"The scope picture drawn in the frame itself (no flicker) with true magnification; sniper "
-                                 "scopes no longer zoom the whole screen (not yet with FSR/DLSS); the scope looks along the barrel; breathing, "
-                                 "pulse and weapon inertia (Shift while aiming holds the breath); exit pupil shadow, "
-                                 "brightness by daylight, focus, parallax, sun glare. Aiming costs more GPU time. Applies "
-                                 "at the next start.",
-                                 "Картинка прицела рисуется в самом кадре (без мерцания) с настоящей кратностью; "
-                                 "снайперские прицелы не зумят весь экран (пока без FSR/DLSS); прицел смотрит по оси ствола; дыхание, пульс и "
-                                 "инерция оружия (Shift при прицеливании задерживает дыхание); тень выходного зрачка, "
-                                 "яркость по свету, фокус, параллакс, блики солнца. Прицеливание дороже для видеокарты. "
-                                 "Применяется при следующем запуске."}},
             {"scope_saved", {"Scope setting saved", "Настройка прицела сохранена"}},
             {"shader_cache", {"Clear shader cache", "Очистить кэш шейдеров"}},
             {"shader_cache_tip", {"Deletes the compiled shaders; the game compiles them again at the next start, which then takes longer.",
@@ -1359,9 +1349,6 @@ namespace
                     else
                         ui::toast(ui::Tone::Error, error);
                 }
-                ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
-                ImGui::TextWrapped("%s", tr("scope_real_hint"));
-                ImGui::PopStyleColor();
                 ImGui::Dummy(ImVec2(0, 2 * sc()));
             }
             ImGui::EndDisabled();
