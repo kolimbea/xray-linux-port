@@ -13,6 +13,9 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
   ssfx_water.script (in stock GAMMA only mod 190 ships all three). Same scripts would fail on Windows -> mod setup, not
   engine (no evidence of an engine fault). Asked for overlay.log, modlist, dangling links (find -xtype l). Launcher
   note: overlay is rebuilt only when modlist.txt/mods.txt/version change, not when a mod's files change (possible stale links).
+  Update (3 more logs): 05:49 run had SSS core 1 but ssfx_bloom.ps of SSS 24 (line 10 #include screenspace_materials.h) without
+  SSS 24's screenspace_materials.h -> shader compile fatal; later runs (05:58, 06:08) SSS shaders gone -> the ssfx_water Lua fatal.
+  = mixed SSS 23 + SSS 24 bloom module, then SSS disabled with its scripts left. Mod setup; told the tester.
 - 2026-12-15 (second session as lead, HANDOFF.md is stale: its bugs 1-4 and TEMP_SDIAG are closed/removed). Deferred list checked, no code change:
   * 'vk optics objects not freed on vid_restart': not a leak. The Vulkan Core/device lives for the whole process (destroy_core() has no caller),
     vid_restart keeps it; vkScopeOptics pipelines are made once, targets resize through c.defer. Only freed by process exit.
