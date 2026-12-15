@@ -7,6 +7,7 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-15 RELEASE v0.2.6 PUBLISHED (pre-release, launcher fix d3525cf, engine 384c58377 as v0.2.5; AUR not pushed).
 - 2026-12-15 lastchansen crash (v0.2.5, new game/load, CALifeSimulator): Lua fatal ssfx_water.script:30 concat nil
   ssfx_water_softborder, after '!MCM given bad path:ssfx_module/water/softborder_mcm'. His game folder has NO SSS shaders
   (all 'SSS ... INSTALLED 0' = no shaders/r3/screenspace_common.h, 42 ssfx_*.ps missing) and no ssfx_water_mcm, yet has
