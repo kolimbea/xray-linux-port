@@ -604,49 +604,76 @@ namespace launcher
     }
 
     void scan_layer(const fs::path &base, bool drop_loose_gamedata,
-                    const std::function<void(const std::string &rel, const fs::path &file, bool appdata)> &visit)
+                    const std::function<void(const std::string &rel, const fs::path &file, bool appdata)> &visit,
+                    std::vector<std::string> *errors)
     {
+        // A folder walk of its own: recursive_directory_iterator ends at the first folder it cannot open (no read
+        // permission, I/O error), and the rest of the mod silently went missing from the game (half of SSS: its
+        // scripts without its shaders). Now such a folder is left out and named, the walk goes on.
+        auto fail = [&](const fs::path &what, const std::error_code &e) {
+            if (errors)
+                errors->push_back(what.string() + ": " + e.message());
+        };
         std::error_code ec;
-        for (const auto &top : fs::directory_iterator(base, ec))
+        fs::directory_iterator top_it(base, ec);
+        if (ec)
+            return fail(base, ec);
+        for (; top_it != fs::directory_iterator(); top_it.increment(ec))
         {
+            const fs::directory_entry &top = *top_it;
             const std::string t = lower(top.path().filename().string());
             const bool is_appdata = t == "appdata";
             if (t != "db" && t != "gamedata" && !is_appdata)
                 continue;
-            for (auto it = fs::recursive_directory_iterator(top.path(), fs::directory_options::follow_directory_symlink, ec);
-                 it != fs::recursive_directory_iterator(); it.increment(ec))
+            // (folder, depth below `top`); links to folders are followed, as before, a loop ends at the depth limit
+            std::vector<std::pair<fs::path, int>> stack{{top.path(), 0}};
+            while (!stack.empty())
             {
-                if (ec)
-                    break;
-                // lexical: fs::relative resolves symlinks, so a file that is a link into another folder got a "../" path
-                const std::string rel = lower(it->path().lexically_relative(base).string());
-                // SSS 24's GAMMA instructions have players delete Anomaly's loose gamedata except configs/
-                if (drop_loose_gamedata && t == "gamedata" && rel.rfind("gamedata/configs/", 0) != 0)
+                const auto [dir, depth] = stack.back();
+                stack.pop_back();
+                std::error_code dec;
+                fs::directory_iterator it(dir, dec);
+                if (dec)
                 {
-                    if (it->is_directory(ec) && rel != "gamedata/configs")
-                        it.disable_recursion_pending();
+                    fail(dir, dec);
                     continue;
                 }
-                if (is_appdata && it.depth() == 0 && it->is_directory(ec))
+                for (; it != fs::directory_iterator(); it.increment(dec))
                 {
-                    const std::string sub = lower(it->path().filename().string());
-                    if (sub == "savedgames" || sub == "logs" || sub == "shaders_cache" || sub == "screenshots" || sub == "reshade-shaders")
+                    const fs::path &path = it->path();
+                    std::error_code sec;
+                    const bool is_dir = it->is_directory(sec); // follows links
+                    // lexical: fs::relative resolves symlinks, so a file that is a link into another folder got a "../" path
+                    const std::string rel = lower(path.lexically_relative(base).string());
+                    // SSS 24's GAMMA instructions have players delete Anomaly's loose gamedata except configs/
+                    if (drop_loose_gamedata && t == "gamedata" && rel.rfind("gamedata/configs/", 0) != 0 && !(is_dir && rel == "gamedata/configs"))
+                        continue;
+                    if (is_appdata && depth == 0 && is_dir)
                     {
-                        it.disable_recursion_pending();
+                        const std::string sub = lower(path.filename().string());
+                        if (sub == "savedgames" || sub == "logs" || sub == "shaders_cache" || sub == "screenshots" || sub == "reshade-shaders")
+                            continue;
+                    }
+                    if (hidden_path(rel))
+                        continue;
+                    if (is_dir)
+                    {
+                        if (depth < 64)
+                            stack.push_back({path, depth + 1});
+                        else
+                            fail(path, std::make_error_code(std::errc::too_many_symbolic_link_levels));
                         continue;
                     }
+                    if (!it->is_regular_file(sec))
+                        continue; // a link to nothing: MO2 shows no file there either
+                    visit(rel, path, is_appdata);
                 }
-                if (hidden_path(rel))
-                {
-                    if (it->is_directory(ec))
-                        it.disable_recursion_pending();
-                    continue;
-                }
-                if (!it->is_regular_file(ec))
-                    continue;
-                visit(rel, it->path(), is_appdata);
+                if (dec)
+                    fail(dir, dec);
             }
         }
+        if (ec)
+            fail(base, ec);
     }
 
     bool plan_overlay(const Config &config, OverlayPlan &plan, std::string &error, ScanCache *cache,
@@ -671,9 +698,12 @@ namespace launcher
                     continue;
                 }
             auto files = std::make_shared<LayerFiles>();
-            scan_layer(base, drop, [&](const std::string &rel, const fs::path &file, bool) { files->push_back({rel, file}); });
+            std::vector<std::string> errors;
+            scan_layer(base, drop, [&](const std::string &rel, const fs::path &file, bool) { files->push_back({rel, file}); }, &errors);
             plan.files[li] = files;
-            if (cache)
+            for (const auto &e : errors)
+                plan.unreadable.push_back(plan.layers[li].name + ": " + e);
+            if (cache && errors.empty()) // scanned again next time, so the problem stays visible
                 (*cache)[key] = files;
         }
         for (size_t li = 0; li < plan.layers.size(); ++li)
@@ -1039,9 +1069,14 @@ namespace launcher
             std::ofstream lf(data_dir() / "overlay.log");
             for (const auto &l : skipped)
                 lf << "skipped " << l << "\n";
+            for (const auto &l : plan.unreadable)
+                lf << "unreadable " << l << "\n";
         }
         task.set_status("ready: " + std::to_string(plan.winners.size()) + " files from " + std::to_string(layers.size()) + " layers" +
-                        (skipped.empty() ? std::string() : ", " + std::to_string(skipped.size()) + " engine overrides skipped (overlay.log)"));
+                        (skipped.empty() ? std::string() : ", " + std::to_string(skipped.size()) + " engine overrides skipped (overlay.log)") +
+                        (plan.unreadable.empty() ? std::string()
+                                                 : ", WARNING: " + std::to_string(plan.unreadable.size()) +
+                                                       " mod folders could not be read, their files are missing (overlay.log)"));
         task.ok = true;
         task.running = false;
     }

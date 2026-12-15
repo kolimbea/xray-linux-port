@@ -290,6 +290,31 @@ int main(int argc, char **argv)
         put(mo2 / "profiles" / "P" / "modlist.txt", "+B\n-Old\n+A\n+Sep_separator\n");
     }
 
+    // a mod folder the launcher cannot open: only that folder is missing, named in the status and overlay.log
+    // (recursive_directory_iterator ended the walk there and the rest of the mod went missing silently)
+    {
+        const fs::path g = game_dir(), locked = mods / "A" / "gamedata" / "aaa_locked";
+        put(locked / "x.ltx", "A\n");
+        for (int i = 0; i < 40; ++i)
+            put(mods / "A" / "gamedata" / "scripts" / ("z" + std::to_string(i) + ".script"), "A\n");
+        fs::permissions(locked, fs::perms::none);
+        Task t6;
+        build_overlay(t6, c);
+        fs::permissions(locked, fs::perms::owner_all);
+        int present = 0;
+        for (int i = 0; i < 40; ++i)
+            present += fs::exists(g / "gamedata" / "scripts" / ("z" + std::to_string(i) + ".script"));
+        check(t6.ok && present == 40 && fs::exists(g / "gamedata" / "shaders" / "r3" / "old.ps") == false &&
+                  fs::exists(g / "gamedata" / "scripts" / "a.script"),
+              "an unreadable mod folder leaves the rest of the mod in (" + std::to_string(present) + "/40)");
+        check(t6.status.find("could not be read") != std::string::npos &&
+                  read_all(dir / "data" / "xray-native" / "overlay.log").find("unreadable A: ") != std::string::npos,
+              "an unreadable mod folder is reported");
+        fs::remove_all(locked);
+        for (int i = 0; i < 40; ++i)
+            fs::remove(mods / "A" / "gamedata" / "scripts" / ("z" + std::to_string(i) + ".script"));
+    }
+
     std::printf(fails == 0 ? "all checks passed\n" : "FAILED %d\n", fails);
     return fails ? 1 : 0;
 }

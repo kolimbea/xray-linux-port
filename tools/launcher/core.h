@@ -134,7 +134,8 @@ namespace launcher
     // lower-case relative paths; files and folders MO2 hid (".mohidden") left out; `drop_loose_gamedata`
     // keeps only gamedata/configs/ (mods.txt drop-anomaly-gamedata, for the Anomaly layer).
     void scan_layer(const fs::path &base, bool drop_loose_gamedata,
-                    const std::function<void(const std::string &rel, const fs::path &file, bool appdata)> &visit);
+                    const std::function<void(const std::string &rel, const fs::path &file, bool appdata)> &visit,
+                    std::vector<std::string> *errors = nullptr); // "<folder>: <reason>" of each folder that could not be read
     bool hidden_path(const std::string &rel); // a component of the path ends in ".mohidden"
 
     // What the overlay is made of: every file of every layer and which layer gives the game each path
@@ -152,6 +153,7 @@ namespace launcher
         std::vector<std::shared_ptr<const LayerFiles>> files; // per layer, everything scan_layer gives
         std::map<std::string, OverlayFile> winners, appdata;   // appdata/ files apart: copied once, not linked
         std::vector<std::string> skipped;                      // engine overrides left out: "layer: path (reason)"
+        std::vector<std::string> unreadable;                   // "layer: folder: reason", its files are missing
     };
     // scans of layer folders kept between plans: the order of the mods changes far more often than their files
     using ScanCache = std::map<std::string, std::shared_ptr<const LayerFiles>>;
