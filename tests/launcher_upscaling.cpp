@@ -100,6 +100,15 @@ int main(int argc, char **argv)
               read_ltx_flag(ltx, "r__scope_axis") && !read_true_pip(ltx),
           "breath off in place, axis and true PiP untouched");
 
+    // number settings (the scope strength sliders)
+    check(read_ltx_float(ltx, "g_scope_sway_breath", 1.f) == 1.f, "a missing number reads as its default");
+    check(write_ltx_float(ltx, "g_scope_sway_breath", 0.35f, error) && read_ltx_float(ltx, "g_scope_sway_breath", 1.f) == 0.35f,
+          "a number is written and read back: " + error);
+    check(get(ltx).find("g_scope_sway_breath 0.35\r\n") != std::string::npos, "written as 0.35 with the file's CRLF");
+    std::ofstream(ltx, std::ios::app) << "r__scope_objective abc\r\n";
+    check(read_ltx_float(ltx, "r__scope_objective", 0.f) == 0.f,
+          "a line that is not a number reads as the default");
+
     std::printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails ? 1 : 0;
 }

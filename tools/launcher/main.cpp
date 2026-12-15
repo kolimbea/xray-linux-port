@@ -205,6 +205,29 @@ namespace
             {"vrs_saved", {"Shading rate saved", "Частота шейдинга сохранена"}},
             {"scope_real", {"Realistic scope", "Реалистичный прицел"}},
             {"scope_saved", {"Scope setting saved", "Настройка прицела сохранена"}},
+            {"scope_fine", {"Fine-tune the scope", "Тонкая настройка прицела"}},
+            {"scope_reset", {"Reset strengths", "Сбросить силу эффектов"}},
+            {"scope_strength_hint", {"1.00 = as tuned, 0 = off. Applies at the next start (or in the console).",
+                                     "1.00 = как настроено, 0 = выключено. Применяется при следующем запуске (или в консоли)."}},
+            {"r__true_pip", {"Scope picture every frame (true PiP)", "Картинка прицела каждый кадр (true PiP)"}},
+            {"r__scope_pip_3dss", {"3DSS scopes as PiP", "Прицелы 3DSS как PiP"}},
+            {"r__scope_true_mag", {"True magnification", "Настоящая кратность"}},
+            {"r__scope_axis", {"Scope view along the barrel", "Вид прицела по оси ствола"}},
+            {"g_scope_breath", {"Breathing and weapon sway", "Дыхание и покачивание оружия"}},
+            {"r__scope_eye", {"Eye behind the scope (exit pupil shadow, smear)", "Глаз за прицелом (тень выходного зрачка, смаз)"}},
+            {"r__scope_light", {"Light through the scope", "Свет через прицел"}},
+            {"r__scope_dof", {"Focus depth", "Глубина резкости"}},
+            {"r__scope_parallax", {"Parallax", "Параллакс"}},
+            {"r__scope_glare", {"Sun glare", "Блики от солнца"}},
+            {"g_scope_sway_breath", {"Breathing sway", "Покачивание от дыхания"}},
+            {"g_scope_sway_tremor", {"Hand tremor", "Дрожь рук"}},
+            {"g_scope_sway_pulse", {"Pulse", "Пульс"}},
+            {"g_scope_inertia", {"Weapon inertia", "Инерция оружия"}},
+            {"g_scope_hold_time", {"Breath hold time (walk key)", "Задержка дыхания (клавиша шага)"}},
+            {"r__scope_eye_k", {"Eye lag and smear", "Отставание глаза и смаз"}},
+            {"r__scope_dof_k", {"Focus blur", "Размытие вне фокуса"}},
+            {"r__scope_glare_k", {"Glare strength", "Сила бликов"}},
+            {"r__scope_objective", {"Objective, mm (0 = auto)", "Объектив, мм (0 = авто)"}},
             {"shader_cache", {"Clear shader cache", "Очистить кэш шейдеров"}},
             {"shader_cache_tip", {"Deletes the compiled shaders; the game compiles them again at the next start, which then takes longer.",
                                   "Удаляет скомпилированные шейдеры; игра скомпилирует их заново при следующем запуске, он будет дольше."}},
@@ -1348,6 +1371,75 @@ namespace
                         ui::toast(ui::Tone::Info, tr("scope_saved"));
                     else
                         ui::toast(ui::Tone::Error, error);
+                }
+                if (ImGui::TreeNode(tr("scope_fine")))
+                {
+                    for (const char *key : scope_keys)
+                    {
+                        bool part = read_ltx_flag(user_ltx, key);
+                        if (ImGui::Checkbox(tr(key), &part))
+                        {
+                            std::string error;
+                            if (write_ltx_flag(user_ltx, key, part, error))
+                                ui::toast(ui::Tone::Info, tr("scope_saved"));
+                            else
+                                ui::toast(ui::Tone::Error, error);
+                        }
+                    }
+                    ImGui::Dummy(ImVec2(0, 2 * sc()));
+                    struct Strength
+                    {
+                        const char *key;
+                        float def, most;
+                        const char *format;
+                    };
+                    static const Strength strengths[] = {{"g_scope_sway_breath", 1.f, 3.f, "%.2f"},
+                        {"g_scope_sway_tremor", 1.f, 3.f, "%.2f"}, {"g_scope_sway_pulse", 1.f, 3.f, "%.2f"},
+                        {"g_scope_inertia", 1.f, 3.f, "%.2f"}, {"g_scope_hold_time", 1.f, 3.f, "%.2f"},
+                        {"r__scope_eye_k", 1.f, 3.f, "%.2f"}, {"r__scope_dof_k", 1.f, 3.f, "%.2f"},
+                        {"r__scope_glare_k", 1.f, 3.f, "%.2f"}, {"r__scope_objective", 0.f, 80.f, "%.0f"}};
+                    // the value being dragged: user.ltx is written once, when the slider is let go
+                    static std::map<std::string, float> dragging;
+                    float sw = 0.f;
+                    for (const Strength &s : strengths)
+                        sw = std::max(sw, label_width({tr(s.key)}));
+                    sw += 14 * sc();
+                    const float slider_w = ImGui::GetContentRegionAvail().x - sw;
+                    for (const Strength &s : strengths)
+                    {
+                        const auto d = dragging.find(s.key);
+                        float v = d != dragging.end() ? d->second : read_ltx_float(user_ltx, s.key, s.def);
+                        ImGui::AlignTextToFramePadding();
+                        ImGui::TextColored(ui::kText2, "%s", tr(s.key));
+                        ImGui::SameLine(ImGui::GetCursorStartPos().x + sw);
+                        ImGui::SetNextItemWidth(std::max(slider_w, 80.f * sc()));
+                        if (ImGui::SliderFloat((std::string("##") + s.key).c_str(), &v, 0.f, s.most, s.format, ImGuiSliderFlags_AlwaysClamp))
+                            dragging[s.key] = v;
+                        if (ImGui::IsItemDeactivatedAfterEdit())
+                        {
+                            std::string error;
+                            if (write_ltx_float(user_ltx, s.key, v, error))
+                                ui::toast(ui::Tone::Info, tr("scope_saved"));
+                            else
+                                ui::toast(ui::Tone::Error, error);
+                            dragging.erase(s.key);
+                        }
+                    }
+                    if (ui::button(tr("scope_reset"), ui::Kind::Secondary))
+                    {
+                        std::string error;
+                        bool ok = true;
+                        for (const Strength &s : strengths)
+                            ok = ok && write_ltx_float(user_ltx, s.key, s.def, error);
+                        if (ok)
+                            ui::toast(ui::Tone::Info, tr("scope_saved"));
+                        else
+                            ui::toast(ui::Tone::Error, error);
+                    }
+                    ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
+                    ImGui::TextWrapped("%s", tr("scope_strength_hint"));
+                    ImGui::PopStyleColor();
+                    ImGui::TreePop();
                 }
                 ImGui::Dummy(ImVec2(0, 2 * sc()));
             }

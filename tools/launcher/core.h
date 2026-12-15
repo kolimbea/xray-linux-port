@@ -185,6 +185,9 @@ namespace launcher
     // An engine switch in user.ltx (0/1; read: any non-zero, absent = off), e.g. the realistic scope cvars.
     bool read_ltx_flag(const fs::path &user_ltx, const std::string &key);
     bool write_ltx_flag(const fs::path &user_ltx, const std::string &key, bool on, std::string &error);
+    // a number setting of user.ltx: `def` when the line is missing or not a number
+    float read_ltx_float(const fs::path &user_ltx, const std::string &key, float def);
+    bool write_ltx_float(const fs::path &user_ltx, const std::string &key, float value, std::string &error);
     // Deletes appdata/shaders_cache (the engine compiles the shaders again at the next start). False with
     // `error` set if it could not; a missing folder is not an error.
     bool clear_shader_cache(std::string &error);

@@ -12,6 +12,7 @@
 #include <elf.h>
 #include <memory>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -1251,6 +1252,27 @@ namespace launcher
     bool write_ltx_flag(const fs::path &user_ltx, const std::string &key, bool on, std::string &error)
     {
         return write_ltx_values(user_ltx, {{key, on ? "1" : "0"}}, error);
+    }
+
+    float read_ltx_float(const fs::path &user_ltx, const std::string &key, float def)
+    {
+        std::ifstream f(user_ltx);
+        float v = def;
+        for (std::string line; std::getline(f, line);)
+            if (auto x = ltx_value(line, key); !x.empty())
+            {
+                char *end = nullptr;
+                const float n = strtof(x.c_str(), &end);
+                v = end != x.c_str() && std::isfinite(n) ? n : def;
+            }
+        return v;
+    }
+
+    bool write_ltx_float(const fs::path &user_ltx, const std::string &key, float value, std::string &error)
+    {
+        char text[32];
+        std::snprintf(text, sizeof(text), "%.2f", value); // the engine's console reads it with atof (C locale)
+        return write_ltx_values(user_ltx, {{key, text}}, error);
     }
 
     bool clear_shader_cache(std::string &error)
