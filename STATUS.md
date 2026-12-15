@@ -7,6 +7,12 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- PLAN 2026-12-15 (day): 1) SV-98 aimed shots SSS 24, scope off vs all effects (running) -> send. 2) After the user's
+  "так"/"публікуй": push engine (671feff62 sliders, f09b0502b get_bool/VRS checkbox) + root, release v0.2.7.
+  3) zz_pip_test: a sun-facing aimed shot (glare) and check that the shot is taken at full aim. 4) Scope render scale:
+  docs/prompts/scope-render-scale.md (Sonnet implements, lead reviews; step 1 findings first). 5) Tester follow-ups:
+  chansen (find/overlay.log), VRAM tester (long log), dgarcia (FG after pause). 6) If time: SVT-40 equip crash,
+  6.4 GB of never-promoted staging textures (RAM saving).
 - 2026-12-15 RELEASE v0.2.6 PUBLISHED (pre-release, launcher fix d3525cf, engine 384c58377 as v0.2.5; AUR not pushed).
 - 2026-12-15 lastchansen crash (v0.2.5, new game/load, CALifeSimulator): Lua fatal ssfx_water.script:30 concat nil
   ssfx_water_softborder, after '!MCM given bad path:ssfx_module/water/softborder_mcm'. His game folder has NO SSS shaders
