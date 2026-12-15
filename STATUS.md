@@ -7,6 +7,13 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-15 SSS 24 + Atmos graphics hunt + shader debugging tools (engine 596c05e89, root 4370706, docs/vk/shader-debugging.md):
+  r_shader_audit (+fixture zz_shader_audit), XR_VK_CAPTURE=nan|dump, XR_VK_VALIDATION=gpu|sync, tools/shader_variants.sh.
+  fixture-summer runs: Cordon 9/13/21 h shots fine, 0 shader errors; capture in level 89 scopes 0 NaN/Inf; GPU-AV 0 errors;
+  variants scan 21 sets: only Boomsticks particleTGZ.ps (mod bug, GBUFFER_OPTIMIZATION never defined, Windows too).
+  Audit found m_prev_to_curr unbound (SSS 24 docc disocclusion read zero matrix) -> binder as CnRJay; audit confirms it is
+  set now, visual effect (less AO/SSS ghosting when moving) NOT checked by eye. Left as on Windows (CnRJay same):
+  s_ssfx_sss missing in SE_SUN_NEAR_MINMAX and spot_unshadowed, m_cascade_id, ssfx_shadows. Not pushed.
 - 2026-12-15 scope check (SV-98, SSS 24, all effects on vs off): no errors. g_svp_lens.minify is 0 for 3DSS lenses
   (drawn from mapScopeHUDSorted), so r__scope_true_mag and the minify VRS are inert there - BY DESIGN OK: the 3DSS lens
   samples the scope frame at its own screen position x1/IMAGE_SIZE (0.2*s3ds_param_2.w+0.8 ~1.1), i.e. already about
