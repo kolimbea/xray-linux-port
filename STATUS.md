@@ -7,6 +7,12 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-15 lastchansen crash (v0.2.5, new game/load, CALifeSimulator): Lua fatal ssfx_water.script:30 concat nil
+  ssfx_water_softborder, after '!MCM given bad path:ssfx_module/water/softborder_mcm'. His game folder has NO SSS shaders
+  (all 'SSS ... INSTALLED 0' = no shaders/r3/screenspace_common.h, 42 ssfx_*.ps missing) and no ssfx_water_mcm, yet has
+  ssfx_water.script (in stock GAMMA only mod 190 ships all three). Same scripts would fail on Windows -> mod setup, not
+  engine (no evidence of an engine fault). Asked for overlay.log, modlist, dangling links (find -xtype l). Launcher
+  note: overlay is rebuilt only when modlist.txt/mods.txt/version change, not when a mod's files change (possible stale links).
 - 2026-12-15 (second session as lead, HANDOFF.md is stale: its bugs 1-4 and TEMP_SDIAG are closed/removed). Deferred list checked, no code change:
   * 'vk optics objects not freed on vid_restart': not a leak. The Vulkan Core/device lives for the whole process (destroy_core() has no caller),
     vid_restart keeps it; vkScopeOptics pipelines are made once, targets resize through c.defer. Only freed by process exit.
