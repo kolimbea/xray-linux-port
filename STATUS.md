@@ -7,6 +7,11 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-15 (second session as lead, HANDOFF.md is stale: its bugs 1-4 and TEMP_SDIAG are closed/removed). Deferred list checked, no code change:
+  * 'vk optics objects not freed on vid_restart': not a leak. The Vulkan Core/device lives for the whole process (destroy_core() has no caller),
+    vid_restart keeps it; vkScopeOptics pipelines are made once, targets resize through c.defer. Only freed by process exit.
+  * scope_lens_minify per-frame cost: 1-2 lens items per frame, GetUVBounds scans the lens mesh vertices (hundreds) = microseconds; not worth a cache.
+  Left (big, need GPU runs): scope pass at lower resolution, sharing shadows, atomic inPass (device.h = 25-min rebuild), dwFrame phase after vid_restart.
 - 2026-12-15 night: RELEASE v0.2.5 PUBLISHED 2026-12-15 (pre-release, 4 packages; AUR PKGBUILD not pushed). Engine 384c58377 (3DSS PiP with FSR/DLSS
   too: scope pass copies its frame for the lenses drawn after reconstruction; FSR3 run on SV-98: x10.66, vuid 0;
   thermal 3DSS under an upscaler still read the main view's heat). Launcher: one 'Realistic scope' switch, no text. Was bde3e7bf5
