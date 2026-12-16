@@ -3,6 +3,7 @@
 -- alt sight with the weapon-function key, logs the zoom type and fov and takes a screenshot of each mode, then quits.
 local function log(s) printf("[alt_sight] %s", s) end
 local active, list, i, step, next_t, t0 = false, nil, 0, 0, nil, nil
+local hip_done, main_done, alt_done
 
 local function models_exist(sec)
 	local function has(path)
@@ -44,11 +45,27 @@ local function shot(tag, w)
 		tostring(w and w:GetZoomType()), device().fov))
 end
 
+-- look sensitivity: the camera's turn in degrees for a 100-count mouse motion (dbg_mouse_move), then turned back
+local function heading() local d = device().cam_dir; return math.deg(math.atan2(d.x, d.z)) end
+local pending -- {tag, heading before}: read on a later update, the camera direction is taken at frame start
+local function sens(tag)
+	pending = {tag, heading()}
+	get_console():execute("dbg_mouse_move 100 0")
+end
+local function sens_read()
+	local d = heading() - pending[2]
+	if d > 180 then d = d - 360 elseif d < -180 then d = d + 360 end
+	log(string.format("sens %s %s: %.4f deg per 100 counts (fov %.2f)", pending[1], list[i], math.abs(d), device().fov))
+	get_console():execute("dbg_mouse_move -100 0")
+	pending = nil
+end
+
 local function update()
 	if not active then return end
 	local now = time_global()
 	if not t0 then t0 = now; next_t = now + 8000; return end
 	if now < next_t then return end
+	if pending then sens_read(); next_t = now + 500; return end
 	db.actor.health = 1
 	local zoom, func = bind_to_dik(key_bindings.kWPN_ZOOM), bind_to_dik(key_bindings.kWPN_FUNC)
 	if not list then
@@ -73,14 +90,18 @@ local function update()
 		db.actor:set_actor_direction(0.35, -0.03)
 		step = 2; next_t = now + 3000
 	elseif step == 2 then
+		if not pending and not hip_done then hip_done = true; sens("hip"); next_t = now + 300; return end
+		hip_done = nil
 		level.press_action(zoom); level.release_action(zoom)
 		step = 3; next_t = now + 2500
 	elseif step == 3 then
-		shot("main", w)
+		if not main_done then main_done = true; shot("main", w); sens("main"); next_t = now + 300; return end
+		main_done = nil
 		level.press_action(func); level.release_action(func)
 		step = 4; next_t = now + 2500
 	elseif step == 4 then
-		shot("alt", w)
+		if not alt_done then alt_done = true; shot("alt", w); sens("alt"); next_t = now + 300; return end
+		alt_done = nil
 		level.press_action(func); level.release_action(func)
 		step = 5; next_t = now + 2500
 	elseif step == 5 then
