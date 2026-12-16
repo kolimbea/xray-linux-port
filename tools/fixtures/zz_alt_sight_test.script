@@ -1,0 +1,108 @@
+-- Alternative (side / canted) sight test (test fixture only, not part of GAMMA). Active only while
+-- appdata\alt_sight_test.txt exists: gives scoped weapons whose hud has an alt aim position, aims, switches to the
+-- alt sight with the weapon-function key, logs the zoom type and fov and takes a screenshot of each mode, then quits.
+local function log(s) printf("[alt_sight] %s", s) end
+local active, list, i, step, next_t, t0 = false, nil, 0, 0, nil, nil
+
+local function models_exist(sec)
+	local function has(path)
+		if not path or path == "" then return true end
+		path = string.gsub(path, "%.ogf$", "") .. ".ogf"
+		return getFS():exist("$game_meshes$", path) ~= nil
+	end
+	if not has(ini_sys:r_string_ex(sec, "visual")) then return false end
+	local hud = ini_sys:r_string_ex(sec, "hud")
+	if hud and ini_sys:section_exist(hud) and not has(ini_sys:r_string_ex(hud, "item_visual")) then return false end
+	return true
+end
+
+-- scoped variants (a parent section, so a scope is built in) with an alt aim: main scope + side sight
+local function candidates()
+	local l, seen = {}, {}
+	local want = os.getenv("ALT_SIGHT_WEAPONS")
+	if want then return str_explode(want, ",") end
+	ini_sys:section_for_each(function(v)
+		if #l >= tonumber(os.getenv("ALT_SIGHT_MAX") or "4") then return end
+		if string.find(v, "_hud$") or not ini_sys:line_exist(v, "ammo_class") then return end
+		local parent = ini_sys:r_string_ex(v, "parent_section")
+		if not parent or parent == v or seen[parent] then return end
+		local alt = ini_sys:r_bool_ex(v, "use_alt_aim_hud", false)
+		local sc = v:sub(#parent + 2)
+		-- only variants the parent really offers (its scopes list): other children are leftovers whose hud
+		-- models may miss bones (wpn_abakan_n: no wpn_silencer, a fatal on equip in any engine)
+		local scopes = "," .. string.gsub(ini_sys:r_string_ex(parent, "scopes") or "", "%s", "") .. ","
+		if sc == "" or not string.find(scopes, "," .. sc .. ",", 1, true) then return end
+		if not alt and sc ~= "" and ini_sys:section_exist(sc) then alt = ini_sys:r_bool_ex(sc, "use_alt_aim_hud", false) end
+		if alt and models_exist(v) then seen[parent] = true; l[#l + 1] = v end
+	end)
+	return l
+end
+
+local function shot(tag, w)
+	get_console():execute("screenshot 1")
+	log(string.format("%s %s: zoomed %s zoom_type %s fov %.2f", tag, list[i], tostring(w and w:IsZoomed()),
+		tostring(w and w:GetZoomType()), device().fov))
+end
+
+local function update()
+	if not active then return end
+	local now = time_global()
+	if not t0 then t0 = now; next_t = now + 8000; return end
+	if now < next_t then return end
+	db.actor.health = 1
+	local zoom, func = bind_to_dik(key_bindings.kWPN_ZOOM), bind_to_dik(key_bindings.kWPN_FUNC)
+	if not list then
+		list = candidates()
+		log(string.format("%d weapons (%s), kWPN_FUNC dik %s", #list, table.concat(list, " "), tostring(func)))
+		level.set_weather("w_clear1", true)
+		get_console():execute("wpn_aim_toggle on")
+		next_t = now + 1000
+		return
+	end
+	local w = db.actor:active_item(); w = w and w:cast_Weapon()
+	if step == 0 then
+		i = i + 1
+		if i > #list then log("done"); active = false; get_console():execute("quit"); return end
+		log("spawn " .. list[i])
+		alife_create_item(list[i], db.actor)
+		step = 1; next_t = now + 1500
+	elseif step == 1 then
+		local obj = db.actor:object(list[i])
+		if not obj then log("no " .. list[i]); step = 0; return end
+		db.actor:make_item_active(obj)
+		db.actor:set_actor_direction(0.35, -0.03)
+		step = 2; next_t = now + 3000
+	elseif step == 2 then
+		level.press_action(zoom); level.release_action(zoom)
+		step = 3; next_t = now + 2500
+	elseif step == 3 then
+		shot("main", w)
+		level.press_action(func); level.release_action(func)
+		step = 4; next_t = now + 2500
+	elseif step == 4 then
+		shot("alt", w)
+		level.press_action(func); level.release_action(func)
+		step = 5; next_t = now + 2500
+	elseif step == 5 then
+		shot("back", w)
+		if w and w:IsZoomed() then level.press_action(zoom); level.release_action(zoom) end
+		local obj = db.actor:object(list[i])
+		db.actor:activate_slot(0)
+		if obj then alife_release_id(obj:id()) end
+		step = 0; next_t = now + 1500
+	end
+end
+
+local function on_zoom_type(obj, previous, current)
+	if active then log(string.format("zoom type %s -> %s", tostring(previous), tostring(current))) end
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "alt_sight_test.txt", "r")
+	if not f then return end
+	f:close()
+	active = true
+	RegisterScriptCallback("actor_on_update", update)
+	RegisterScriptCallback("actor_on_weapon_zoom_type_changed", on_zoom_type)
+	log("active")
+end

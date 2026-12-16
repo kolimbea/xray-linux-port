@@ -228,6 +228,8 @@ namespace
             {"r__scope_dof_k", {"Focus blur", "Размытие вне фокуса"}},
             {"r__scope_glare_k", {"Glare strength", "Сила бликов"}},
             {"r__scope_objective", {"Objective, mm (0 = auto)", "Объектив, мм (0 = авто)"}},
+            {"scope_breath_key", {"Breath hold key", "Клавиша задержки дыхания"}},
+            {"scope_breath_walk", {"Walk key (default)", "Клавиша шага (по умолчанию)"}},
             {"shader_cache", {"Clear shader cache", "Очистить кэш шейдеров"}},
             {"shader_cache_tip", {"Deletes the compiled shaders; the game compiles them again at the next start, which then takes longer.",
                                   "Удаляет скомпилированные шейдеры; игра скомпилирует их заново при следующем запуске, он будет дольше."}},
@@ -1423,6 +1425,40 @@ namespace
                             else
                                 ui::toast(ui::Tone::Error, error);
                             dragging.erase(s.key);
+                        }
+                    }
+                    {
+                        // the key that holds the breath while aimed (engine g_scope_breath_key, a bind key name)
+                        static const std::pair<const char *, const char *> keys[] = {{"default", nullptr},
+                            {"kLSHIFT", "Left Shift"}, {"kLMENU", "Left Alt"}, {"kLCONTROL", "Left Ctrl"},
+                            {"kCAPITAL", "Caps Lock"}, {"kSPACE", "Space"}, {"kZ", "Z"}, {"kX", "X"}, {"kC", "C"},
+                            {"kV", "V"}, {"mouse3", "Mouse 3 (wheel)"}, {"mouse4", "Mouse 4"}, {"mouse5", "Mouse 5"}};
+                        std::string now = read_ltx_string(user_ltx, "g_scope_breath_key");
+                        if (now.empty())
+                            now = "default";
+                        const char *now_label = now.c_str();
+                        for (const auto &k : keys)
+                            if (now == k.first)
+                                now_label = k.second ? k.second : tr("scope_breath_walk");
+                        ImGui::AlignTextToFramePadding();
+                        ImGui::TextColored(ui::kText2, "%s", tr("scope_breath_key"));
+                        ImGui::SameLine(ImGui::GetCursorStartPos().x + sw);
+                        ImGui::SetNextItemWidth(std::max(slider_w, 80.f * sc()));
+                        if (ImGui::BeginCombo("##breath_key", now_label))
+                        {
+                            for (const auto &k : keys)
+                            {
+                                const char *label = k.second ? k.second : tr("scope_breath_walk");
+                                if (ImGui::Selectable(label, now == k.first))
+                                {
+                                    std::string error;
+                                    if (write_ltx_string(user_ltx, "g_scope_breath_key", k.first, error))
+                                        ui::toast(ui::Tone::Info, tr("scope_saved"));
+                                    else
+                                        ui::toast(ui::Tone::Error, error);
+                                }
+                            }
+                            ImGui::EndCombo();
                         }
                     }
                     if (ui::button(tr("scope_reset"), ui::Kind::Secondary))

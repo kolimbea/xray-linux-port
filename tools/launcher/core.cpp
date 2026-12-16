@@ -1268,6 +1268,21 @@ namespace launcher
         return v;
     }
 
+    std::string read_ltx_string(const fs::path &user_ltx, const std::string &key)
+    {
+        std::ifstream f(user_ltx);
+        std::string v;
+        for (std::string line; std::getline(f, line);)
+            if (auto x = ltx_value(line, key); !x.empty())
+                v = x;
+        return v;
+    }
+
+    bool write_ltx_string(const fs::path &user_ltx, const std::string &key, const std::string &value, std::string &error)
+    {
+        return write_ltx_values(user_ltx, {{key, value}}, error);
+    }
+
     bool write_ltx_float(const fs::path &user_ltx, const std::string &key, float value, std::string &error)
     {
         char text[32];

@@ -7,6 +7,20 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 
 
 ## NOW (2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-16 day (lead, second account), engine stage-4-upscale (local, 89 commits ahead of kolimbea, NOT pushed):
+  36406dfe6 Intel: descriptor sets instead of push descriptors on discrete Intel (ANV copies the old push set out of WC
+  VRAM, ~17 us/draw on Arc; XR_VK_DESCRIPTOR_SETS=0/1 forces). Validation clean both modes (NVIDIA), Release+2.69 0 NaN
+  both modes; NOT run on a real Arc -> needs jk test build. 28cf6bbed in-game ImGui File > Realistic scope (all
+  switches/strengths, cfg_save) + g_scope_breath_key (bind name, "default" = walk key); launcher has the same combo.
+  340154c35 merge upstream dev-mt up to 60eb6fff9 (55 commits, before SSS24) + 5b3220343 Linux fixes; 48b898212 own
+  s_terrain_h build (interim). regress.sh OK (gpu +0.9 %, frame -0.9 %, 0 views over limits). NOT built/checked by run:
+  in-game scope window and breath key (only compiled).
+  NEXT: port upstream SSS24 renderer (dev-mt 596c2e9a5/88436bd52: own post chain rt_sceneAA/rt_sceneFinal when
+  ssfx_core = screenspace_common.h exists = nearly every GAMMA install, FSR3Wrapper/NGXWrapper/Streamline = Windows only,
+  sun cascade cache rt_sun_smap_depth vs ours, rt_ssfx_3dssmask vs rt_ssfx_pos_special); trial merge = 28 files, ~65
+  hunks. Then drop own s_terrain_h. Alt sights (zz_alt_sight_test): switch works 0->1->0 on 4 weapons, ACE21 ACOG alt
+  pose identical with realistic scope on/off = GAMMA config. Tester zone crash (CCustomZone::Load r_float): waiting for
+  the crash log's first lines (missing key in a mod's zone section).
 - PLAN 2026-12-16 night (lead, second account): 1) commit zz_weather_ab + tools/fxc_scan (Windows FXC under wine with
   the decoded Modded Exes defines; checks mod shaders the way Windows compiles them). 2) Atmos 2.69 on our engine: black
   terrain + NaN in $user$position (DEFER_PART0): deffer_terrain_*_flat_d reads s_terrain_h, no engine branch binds it;

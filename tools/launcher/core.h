@@ -187,6 +187,8 @@ namespace launcher
     bool write_ltx_flag(const fs::path &user_ltx, const std::string &key, bool on, std::string &error);
     // a number setting of user.ltx: `def` when the line is missing or not a number
     float read_ltx_float(const fs::path &user_ltx, const std::string &key, float def);
+    std::string read_ltx_string(const fs::path &user_ltx, const std::string &key); // "" when absent
+    bool write_ltx_string(const fs::path &user_ltx, const std::string &key, const std::string &value, std::string &error);
     bool write_ltx_float(const fs::path &user_ltx, const std::string &key, float value, std::string &error);
     // Deletes appdata/shaders_cache (the engine compiles the shaders again at the next start). False with
     // `error` set if it could not; a missing folder is not an error.
