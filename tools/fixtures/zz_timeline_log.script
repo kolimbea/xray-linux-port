@@ -1,0 +1,16 @@
+-- Logs the perf hub timeline (test fixture only, not part of GAMMA). Active only while appdata\timeline_log.txt exists.
+-- Turns r__gpu_timeline on 10 s after the load and writes "gpu_timeline log" 30 s and 60 s later.
+local t0, step
+local function update()
+	local now = time_global()
+	if not t0 then t0 = now; step = 0; return end
+	if step == 0 and now > t0 + 10000 then get_console():execute("r__gpu_timeline 1"); step = 1
+	elseif step == 1 and now > t0 + 40000 then get_console():execute("gpu_timeline log"); step = 2
+	elseif step == 2 and now > t0 + 70000 then get_console():execute("gpu_timeline log"); step = 3 end
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "timeline_log.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end

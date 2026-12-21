@@ -3,7 +3,7 @@
 -- alt sight with the weapon-function key, logs the zoom type and fov and takes a screenshot of each mode, then quits.
 local function log(s) printf("[alt_sight] %s", s) end
 local active, list, i, step, next_t, t0 = false, nil, 0, 0, nil, nil
-local hip_done, main_done, alt_done
+local hip_done, main_done, alt_done, turned
 
 local function models_exist(sec)
 	local function has(path)
@@ -101,6 +101,12 @@ local function update()
 		step = 4; next_t = now + 2500
 	elseif step == 4 then
 		if not alt_done then alt_done = true; shot("alt", w); sens("alt"); next_t = now + 300; return end
+		-- ALT_SIGHT_TURN: a turn while on the alt sight, a shot mid-swing (does the scope picture follow the weapon?)
+		if os.getenv("ALT_SIGHT_TURN") and not turned then
+			turned = true; db.actor:set_actor_direction(0.55, -0.03); next_t = now + 60; return
+		end
+		if turned == true then turned = 1; shot("alt_turn", w); next_t = now + 1500; return end
+		turned = nil
 		alt_done = nil
 		level.press_action(func); level.release_action(func)
 		step = 5; next_t = now + 2500

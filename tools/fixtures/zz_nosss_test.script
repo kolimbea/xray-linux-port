@@ -1,0 +1,107 @@
+-- Run without SSS (test fixture only, not part of GAMMA). Active only while appdata\nosss_test.txt exists.
+-- One pass over what a missing shader pack can break: the first load (shader cache empty), save + load of
+-- that save, and a level change. The flag file keeps the stage across loads (one word per line):
+--   (empty) -> look 10 s, screenshot, save nosss_test, load it            -> writes "saved"
+--   saved   -> look 10 s, screenshot, change to the next level by name    -> writes "loaded"
+--   loaded  -> look 15 s, screenshot, quit                                -> writes "done"
+-- Logs [nosss] lines; the engine's [XRN-DEPS] lines at renderer start say which replacements are on.
+local flag_path
+local stage
+local t0
+local shot
+
+local function log(s)
+	printf("[nosss] " .. s)
+	flush()
+end
+
+local function read_stage()
+	local f = io.open(flag_path, "r")
+	if not f then return false end
+	stage = "start"
+	for line in f:lines() do
+		line = line:gsub("%s+", "")
+		if line ~= "" then stage = line end
+	end
+	f:close()
+	return true
+end
+
+local function write_stage(s)
+	local f = io.open(flag_path, "a")
+	f:write(s .. "\n")
+	f:close()
+end
+
+local function other_level()
+	local gg = game_graph()
+	local sim = alife()
+	local current = level.name()
+	local best_name, best_se
+	for _, smart in pairs(SIMBOARD.smarts) do
+		local se = smart.smrt
+		if se and se.m_game_vertex_id and gg:valid_vertex_id(se.m_game_vertex_id) then
+			local name = sim:level_name(gg:vertex(se.m_game_vertex_id):level_id())
+			if name and name ~= current and (not best_name or name < best_name) then
+				best_name, best_se = name, se
+			end
+		end
+	end
+	return best_name, best_se
+end
+
+local function update()
+	if db.actor.health < 0.9 then db.actor.health = 1 end
+	local now = time_global()
+	t0 = t0 or now
+	local wait = stage == "loaded" and 15000 or 10000
+	if now - t0 < wait then
+		local d = device().cam_dir
+		db.actor:set_actor_direction(-math.atan2(d.x, d.z) + 0.02)
+		return
+	end
+	if not shot then
+		shot = now
+		log(string.format("stage %s on %s: screenshot", stage, level.name()))
+		get_console():execute("screenshot")
+		return
+	end
+	if now - shot < 1500 then return end
+	UnregisterScriptCallback("actor_on_update", update)
+	if stage == "start" then
+		write_stage("saved")
+		log("save + load nosss_test")
+		get_console():execute("save nosss_test")
+		CreateTimeEvent("zz_nosss", "load", 3, function()
+			get_console():execute("load nosss_test")
+			return true
+		end)
+	elseif stage == "saved" then
+		local name, se = other_level()
+		if not name then
+			write_stage("done")
+			log("no other level found, quitting")
+			get_console():execute("quit")
+			return
+		end
+		write_stage("loaded")
+		log(string.format("loaded save on %s, change to %s (smart %s)", level.name(), name, se:name()))
+		ChangeLevel(se.position, se.m_level_vertex_id, se.m_game_vertex_id, VEC_ZERO, false)
+	else
+		write_stage("done")
+		log("level change done on " .. level.name() .. ", quitting")
+		get_console():execute("quit")
+	end
+end
+
+local function first_update()
+	log("stage " .. stage .. " on " .. level.name())
+	RegisterScriptCallback("actor_on_update", update)
+end
+
+function on_game_start()
+	flag_path = getFS():update_path("$app_data_root$", "") .. "nosss_test.txt"
+	if not read_stage() then return end
+	if stage == "done" then return end
+	RegisterScriptCallback("actor_on_first_update", first_update)
+end

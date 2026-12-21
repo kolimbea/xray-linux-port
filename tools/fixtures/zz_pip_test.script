@@ -3,6 +3,7 @@
 -- scope, takes screenshots (hip, aimed, aimed later), then quits.
 local hold_frame, hold_t
 local turn_t0, turn_shot, fire_t, fire_shot, sweep
+local fire_shots, fire_done, fire_rel
 local t0, step, next_t, sec, done, forced, waited, ticks, start_pos, series, aim_con_done, aim_sec
 local function log(s) printf("[pip_test] %s", s) end
 
@@ -117,7 +118,7 @@ function survey_update(now)
 			end
 			log("survey: 3DSS transparent sights off")
 		end
-		level.set_weather("w_clear1", true)
+		level.set_weather(os.getenv("PIP_TEST_WEATHER") or "w_clear1", true)
 		get_console():execute("wpn_aim_toggle on")
 		local sm = SIMBOARD.smarts_by_names["bar_zastava_dogs_lair"]
 		if sm then db.actor:set_actor_position(sm.position) end
@@ -192,7 +193,7 @@ local function update()
 		ticks = (ticks or 0) + 1
 		if ticks % 200 == 1 then log(string.format("update %d, %d ms since first", ticks, now - t0)) end
 	end
-	if now - t0 < 20000 or done then return end
+	if now - t0 < 1000 * (tonumber(os.getenv("PIP_TEST_DELAY_S") or "") or 20) or done then return end
 	if forced == "check" then -- loaded save: is the scoped rifle there
 		local wpn = db.actor:object("wpn_sr25_marchf")
 		local ammo = 0
@@ -221,6 +222,18 @@ local function update()
 		db.actor.radiation = -1
 		local zoom = bind_to_dik(key_bindings.kWPN_ZOOM)
 		if step == 0 then
+			-- PIP_TEST_AUTO: an automatic rifle with a lens scope, spawned with a full magazine (burst videos);
+			-- a fresh weapon starts in its last fire mode, so fire_modes must end with -1
+			if os.getenv("PIP_TEST_AUTO") and not aim_sec then
+				ini_sys:section_for_each(function(v)
+					if aim_sec or string.find(v, "_hud$") or not ini_sys:line_exist(v, "ammo_class") then return end
+					if (ini_sys:r_float_ex(v, "scope_lense_fov") or 0) <= 0 or not ini_sys:section_exist(v .. "_hud") then return end
+					local fm = ini_sys:r_string_ex(v, "fire_modes") or ""
+					if string.find(fm, "%-1%s*$") then aim_sec = v end
+				end)
+				if not aim_sec then log("aim: no automatic lens weapon"); done = true; get_console():execute("quit"); return end
+				alife_create_item(aim_sec, db.actor); log("aim: spawned automatic " .. aim_sec); next_t = now + 3000; return
+			end
 			local obj = db.actor:object(aim_sec or "wpn_sr25_marchf")
 			-- no such rifle in the save: spawn a lens weapon whose scope zooms with the wheel (scope_dynamic_zoom)
 			if not obj and not aim_sec and os.getenv("PIP_TEST_WPN") then
@@ -242,7 +255,15 @@ local function update()
 				if aim_sec then alife_create_item(aim_sec, db.actor); log("aim: spawned " .. aim_sec); next_t = now + 3000; return end
 			end
 			if not obj then log("aim: no weapon " .. tostring(aim_sec)); done = true; get_console():execute("quit"); return end
-			level.set_weather("w_clear1", true)
+			level.set_weather(os.getenv("PIP_TEST_WEATHER") or "w_clear1", true)
+			if os.getenv("PIP_TEST_BATTERY") and z_3dss_thermal_battery and z_3dss_thermal_battery.get_shader_charge then
+				local orig = z_3dss_thermal_battery.get_shader_charge
+				z_3dss_thermal_battery.get_shader_charge = function(...)
+					local c = orig(...)
+					return c >= 0 and 1 or c
+				end
+				log("aim: thermal batteries forced full")
+			end
 			local hour = tonumber(os.getenv("PIP_TEST_HOUR") or "")
 			if hour then -- forward to that hour of the day (night scope tests)
 				local ahead = (hour - level.get_time_hours() - 1 + 48) % 24 -- the minutes make up the last hour
@@ -261,6 +282,9 @@ local function update()
 			next_t = now + 4000
 		elseif step == 1 then
 			if not w or w:IsPending() then next_t = now + 500; return end
+			if os.getenv("PIP_TEST_AUTO") and w.SetAmmoElapsed then
+				w:SetAmmoElapsed(w:GetAmmoMagSize()); log("aim: magazine " .. w:GetAmmoElapsed() .. ", fire mode " .. tostring(w:GetFireMode()))
+			end
 			if os.getenv("PIP_TEST_SERIES") then get_console():execute("time_factor 0.05") end
 			level.press_action(zoom); level.release_action(zoom)
 			next_t = now + (tonumber(os.getenv("PIP_TEST_WAIT") or "") or 3000)
@@ -284,7 +308,7 @@ local function update()
 			get_console():execute("screenshot 1"); log("aim: screenshot weakest zoom")
 			next_t = now + 1000
 		elseif step == 3 then
-			if w then w:SetZoomFactor(w:GetScopeZoomFactor()) end
+			if w and not os.getenv("PIP_TEST_WEAK") then w:SetZoomFactor(w:GetScopeZoomFactor()) end
 			next_t = now + 2500
 		elseif step == 4 then
 			log("aim: zoomed " .. tostring(w and w:IsZoomed()) .. ", factor " .. tostring(w and w:GetZoomFactor()))
@@ -342,13 +366,14 @@ local function update()
 		if forced == "list" then log("listed"); done = true; get_console():execute("quit"); return end
 		if not sec then log("no weapon with scope_lense_fov"); done = true; get_console():execute("quit"); return end
 		log("weapon " .. sec .. ", scope_lense_fov " .. tostring(ini_sys:r_float_ex(sec, "scope_lense_fov")))
+		for c in string.gmatch(os.getenv("PIP_TEST_CON") or "", "[^;]+") do get_console():execute(c); log("console " .. c) end
 		alife_create_item(sec, db.actor)
 		local ammo = str_explode(ini_sys:r_string_ex(sec, "ammo_class") or "", ",")[1]
 		if ammo and ammo ~= "" then
 			for i = 1, 4 do alife_create_item(ammo, db.actor) end
 			log("ammo " .. ammo .. " x4")
 		end
-		level.set_weather("w_clear1", true)
+		level.set_weather(os.getenv("PIP_TEST_WEATHER") or "w_clear1", true)
 		local h = level.get_time_hours()
 		if h < 10 or h > 15 then level.change_game_time(0, (12 - h) % 24, 0) end
 		get_console():execute("hud_draw on")
@@ -403,13 +428,30 @@ local function update()
 		step = 39
 		next_t = now + 200
 	elseif step == 40 then
-		-- 20 s aimed: the vk stats lines between the hold markers give the scoped frame time
-		hold_frame, hold_t = device().frame, time_global(); log("hold begin"); next_t = now + 20000
+		-- 20 s aimed (PIP_TEST_HOLD_S overrides, for in-run A/B windows): the vk stats lines between the hold markers give the scoped frame time
+		hold_frame, hold_t = device().frame, time_global(); log("hold begin"); next_t = now + 1000 * (tonumber(os.getenv("PIP_TEST_HOLD_S") or "") or 20)
 	elseif step == 41 then
 		log(string.format("hold end: %d frames (device) in %d ms", device().frame - hold_frame, time_global() - hold_t))
 		get_console():execute("screenshot 1"); log("screenshot aimed, highest zoom, zoomed " .. tostring(w and w:IsZoomed()))
 		db.actor:set_actor_direction(1.9, -0.01)
 		next_t = now + 2500
+	elseif step == 42 and os.getenv("PIP_TEST_FIRE") and not fire_done then
+		-- PIP_TEST_FIRE: one shot while aimed, screenshots during the recoil (the reticle must not dip and come back)
+		local fire = bind_to_dik(key_bindings.kWPN_FIRE)
+		if not fire_t then fire_t = now; fire_shots = 0; level.press_action(fire); log("fire"); return end
+		local el = now - fire_t
+		-- PIP_TEST_BURST_MS: hold the trigger that long (a burst, for a video), no screenshots
+		local burst = tonumber(os.getenv("PIP_TEST_BURST_MS") or "")
+		if el >= (burst or 60) and not fire_rel then fire_rel = true; level.release_action(fire); if burst then log("fire released") end end
+		local marks = burst and {} or {60, 150, 300}
+		if fire_shots < #marks and el >= marks[fire_shots + 1] then
+			fire_shots = fire_shots + 1
+			get_console():execute("screenshot 1")
+			log(string.format("screenshot after a shot +%d ms, camera pitch %.4f", marks[fire_shots], device().cam_dir.y))
+		end
+		if el < (burst and burst + 1500 or 400) then return end
+		fire_done = true; next_t = now + 1500
+		return
 	elseif step == 42 then
 		get_console():execute("screenshot 1"); log("screenshot aimed, highest zoom, turned")
 		level.press_action(zoom); level.release_action(zoom) -- out of the scope

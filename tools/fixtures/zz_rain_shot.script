@@ -1,0 +1,32 @@
+-- Rain splash screenshot (test fixture only, not part of GAMMA). Active only while appdata\rain_shot.txt exists.
+-- Moves the actor outdoors (northernmost smart terrain), sets w_rain3 at noon, looks at the ground ahead, takes two screenshots 15 s apart, then quits.
+local t0, step
+local function log(s) printf("[rain_shot] %s", s) end
+local function update()
+	local now = time_global()
+	db.actor.health = 1
+	if not t0 then t0 = now; step = 0; return end
+	if step == 0 and now > t0 + 5000 then
+		local best
+		for n, sm in pairs(SIMBOARD.smarts_by_names) do
+			if alife():level_name(game_graph():vertex(sm.m_game_vertex_id):level_id()) == level.name() and (not best or sm.position.z > best.position.z) then best = sm end
+		end
+		if best then db.actor:set_actor_position(best.position); log("at " .. best:name()) end
+		level.change_game_time(0, (12 - level.get_time_hours()) % 24, 0)
+		level.set_weather("w_rain3", true)
+		db.actor:set_actor_direction(0, 0.35)
+		step = 1; log("rain set")
+	elseif step == 1 and now > t0 + 35000 then
+		get_console():execute("screenshot 0"); step = 2; log("shot 1")
+	elseif step == 2 and now > t0 + 50000 then
+		get_console():execute("screenshot 0"); step = 3; log("shot 2")
+	elseif step == 3 and now > t0 + 53000 then
+		log("done"); get_console():execute("quit")
+	end
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "rain_shot.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end

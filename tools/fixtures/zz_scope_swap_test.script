@@ -1,0 +1,71 @@
+-- Scope swap test (test fixture only, not part of GAMMA). Active only while appdata\scope_swap_test.txt exists.
+-- Repro for the v0.2.7 tester crash (SIGSEGV in r_dsgraph_render_ScopeSorted after "scope flir -> none"):
+-- aims a 3D scope weapon, then destroys it while aimed and switches to a pistol (as a scope detach replaces the
+-- weapon object), and again with the next scoped weapon, CYCLES times; then quits.
+local function log(s) printf("[scope_swap] %s", s) end
+local scoped, cyc, step, next_t, cur, done = nil, 0, 0, nil, nil, false
+local CYCLES = tonumber(os.getenv("SCOPE_SWAP_CYCLES") or "") or 12
+
+local function scoped_list()
+	local l = {}
+	ini_sys:section_for_each(function(v)
+		if string.find(v, "_hud$") or not ini_sys:line_exist(v, "ammo_class") then return end
+		if (ini_sys:r_float_ex(v, "scope_lense_fov") or 0) <= 0 then return end
+		if ini_sys:section_exist(v .. "_hud") then l[#l + 1] = v end
+	end)
+	table.sort(l)
+	return l
+end
+
+local function update()
+	if done then return end
+	local now = time_global()
+	next_t = next_t or now + 5000
+	if now < next_t then return end
+	db.actor.radiation = -1
+	db.actor.health = 1
+	scoped = scoped or scoped_list()
+	local zoom = bind_to_dik(key_bindings.kWPN_ZOOM)
+	if cyc >= CYCLES or #scoped == 0 then
+		log("done: " .. cyc .. " cycles of " .. #scoped .. " scoped weapons"); done = true
+		get_console():execute("quit"); return
+	end
+	if step == 0 then -- spawn the next scoped weapon
+		local sec = scoped[(cyc * 7) % #scoped + 1]
+		cur = { sec = sec }
+		alife_create_item(sec, db.actor); log("cycle " .. cyc .. ": spawned " .. sec)
+		step = 1; next_t = now + 1500
+	elseif step == 1 then -- make it active
+		local obj = db.actor:object(cur.sec)
+		if not obj then log("no object " .. cur.sec); step = 0; cyc = cyc + 1; return end
+		cur.id = obj:id()
+		db.actor:make_item_active(obj)
+		get_console():execute("wpn_aim_toggle on")
+		step = 2; next_t = now + 2500
+	elseif step == 2 then -- aim
+		level.press_action(zoom); level.release_action(zoom)
+		step = 3; next_t = now + 2000
+	elseif step == 3 then -- destroy it while aimed, pistol out in the same frame
+		local w = db.actor:active_item(); w = w and w:cast_Weapon()
+		log("cycle " .. cyc .. ": zoomed " .. tostring(w and w:IsZoomed()) .. ", releasing " .. cur.sec)
+		local se = alife_object(cur.id)
+		if se then alife_release(se) end
+		alife_create_item("wpn_pm", db.actor)
+		step = 4; next_t = now + 300
+	elseif step == 4 then
+		local p = db.actor:object("wpn_pm")
+		if p then db.actor:make_item_active(p) end
+		step = 5; next_t = now + 1500
+	elseif step == 5 then
+		local p = db.actor:object("wpn_pm")
+		if p then local se = alife_object(p:id()); if se then alife_release(se) end end
+		cyc = cyc + 1; step = 0; next_t = now + 500
+	end
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "scope_swap_test.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end

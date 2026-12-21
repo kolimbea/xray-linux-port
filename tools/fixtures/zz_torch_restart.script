@@ -1,0 +1,57 @@
+-- Torch shadow after vid_restart (test fixture only, not part of GAMMA). Active only while appdata\torch_restart.txt
+-- exists. Tester report: after vid_restart (or toggling r_upscaler_post_after) the flashlight's shadows are wrong
+-- until the game is restarted. Sets 23:00, looks down, turns the torch on, screenshots before and after the command
+-- in the flag file's first line (default vid_restart),
+-- then quits ("[torch_restart] ..." lines).
+local t0, step, cmd, t_cmd, opt, trace
+local function log(s) printf("[torch_restart] %s", s) end
+local function cvars(tag)
+	local c = get_console()
+	local l = {}
+	for _, n in ipairs({"r2_ls_depth_bias", "r2_ls_depth_scale", "r2_ls_squality", "r2_sun_depth_near_bias", "r2_sun_depth_far_bias"}) do
+		l[#l + 1] = n .. "=" .. tostring(c:get_float(n))
+	end
+	log(tag .. " " .. table.concat(l, " ") .. " ssfx_shadow_bias=" .. tostring(c:get_string("ssfx_shadow_bias")))
+end
+local function update()
+	local now = time_global()
+	if not t0 then t0 = now; step = 0; log("first update on " .. level.name()); return end
+	local dt = now - t0
+	if step == 0 and dt > 3000 then
+		local sm = SIMBOARD.smarts_by_names["bar_zastava_dogs_lair"] -- outdoor ground, as in the report
+		if sm then db.actor:set_actor_position(sm.position) end
+		if opt == "holster" then db.actor:activate_slot(0) end
+		local h = level.get_time_hours()
+		level.change_game_time(0, (23 - h + 24) % 24, 0)
+		db.actor:set_actor_direction(0.0, 0.7)
+		local has = db.actor:object("device_torch")
+		if not has then alife_create_item("device_torch", db.actor) end
+		step = 1; log("night, torch " .. (has and "present" or "given"))
+	elseif step == 1 and dt > 6000 then
+		local t = db.actor:object("device_torch")
+		if t and db.actor:item_in_slot(10) == nil then db.actor:move_to_slot(t, 10) end
+		if t then t:enable_torch(true) end
+		step = 11; log("torch on " .. tostring(t and t:torch_enabled()) .. ", slot10 " .. tostring(db.actor:item_in_slot(10) and db.actor:item_in_slot(10):section()))
+	elseif step == 11 and dt > 14000 then
+		log("torch enabled " .. tostring(db.actor:object("device_torch") and db.actor:object("device_torch"):torch_enabled()))
+		db.actor:set_actor_direction(0.0, 0.7)
+		get_console():execute("screenshot 1"); step = 2; log("shot before"); cvars("before")
+		if trace then get_console():execute(trace); log("before: " .. trace) end
+	elseif step == 2 and dt > 16000 then
+		get_console():execute(cmd); step = 3; t_cmd = time_global(); log(cmd)
+		if trace then get_console():execute(trace); log("after: " .. trace) end
+	elseif step == 3 and now - t_cmd > 8000 then -- a restart can take seconds
+		db.actor:set_actor_direction(0.0, 0.7)
+		get_console():execute("screenshot 1"); step = 4; log("shot after"); cvars("after")
+	elseif step == 4 and now - t_cmd > 11000 then
+		step = 5; log("done"); get_console():execute("quit")
+	end
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "torch_restart.txt", "r")
+	if not f then return end
+	cmd = f:read("*l"); opt = f:read("*l"); trace = f:read("*l"); f:close() -- second line "holster": empty hands
+	if trace == "" then trace = nil end -- third line: a console command run at the "before" shot and right after cmd
+	if not cmd or cmd == "" then cmd = "vid_restart" end -- first line of the flag file: the command to test
+	RegisterScriptCallback("actor_on_update", update)
+end

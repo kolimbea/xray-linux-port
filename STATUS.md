@@ -6,7 +6,113 @@ Log: [docs/PROGRESS.md](docs/PROGRESS.md) · Technical audit and roadmap (2026-1
 [docs/technical-audit/EXECUTIVE_SUMMARY.md](docs/technical-audit/EXECUTIVE_SUMMARY.md).
 
 
-## NOW (2026-12-10 night) — read this first, the rest of the file is history
+## NOW - 2026-12-20 19:50 coordinator: SSS24 replacement chain (branch ai/codex/t-0120-sss24-map, not merged)
+- Built+tested on fixture-rel269 (0 FATAL each): T-0119 GTAO (r__ao_mode gtao/temporal: AO 1.16-1.18 ms vs stock 1.11),
+  step 1 (codex), step 2 592ce1bf9 (Claude: engine camera motion vectors r__own_mv 0/1/2, per-view history, pass 0.06 ms),
+  step 4 61d108bda+ef662d5b6 (Claude: Hi-Z SSR r__ssr_mode 1: ssr 1.01+hiz 0.08 vs mods 0.97 ms; quality not proven, rain shot same).
+- Recoil build xray_vk_recoil: scope pip OK 23.3 ms; the shot itself not exercised (fixture quits first).
+- Codex chain resumes 22:06 with steps 5-11 (steps_rest.txt); reports in briefs/t-sss24-step*/report.md.
+- zz_pip_test: new env PIP_TEST_WEATHER (e.g. w_storm1), PIP_TEST_DELAY_S.
+- Open: merge chain branch into ai-integration after review; release still waits for "публикуй".
+- ai-integration 88bc4b4ae (NOT BUILT/RUN): XR_VK_AB_ONLY=<name> limits A/B to one feature (names in
+  src/Layers/xrRender/ab_select.h). Earlier XR_VK_AB runs toggled light cache/scope scissor/sun cull/pip copies together.
+- ai-integration 6c2589297 (NOT BUILT/RUN): VRAM budget = largest device-local heap only (was +240 MB BAR heap:
+  streamer saw 86% while the real heap was 91% and spilling). Verify: run f3-style GPU run with XR_TEX_STREAM=1, no "outside VRAM".
+
+## NOW - 2026-12-20 14:00 coordinator (ai-integration 83c0544b8, NOT BUILT yet - user playing, one build pending)
+- 2026-12-20 afternoon (lead, integration ai-integration): built all merged work (0 errors), 0 FATAL in runs.
+  MEASURED: grass GPU cull in-run A/B = no gain (12.63 vs 12.63 ms, GPU 11.10 vs 11.13); the "20.3 -> 13.0 ms" of
+  separate runs was scene noise (same flags give 12.7..20 ms, draws 2400..3000) - do not publish it. Only in-run A/B counts.
+  XR_TEX_STREAM back off (2a71b2592): spilled 0.4-1.4 GB textures out of VRAM. Hand lag in scope FIXED 4da7abb3d
+  (aim sway turned only the right arm; left hand drift 2.27 -> 0.00 cm, hud_ik_trace + PIP_TEST_TURN=1.5).
+  Scope crash (tester v0.2.7, SIGSEGV r_dsgraph_render_ScopeSorted after "scope flir -> none"): fix 539ca9d57 (scope
+  queues cleared every frame); NOT reproduced: tools/fixtures/zz_scope_swap_test (12 aimed weapon destroys) no crash on old build.
+  Next: in-run A/B of XR_GC_NO_LATE (needs an AB hook in xrEngine), shotgun/pathfinding/corpse checks, tex stream budget.
+  Merged since the last build (all env-gated default off unless noted): T-0102 grass pool leak + one-pass shift (on),
+  T-0103 XR_JOIN_TRACE, T-0105 XR_PIP_SCISSOR_2D, T-0107 XR_PIP_SKIP_COPIES, T-0112 XR_GC_NO_LATE, T-0116 XR_PIP_SCALE,
+  T-0117 XR_GRASS_GPU_CULL (GPU frustum+Hi-Z grass cull, indirect draws), T-0118 XR_TEX_STREAM (mip streaming),
+  Next Gen 1.0.4 ports (on): T-0106 anim crash guards, T-0108 chemlight cut-off, T-0109 shotgun mixed ammo + unjam,
+  T-0110 NPC stop fire on stagger, T-0111 tutorial/smart cover guards, T-0113 anomaly HOM, T-0114 companion path
+  pool 256k (+~10 MB) + g_shotgun_finish_shell_on_cancel (0), T-0115 stuck corpse damping, r4_puddle_level_scale.
+  Build dir now uses ccache + mold (build/tools/bin, local, no system packages) and -g1.
+  NEXT: run /home/verboten/.claude-second/jobs/260a4954/tmp/s/big_run2.sh (one build + all test runs), read logs for
+  crashes, then A/B each flag; watch shotgun jam vs GAMMA jam scripts, pathfinding CPU spikes (4x visit limit).
+## 2026-12-20 06:00 coordinator (ai-integration 28e5687dc; measurements in its docs/optimization/HISTORY.md)
+  ACCEPTED, on by default: adaptive local-light shadow cache (T-0086..T-0098, cd70525b0): static lights' plain static
+  casters cached, used only while the GPU has room. In-run A/B Bar: CPU-limited frame -0.78 ms (16.57 -> 15.79),
+  GPU-limited gate off, no loss; screenshots equal; 15-level tour with the cache forced on: no cache error.
+  XR_LIGHT_SMAP_CACHE=0 off, =2 always. hud_ik_sync on by default (user decision, bc09acdfb). LOD imposter batch fix.
+  Below threshold, kept off: T-0082 CB dedup, T-0088 draw fast path, T-0092 bulk bones, T-0077 reverted.
+  CPU zones (r_cpu_stats): main 15.4 ms = rLights 3.2 (now cached), rSun 2.7, UpdateRT 2.2 (GAMMA Lua), rGbuffer 1.7.
+  Release notes draft: docs/release-notes/v0.2.8-draft-next.md (add the light cache line).
+  Known: level tour fatal in mod more_dangerous_phantoms (db.actor nil on unload) = same order as upstream Windows
+  (T-0099); optional hardening: destroy actor last on unload (not done).
+  NEXT: T-0100 free cache VRAM while gated off (claude-1 running) -> AMD/tester check of the cache -> rSun CPU.
+## 2026-12-20 03:00 coordinator night run (ai-integration 2ba253e82; binaries in build/night-1220, results in
+  ai-integration docs/optimization/HISTORY.md). Accepted: T-0073 prelink (slow links after load 90/322 ms -> 5/23 ms).
+  Rejected: T-0054 descriptor skip (-0.06 ms prepare, CPU-bound), T-0077 PiP smap scissor (reverted, 100% coverage).
+  Default off, below threshold on GTX 1650 Ti: T-0074 scope sync (-0.12 of 0.44 ms ceiling; AMD tester A/B candidate:
+  XR_VK_AB=1 XR_VK_SCOPE_SYNC=1), scope grass cull (pip grass 0.40 -> 0.19 ms; retest in a field).
+  CPU-bound profile (800x450): main thread 14.4 ms = critical path, seqRender 8.8 (prepare 3.0), UpdateRT 2.0.
+  New diagnostics: long frames >50 ms logged; r__gpu_pass_stats per sun cascade (smap0/1/2); PIP_TEST_HOLD_S.
+  Found: sync validation (XR_VK_VALIDATION=sync / VK_KHRONOS_VALIDATION_VALIDATE_SYNC) reports nothing with shader
+  objects, even with all barriers removed -> use screenshot diffs. Fixture: play_scopes.txt moved to build/night-1220
+  (RESTORE it), test ltx files user_bench_{probe,cpu,abg,gpp}.ltx in fixture appdata.
+  NEXT: codex T-0075 (render CPU zones, launches 04:25 by itself) -> measure -> pick the main-thread optimization.
+## 2026-12-20 coordinator, agents driven directly (app stopped). ai-integration ef9f8f1ce, NOT built yet (user was playing).
+  New on ai-integration: 097622c6e isRendering atomic; 0f85605b2 docs/optimization/HISTORY.md; 15306b916 slow-link log says
+  "disk cache"/"compiled"; T-0073 d070d86a7 (claude-1) background prelink of Vulkan programs from programs.list in the binary
+  cache dir (XR_VK_NO_PRELINK=1 off). Why: tester log (RX 6750 XT, v0.2.7, cold cache) = 87 links / 1.9 s hitches right after
+  load, up to 213 ms each; warm cache here = 0 links >2 ms. Gap: a fresh install has no list (idea: ship a default list).
+  Probe branch probe/scope-barrier-ceiling 1a430a374 (NEVER merge): XR_VK_PROBE_NO_SCOPE_BARRIER=1 + XR_VK_AB drops the
+  full barrier of each rendering scope in B windows = GPU ceiling of finer sync (tester: 84 scopes/frame, GPU 15.4 of 17 ms).
+  NEXT when the PC is free: 1) build ai-integration; Bar hip regress. 2) T-0073 test: run once, delete *.bin keep programs.list,
+  run again -> expect "prelinked N" at load, few "linked on first draw"; warm-cache frame/load time unchanged.
+  3) build probe branch, XR_VK_AB run hip: if B saves <0.3 ms GPU drop the barrier topic, else plan hazard tracking.
+  4) measure T-0054 in a CPU-bound setup (low res). Testers at ~110 FPS are likely CPU-bound (1.4 ms gap to Next Gen).
+## 2026-12-19 15:20 coordinator (AI Control Center, ai-integration 0be84e8cb, build 22 OK): merged T-0018/19/25..32/35/39/42/44.
+  Measured on fixture-rel269: Bar hip 20.33 vs 20.35 ms (same), 0 fatal. Scope (zz_pip_test aimed): T-0028 sun-cascade fix
+  cost +1000 draws/+0.5-1 ms -> T-0042 per-view cache cuts it to +0.1-0.25 ms. Grass fully off saves only 0.5-1 ms in scope
+  (T-0034 cancelled). RSS 17.9 GB = staging texture cache by design (low-RAM drop exists), not a leak.
+  Torch shadow after vid_restart: r__vk_state_trace (T-0030) before/after = identical raster/depth/sampler/SRV/shaders
+  (shader-id collision across stages fixed in T-0044: relinks after restart 40 -> 22). Next: compare constant buffers
+  (light matrices/bias) and smap content before/after; zz_torch_restart flag line 3 = trace command.
+(2026-12-10 night) — read this first, the rest of the file is history
+- 2026-12-19 02:40 COORDINATOR (this session drives ~/projects/ai-control-center for the user): Codex plan T-0024
+  (10 tasks T-0025..T-0034: PiP quality, hand lag, PiP history F1/F3, sun cache F2, stock FG, spot shadow reset,
+  SSR+MSAA, zone r_float, GPU timing, PiP grass) approved and running; batch build mode (ai-integration, incremental).
+  Baseline regress on fixture-rel269 (build/regress-rel269) INCOMPLETE: game RSS reached ~17.8 GB, OOM killer hit
+  (l01_escape shots exit 137) -> investigate memory before re-running. T-0018 (prefetch thread fix, reviewed OK by
+  coordinator) is 'failed' only because Codex refused review 8x: needs a user decision to re-open.
+- 2026-12-19 USER bugs (open, not reproduced yet): (a) poor picture quality in the PiP scope view; (b) the hand lags
+  behind the weapon. Leads from the agents' audit (docs/audit, branch ai/claude-1/t-0009-task, unverified): F1 skinned
+  models lose motion in the main view with True PiP (CSkeletonX::_Render shifts prev bones on dwFrame) -> TAA/FSR smear
+  + possible hand/weapon desync; F3 exposure adapts 2x faster with PiP; F8 scope pass culls grass by the main frustum.
+  Also check 35060d41e (scope axis without smoothing) and r__scope_scissor 780f64446 for (a)/(b). Needs a game run.
+  Full bug list from testers: see the 2026-12-17/16/15 entries below (torch shadow after vid_restart, CCustomZone r_float,
+  jk Arc rain/MSAA-SSR, Rostok exit, lamp blink).
+- 2026-12-18 v0.2.8 IN PROGRESS: notes docs/release-notes/v0.2.8.md, monolith/ at ec30a97ae, tools/package.sh v0.2.8 (no publish) log build/tmp/pkg_v028.txt -> built OK, packages in build/dist. Next: smoke on fixture-rel269 (mods + realistic), then user "так" -> push engine + root, package.sh --publish.
+- 2026-12-17 tester Pro_Triforcer (v0.2.7, RX 580 RADV): flashlight shadows wrong after vid_restart / toggling
+  r_upscaler_post_after until game restart. Partly REPRODUCED on fixture-rel269 (his full cvar set user_tester.ltx,
+  tools/fixtures/zz_torch_restart.script): after vid_restart small ground casters get long hard shadow streaks in
+  the torch cone, v0.2.7 and current build, also with upscaler off. NOT the cause (each tested): torch position/smap
+  size (logged equal), spot shader variant (not recompiled), m_SMAP_res, ls/sun depth-bias cvars (equal), sun
+  cascade cache, r__optimize_shadow_geom, g_legs, SSS light screen shadows, weapon in hands, light static-capture
+  cache (forced recapture). Next: capture the spot smap before/after (RenderDoc), compare VK raster/sampler state.
+- RULE (user 2026-12-17): every test ONLY on SSS 24 release + newest Atmospherics 2.69 = build/fixture-rel269
+  (dlss_gamma layer linked in, FSR3 active, launcher skip rules applied).
+- 2026-12-17 scope FPS (tester: aiming drops more than Next Gen): engine 780f64446 r__scope_scissor (default 1) - the 3DSS scope pass renders only the weapon model's screen box; in-run XR_VK_AB abakan_1p29 aimed GPU 35.3 -> 29.8 ms; validation 0 VUID. 35060d41e scope axis follows the barrel without 0.12 s smoothing. a6332d0b5 XR_SCOPE_DEBUG PiP state log. Open: suspected sign flip of r__scope_axis (Specter turn shot, unproven); Specter zoom press reports IsZoomed false; non-3DSS lens scopes still full-size pass. Not pushed.
+- 2026-12-17 USER REVIVED realistic: full own replacement of SSS24+Atmos (details/next: HANDOFF-realistic.md). Engine 6c09e9672 cache salt (white-haze fix), 37b7b3e65+2fd467ee7 AgX tonemap, a097e8717 own fog, 6d5af59d1 own GTAO, e7c1c0768 foliage transmission + GTAO Atmos fix; 78d50b021 AgX on Atmos; 95500eba2+40dfbba07 sky-hue fog; ec17909c7+4b45074f6 our sun/lamps also without Atmos (GAMMA default); b38b1604a GTAO 3.4->1.3 ms; d4fa024c8 temporal+multi-bounce GTAO (52b110e1e binds albedo); 729cedd80 log-average exposure; ec30a97ae AgX sat 1.15 (neutral concrete); own volumetric tried, dropped; cost = mods within noise (interleaved fixture-gamma: realistic 19.78/19.02 vs mods 18.85/19.99 ms GPU). Not pushed.
+- (superseded) 2026-12-17 USER: realistic graphics shelved ("в далекий ящик"). Do NOT push the realistic commits, do not continue M-work unless the user asks again. Commits stay local (engine stage-4-upscale since 80d0f372d, root main since e0a2896).
+- 2026-12-17 Realistic M7-M10: M7-M9 decided NOT to replace SSS/Atmos foliage, SSR, water, post (mature, GAMMA-tuned, budget); our surfaces made consistent with them (docs/realistic/m7-m9.md). M10: player/modder doc docs/realistic/players.md. Open: presets Low..Ultra (only r__realistic_cloud_shadows exists), own GTAO (M4), physical sky (M5), launcher page text. Nothing pushed: engine stage-4-upscale commits since 80d0f372d + root main.
+- 2026-12-17 M6 realistic done: 044e06826 wet surfaces (engine wetness, hemi-gated, porosity darkening, film) — our surfaces had lost Atmos wet roughness in M3/M4. 0be781945 fixes: async texture load use-after-free (signal 11 CTexture::Load, repro 3/3) + realistic fallback that exited the game. Engine rain pass/SSS puddles kept. 0 fatal, 0 VUID, no GPU cost. Next M7 vegetation (tree branches). docs/realistic/m6.md.
+- 2026-12-17 M5 realistic done: cloud shadows on sun light (weather dome textures or fBm with cover from weather name; GAMMA weathers have no dome clouds), r__realistic_cloud_shadows. Physical sky/aerial perspective NOT done (would fight weather skyboxes + Atmos fog). 0 fatal, 0 VUID both modes, no GPU cost. Next M6 weather (wetness/puddles, terrain ownership). docs/realistic/m5.md.
+- 2026-12-17 M4 realistic done: engine 0ae38e556 (ambient/hmodel uses our metal+roughness; includer fix: nested includes of @mods files now set-first like CRC — before, overriding a mods header did nothing). e4005c549 AI null-deref fix (make_object_visible_somewhen, crash seen twice). 0 fatal/0 fallback both fixtures, 0 VUID both modes, no GPU cost. Own GTAO deferred to M10 (would add on top of SSS AO). Next M5 atmosphere. docs/realistic/m4.md.
+- 2026-12-17 M3 realistic done: engine c288a38ef (own GGX+multiscatter response to sun/omni/spot on our surfaces, wrapper over installed accum shaders; installed shadows/PCSS/SSS contact shadows reused; cascade snapping already in R_sun.cpp). 0 fatal both fixtures, 0 VUID both modes; GPU +0.1..0.5 ms vs M2 (A/B same binary). Over budget slightly (realistic <= mods): M10 must win it back. Next M4 (GTAO/indirect, combine). docs/realistic/m3.md.
+- 2026-12-17 M2 realistic done: engine b9c858f70 (own deffer_base_* G-buffer PS x36, rt_Material slot 4, material classes from texture paths, r__realistic_debug 1..7, @mods include, compile fallback). Checks rel269+gamma: 0 crashes, validation 0 VUID both descriptor modes, GPU mods 20.14/20.33 vs realistic 20.57/20.31 ms (noise), mods pictures within run noise. Deferred: terrain->M6, trees->M7, HUD->M3. Tools: tools/views_shot.sh (+VIEWS_DEBUG), tools/contact_sheet.py, zz_views_shot fixture. Next M3 (own sun/omni/spot light for our materials, mods' function for the rest via @mods wrapper). docs/realistic/m2.md.
+- 2026-12-16 M1 realistic done: engine 80d0f372d r__shader_set mods|realistic (xrCore/ShaderSet, src/shaders_realistic embedded, XR_SHADER_SET_DIR dev dir, cache shaders_cache/r4_realistic, ImGui 'Realistic graphics', launcher 187c366, ADR 0006). Verified on fixture-rel269: pass-through of 2 mod shaders via XR_SHADER_SET_DIR -> 296 cached shaders byte-identical to mods cache, validation+sets 0 VUID, 0 crashes. regress.sh not run (mods path unchanged). Next: M2 per docs/prompts/realistic-graphics-full.md (first owned shaders), needs plan.
+- 2026-12-16 late: exit crash fixed 2df169381; Intel sets cache e56aa39ae (prepare 4.0->2.8 ms, validation clean); grass sector test hoist c83f8f622 (no measured gain); test pkg v0.2.8-test1 in build/dist (not published, smoke OK) for jk. Arc: render CPU 3.6 us/draw (timeline), white grass/splashes = suspect Atmos derivatives, waiting jk XR_VK_DESCRIPTOR_SETS=0 test. Realistic graphics: master prompt docs/prompts/realistic-graphics-full.md, M0 audit docs/realistic/audit.md done; next M1 (needs baseline + plan, wait for 'так'). Engine commits after df1c186af not pushed.
+- 2026-12-16 RELEASE v0.2.7 PUBLISHED (pre-release, engine df1c186af = upstream dev-mt 12-15 before SSS24, incl. #919 revert; Intel descriptor sets; scope window). Smoke: tarball binary loads l05_bar, 0 FATAL. AUR not pushed. Next: Arc feedback, SSS24 port, ReShade-FX in engine (awaiting download OK).
 - 2026-12-16 day (lead, second account), engine stage-4-upscale (local, 89 commits ahead of kolimbea, NOT pushed):
   36406dfe6 Intel: descriptor sets instead of push descriptors on discrete Intel (ANV copies the old push set out of WC
   VRAM, ~17 us/draw on Arc; XR_VK_DESCRIPTOR_SETS=0/1 forces). Validation clean both modes (NVIDIA), Release+2.69 0 NaN

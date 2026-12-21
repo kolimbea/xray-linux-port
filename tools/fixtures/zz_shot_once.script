@@ -1,0 +1,33 @@
+-- One screenshot and quit (test fixture only, not part of GAMMA). Active only while appdata\shot_once.txt
+-- exists: after a load waits SHOT_WAIT_S seconds (default 12; exposure settles), takes a screenshot, quits.
+-- Used for picture A/B runs from one save with different -ltx files. Env: SHOT_WEATHER (w_clear1), SHOT_YAW_DEG.
+local t0, shot
+
+local function update()
+	local now = time_global()
+	t0 = t0 or now
+	if not shot then
+		if now - t0 < (tonumber(os.getenv("SHOT_WAIT_S")) or 12) * 1000 then return end
+		shot = now
+		printf("[shot_once] screenshot on %s at %d:%02d", level.name(), level.get_time_hours(), level.get_time_minutes())
+		get_console():execute("screenshot 1")
+		return
+	end
+	if now - shot > 4000 then
+		UnregisterScriptCallback("actor_on_update", update)
+		get_console():execute("quit")
+	end
+end
+
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "shot_once.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_first_update", function()
+		-- saves keep the time but GAMMA picks the weather again on load: force the one under test (SHOT_WEATHER)
+		level.set_weather(os.getenv("SHOT_WEATHER") or "w_clear1", true)
+		local yaw = tonumber(os.getenv("SHOT_YAW_DEG"))
+		if yaw then db.actor:set_actor_direction(math.rad(yaw)) end
+		RegisterScriptCallback("actor_on_update", update)
+	end)
+end

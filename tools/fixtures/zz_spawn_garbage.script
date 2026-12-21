@@ -1,0 +1,71 @@
+-- Start on Garbage at noon in clear weather (test fixture only, not part of GAMMA). Active only while
+-- appdata\spawn_garbage.txt exists and does not say "done" (GAMMA's Lua has no os.remove: the flag is
+-- rewritten instead), so later loads play normally.
+-- From any level: changes to l02_garbage (first smart terrain of that level by name), then sets the time to
+-- 12:00, clear weather, full health, and saves "garbage_day" to start the next tests from.
+local flag_path
+
+local function log(s)
+	printf("[spawn_garbage] " .. s)
+	flush()
+end
+
+local function garbage_smart()
+	local gg = game_graph()
+	local sim = alife()
+	local best
+	for _, smart in pairs(SIMBOARD.smarts) do
+		local se = smart.smrt
+		if se and se.m_game_vertex_id and gg:valid_vertex_id(se.m_game_vertex_id)
+			and sim:level_name(gg:vertex(se.m_game_vertex_id):level_id()) == "l02_garbage"
+			and (not best or se:name() < best:name()) then
+			best = se
+		end
+	end
+	return best
+end
+
+local function first_update()
+	if level.name() ~= "l02_garbage" then
+		local se = garbage_smart()
+		if not se then
+			log("no smart terrain on l02_garbage found")
+			return
+		end
+		log("from " .. level.name() .. " to l02_garbage, smart " .. se:name())
+		ChangeLevel(se.position, se.m_level_vertex_id, se.m_game_vertex_id, VEC_ZERO, false)
+		return
+	end
+	local h = level.get_time_hours()
+	local dh = (12 - h + 24) % 24
+	if dh > 0 then level.change_game_time(0, dh, 0) end
+	level.set_weather("w_clear1", true)
+	db.actor.health = 1
+	local f = io.open(flag_path, "w")
+	f:write("done\n")
+	f:close()
+	log(string.format("on l02_garbage, time %d:%02d -> +%d h, weather w_clear1", h, level.get_time_minutes(), dh))
+	CreateTimeEvent("zz_spawn_garbage", "save", 3, function()
+		level.set_weather("w_clear1", true)
+		get_console():execute("save garbage_day")
+		log("saved garbage_day")
+		return true
+	end)
+end
+
+function on_game_start()
+	flag_path = getFS():update_path("$app_data_root$", "") .. "spawn_garbage.txt"
+	local f = io.open(flag_path, "r")
+	if not f then return end
+	local text = f:read("*a") or ""
+	f:close()
+	if text:find("done") then
+		-- later loads (tools/play_nosss.sh sets PLAY_WEATHER): GAMMA picks the weather again on load, keep the test one
+		local w = os.getenv("PLAY_WEATHER")
+		if w and w ~= "" then
+			RegisterScriptCallback("actor_on_first_update", function() level.set_weather(w, true) end)
+		end
+		return
+	end
+	RegisterScriptCallback("actor_on_first_update", first_update)
+end

@@ -1,0 +1,91 @@
+-- Matched-view screenshots for shader comparisons (test fixture only, not part of GAMMA). Active only while
+-- appdata\views_shot.txt exists. Interior shot at the save position first, then moves the actor to the
+-- northernmost smart terrain and, for each view (time + weather), takes a horizon shot and a ground shot from
+-- the same position and directions, then quits. Lines "[views_shot] <n> <view> <dir>" map screenshots to views.
+-- A line "debug" in views_shot.txt adds the realistic set's debug views (r__realistic_debug 1..7) at clear noon.
+-- A line "around" adds sky shots in four directions (yaw 0, 90, 180, 270 deg, looking up) at clear noon and dusk,
+-- so the sun is in one of them.
+local views = {
+	{"clear_noon", 12, "w_clear1"}, {"overcast", 13, "w_cloudy3"}, {"rain", 12, "w_rain3"},
+	{"after_rain", 15, "w_partly1"}, {"dusk", 20, "w_clear1"}, {"night", 1, "w_clear1"},
+}
+local dirs = {{"horizon", -0.05}, {"ground", 0.35}}
+local t0, next_t, stage, n, home
+local debug_views = false
+local around_views = false
+local around = {{"sky_n", -0.3, 0}, {"sky_e", -0.3, 1.5708}, {"sky_s", -0.3, 3.1416}, {"sky_w", -0.3, 4.7124}}
+local queue = {}
+local function log(s) printf("[views_shot] %s", s) end
+local function set_view(hour, weather)
+	level.change_game_time(0, (hour - level.get_time_hours()) % 24, 0)
+	-- after the time change, so the weather cycle does not replace it
+	level.set_weather(weather, true)
+end
+local function update()
+	local now = time_global()
+	db.actor.health = 1
+	if not t0 then t0 = now; next_t = now + 8000; stage = 0; n = 0; return end
+	if now < next_t then return end
+	if stage == 0 then
+		-- interior: the save position, noon, the level's current indoor weather left as it is
+		set_view(12, level.get_weather())
+		db.actor:set_actor_direction(0, 0.05)
+		queue = {{"interior", "ahead"}}
+		stage = 1; next_t = now + 6000
+	elseif stage == 1 then
+		local q = table.remove(queue, 1)
+		if q then
+			n = n + 1; get_console():execute("screenshot 0"); log(n .. " " .. q[1] .. " " .. q[2])
+			next_t = now + 1500
+			return
+		end
+		local best
+		for _, sm in pairs(SIMBOARD.smarts_by_names) do
+			if alife():level_name(game_graph():vertex(sm.m_game_vertex_id):level_id()) == level.name() and (not best or sm.position.z > best.position.z) then best = sm end
+		end
+		if best then db.actor:set_actor_position(best.position); log("at " .. best:name()) end
+		stage = 2; next_t = now + 4000
+	elseif stage >= 2 and stage - 1 <= #views then
+		local v = views[stage - 1]
+		if #queue == 0 and not v.done then
+			set_view(v[2], v[3]); v.done = true
+			for _, d in ipairs(dirs) do table.insert(queue, {v[1], d[1], d[2]}) end
+			if around_views and (v[1] == "clear_noon" or v[1] == "dusk") then
+				for _, d in ipairs(around) do table.insert(queue, {v[1], d[1], d[2], yaw = d[3]}) end
+			end
+			if debug_views and v[1] == "clear_noon" then
+				for m = 1, 7 do table.insert(queue, {"debug" .. m, "ground", 0.35, debug = m}) end
+				table.insert(queue, {"debug_off", "ground", 0.35, debug = 0})
+			end
+			next_t = now + 8000
+			return
+		end
+		local q = table.remove(queue, 1)
+		if q then
+			db.actor:set_actor_direction(q.yaw or 0, q[3])
+			if q.debug then get_console():execute("r__realistic_debug " .. q.debug) end
+			-- one frame later is not enough for the direction to settle: shoot on the next step
+			q.shoot = true
+			table.insert(queue, 1, q)
+			if q.aimed then
+				table.remove(queue, 1)
+				n = n + 1; get_console():execute("screenshot 0"); log(n .. " " .. q[1] .. " " .. q[2])
+			end
+			q.aimed = true
+			next_t = now + 1500
+			return
+		end
+		stage = stage + 1
+	else
+		log("done"); get_console():execute("quit")
+	end
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "views_shot.txt", "r")
+	if not f then return end
+	local text = f:read("*a") or ""
+	f:close()
+	debug_views = text:find("debug") ~= nil
+	around_views = text:find("around") ~= nil
+	RegisterScriptCallback("actor_on_update", update)
+end

@@ -203,6 +203,11 @@ namespace
                           "fragment shading rate (NVIDIA Turing и новее, AMD RDNA 2 и новее); остальные игнорируют. "
                           "Применяется при следующем запуске."}},
             {"vrs_saved", {"Shading rate saved", "Частота шейдинга сохранена"}},
+            {"shader_set", {"X-Ray Native Realistic graphics (PBR materials, GGX light, GTAO, AgX, fog; on top of the installed SSS / Atmospherics)",
+                               "Графика X-Ray Native Realistic (PBR-материалы, GGX-свет, GTAO, AgX, туман; поверх установленных SSS / Atmospherics)"}},
+            {"shader_set_hint", {"Shaders the set does not have still come from your mods. Applies at the next game start.",
+                                 "Шейдеры, которых нет в наборе, по-прежнему берутся из модов. Включается при следующем запуске игры."}},
+            {"shader_set_saved", {"Saved: takes effect at the next game start", "Сохранено: заработает при следующем запуске игры"}},
             {"scope_real", {"Realistic scope", "Реалистичный прицел"}},
             {"scope_saved", {"Scope setting saved", "Настройка прицела сохранена"}},
             {"scope_fine", {"Fine-tune the scope", "Тонкая настройка прицела"}},
@@ -1354,6 +1359,8 @@ namespace
                 ImGui::PopStyleColor();
                 ImGui::Dummy(ImVec2(0, 2 * sc()));
             }
+            // r__shader_set (realistic graphics) has no switch here until the engine's own set is finished: it is still
+            // tuned on SSS 24 + Atmospherics only (docs/release-notes/v0.2.8.md); the console command stays
             {
                 // one switch for the whole realistic scope: true PiP and every part of it together
                 const fs::path user_ltx = game_dir() / "appdata" / "user.ltx";
