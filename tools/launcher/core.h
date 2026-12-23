@@ -37,6 +37,8 @@ namespace launcher
         std::string lang = "auto"; // launcher UI language: auto (from LANG), en, ru
         std::string game_args;     // extra game arguments after -nointro, e.g. "-dbg"
         int smap = 0;              // sun shadow map size, passed as -smap<N>; 0 = the engine's default (2048)
+        std::string gamma_root;    // GAMMA is being installed there (gamma.h) and is not finished yet
+        bool gamma_save_space = false; // GAMMA's archives are deleted after unpacking
         std::string store_dir;     // where the launcher's copy of the MO2 instance lives; empty: data_dir()/mo2
     };
 

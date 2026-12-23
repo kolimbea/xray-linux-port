@@ -111,6 +111,7 @@ cp build/deps/dxc-1.9.2609/LICENSE-LLVM.txt build/deps/dxc-1.9.2609/LICENSE-MS.t
 cp build/deps/SDL3-3.4.20/LICENSE.txt $L/SDL3-LICENSE.txt
 cp build/deps/libarchive-3.8.11/COPYING $L/libarchive-COPYING.txt
 cp build/deps/pugixml-1.16/LICENSE.md $L/pugixml-LICENSE.md
+cp tools/launcher/assets/{Exo2-OFL,GolosText-OFL,Lucide-LICENSE}.txt $L/
 cp build/deps/openal-soft-1.19.1/COPYING $L/openal-soft-COPYING.txt
 cp monolith/sdk/DLSS/LICENSE.txt $L/NVIDIA-RTX-SDKs-LICENSE.txt
 for d in /usr/share/doc/libtbb12 /usr/share/doc/libvorbis0a \

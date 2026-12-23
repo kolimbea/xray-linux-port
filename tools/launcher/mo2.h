@@ -57,6 +57,8 @@ namespace launcher::mo2
         bool crlf = true;
     };
     bool read_modlist(const fs::path &file, ModList &out, std::string &error);
+    // A mod's folder as it is spelt on the disk. Lists made on Windows may differ from it in case (GAMMA's does).
+    std::string folder_name(const fs::path &mods, const std::string &name);
     std::string format_modlist(const ModList &list);
 
     // Writes through a temporary file in the same folder and a rename: a crash never leaves half a file.

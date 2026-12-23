@@ -1,0 +1,54 @@
+-- Options page test in the main menu (test fixture only, not part of GAMMA). Active only while
+-- appdata\options_shot.txt exists. Opens Settings > Video > Realistic, takes a screenshot, changes the quality and
+-- a switch the way the player does (pending value, then Apply), writes what the engine then has and quits.
+local function path(n) return getFS():update_path("$app_data_root$", "") .. n end
+local f = io.open(path("options_shot.txt"), "r")
+if f then f:close() end
+local active = f ~= nil
+local function log(s) printf("[options_shot] %s", s) end
+local PATH = "video/xrn_realistic"
+
+local function page()
+	for _, top in ipairs(ui_options.options) do
+		if top.id == "video" then
+			for _, group in ipairs(top.gr) do if group.id == "xrn_realistic" then return group end end
+		end
+	end
+end
+
+local step, t0 = 0, nil
+local function tick(menu)
+	local now = device():time_continual()
+	t0 = t0 or now
+	if now - t0 < 4000 then return end
+	t0, step = now - 2000, step + 1
+	if step == 1 then
+		menu:OnButton_options_clicked()
+		local p = page()
+		log("page " .. (p and "present" or "absent"))
+		if p then menu.opt_dlg:Reset_opt(p, PATH) end
+	elseif step == 2 then
+		get_console():execute("screenshot 1")
+	elseif step == 3 and page() then
+		local dlg = menu.opt_dlg
+		local function set(opt, value) dlg:CacheValue(PATH, opt, value, dlg:GetOption(PATH .. "/" .. opt)) end
+		set("quality", "2") set("steps", false) set("budget", 16) set("cloud_shadows", 0.3)
+		dlg:On_Accept()
+		for _, c in ipairs({"quality", "steps", "budget", "cloud_shadows", "water"}) do
+			log(c .. " = " .. tostring(get_console_cmd(0, "r__realistic_" .. c)))
+		end
+	elseif step == 5 then
+		get_console():execute("quit")
+	end
+end
+
+local installed = false
+function on_xml_read()
+	if not active or installed then return end
+	installed = true
+	local make = ui_options.UIOptions.Update
+	local base = ui_main_menu.main_menu.Update
+	-- the options window hides the menu, so both are followed
+	function ui_main_menu.main_menu:Update() base(self) the_menu = self tick(self) end
+	ui_options.UIOptions.Update = function(self) make(self) if the_menu then tick(the_menu) end end
+end

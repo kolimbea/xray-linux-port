@@ -42,21 +42,29 @@ Steam Runtime build.
   the engine feature layers (`share/xray-native/gamedata/*`).
 - Play: starts `bin/xray_vk -nointro` in `game/` with LD_LIBRARY_PATH=<version>/lib; shows the last
   crash report (logs/crash_*.log) if the game ended with one.
-- Look (ui.h / ui.cpp, the design system): graphite backgrounds, one muted amber accent (#C49A62),
-  copper for warnings, silver for technical values; regular and bold faces of the system font;
-  buttons, cards, status rows, badges, line icons drawn with ImDrawList, page fades, toasts.
+- Look (ui.h / ui.cpp, the design system), taken from the logo: soot backgrounds, steel text, one copper accent
+  (#DB8B45) for the primary action, the active page and selections; green, yellow and red only for states.
+  Primary buttons have the logo's cut corners, the home page its sight, which closes in on Play.
+  Exo 2 for titles, Golos Text for the rest, Lucide icons, all built in with the wordmark
+  (`tools/launcher/assets`, made by tools/packaging/make_launcher_assets.py): no system font is needed.
+  ImGui's font sizes are line heights, 1.2 of the letters' size.
+  The home page's picture is a loading screen of the player's own game, cropped to its content; blank ones
+  (Project INVERNO's are white) are passed over for those of the other mods.
   The icon (tools/packaging/xray-native.svg: an X of a silver and a copper chevron in a crosshair,
   vector art made by tools/packaging/make_logo.py after the design xray-native-design.png;
   xray-native-256.png rendered from it with Inkscape, built into the launcher and the engine) is the
-  windows' icon and the mark in
-  the navigation; both windows carry the app id `xray-native` ($FLATPAK_ID in a Flatpak) so the desktop
+  windows' icon; both windows carry the app id `xray-native` ($FLATPAK_ID in a Flatpak) so the desktop
   matches them to the menu entry. The MO2 profile is chosen on the Mods page only.
-  The window's minimum is 960x620; `XR_LAUNCHER_SIZE=WxH` sets its size for layout tests.
+  The window's minimum is 960x620; `XR_LAUNCHER_SIZE=WxH` sets its size for layout tests. Take pictures on the
+  graphics card (gamescope --backend headless, or SDL_VIDEO_DRIVER=offscreen with SDL_RENDER_DRIVER=opengl at
+  1280x800): SDL's software renderer drops triangles of large pictures.
+- GAMMA itself (gamma.cpp, ADR 0007): the home page installs it while there is none, the Updates page checks and
+  updates it; `--install-gamma <folder>`, `--check-gamma`, `--update-gamma`, `--save-space` without the window.
 - Facts come from the system (probe.h / probe.cpp, on a thread): the Vulkan loader (dlopen, an
   instance and its devices with the driver string), /proc/cpuinfo, /proc/meminfo, os-release,
   Anomaly's changes*.txt, GAMMA's version.txt, the engine binary's date. Nothing is hardcoded.
-- Screens: Dashboard (a banner with one of the game's loading screens, the Play and Configure
-  buttons, engine and channel; System, Game and Last save cards), Game (engine versions with their
+- Screens: Dashboard (the picture with GAMMA's version, the last save, Play and Configure; System and Game
+  cards), Game (engine versions with their
   build dates, folders, install state, a file check that looks for links of the
   game folder whose file is gone, game arguments such as `-dbg`, the sun shadow map size passed as
   `-smap<N>` (1536-4096, as in the Windows Anomaly launcher; left out when the arguments carry one) and

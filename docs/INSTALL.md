@@ -1,7 +1,8 @@
 # Install and launcher (native Linux build of S.T.A.L.K.E.R. GAMMA)
 
-Alpha. Needs an installed Anomaly + GAMMA (MO2 under Wine/Proton, or stalker-gamma-cli). The native
-build only reads that installation and never modifies it. Russian: [INSTALL.ru.md](INSTALL.ru.md).
+Alpha. The launcher installs Anomaly + GAMMA itself (150 GB, or 100 GB without keeping the archives) or uses
+the one you have (MO2 under Wine/Proton, or stalker-gamma-cli). It changes that installation only when you
+press "Update GAMMA". Russian: [INSTALL.ru.md](INSTALL.ru.md).
 
 ## Requirements
 - 64-bit Linux with glibc 2.41 or newer: Debian 13, Ubuntu 25.04, Fedora 42, Arch and newer
@@ -19,17 +20,18 @@ build only reads that installation and never modifies it. Russian: [INSTALL.ru.m
 | Arch | `xray-native-bin` (AUR publication pending): `cd tools/packaging/aur && makepkg -si` |
 | Flatpak | `flatpak install --user xray-native-<ver>.flatpak && flatpak run io.github.kolimbea.XrayNative` |
 
-The Flatpak sees home, `/mnt`, `/media` and `/run/media` read-only; its data is in
+The Flatpak sees home, `/mnt`, `/media` and `/run/media` read-only, so it cannot install or update GAMMA there; its data is in
 `~/.var/app/io.github.kolimbea.XrayNative/`.
 
 ## First start
-1. **Settings**: choose the GAMMA folder (the one with `anomaly/` and `gamma/`, e.g. `~/Games/gamma`).
+1. **Install GAMMA...** downloads Anomaly and GAMMA into a folder you choose; it can be stopped and continued.
+   Have them already? **I already have it...**: the folder with `anomaly/` and `gamma/`, e.g. `~/Games/gamma`.
 2. Optionally **Add to applications menu**.
 3. **Play**. The first start builds the game folder from your mod list the way MO2 does (order of
    `gamma/profiles/G.A.M.M.A/modlist.txt`); saves and settings are copied once and then kept apart from
    the GAMMA installation. A changed mod list is picked up before the next start.
 
-**Game arguments** (Settings) are added after `-nointro` at every start: `-dbg` starts Anomaly's debug
+**Game arguments** (Game) are added after `-nointro` at every start: `-dbg` starts Anomaly's debug
 mode (debug console commands such as `g_god 1`). "Double quotes" keep spaces inside one argument.
 
 ## Updates

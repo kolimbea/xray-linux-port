@@ -1,7 +1,8 @@
 # ADR 0004 — The launcher works on its own copy of the MO2 instance
 
 Date: 2026-12-05. Status: accepted (the user, on the risk that the Mods page writes into the player's
-MO2 instance: "Най копіює і працює вже з копією"). Changes ADR 0003, which had the Mods page write the
+MO2 instance: "Най копіює і працює вже з копією"). Since ADR 0007 a GAMMA update
+the player starts does change it. Changes ADR 0003, which had the Mods page write the
 instance directly.
 
 ## Context

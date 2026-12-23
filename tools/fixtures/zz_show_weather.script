@@ -1,0 +1,35 @@
+-- Shows one weather at one hour for the player to walk in (test fixture only, not part of GAMMA). Active only while
+-- appdata\show_weather.txt exists: "<weather section> <hour>". Sets the hour once and holds the weather.
+-- The file is read again every two seconds: writing another line changes the weather while the game runs; the line "off"
+-- gives the weather back to the game.
+local weather, hour, t0, next_t, line
+local function read()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "show_weather.txt", "r")
+	if not f then return end
+	local l = f:read("*l") or ""
+	f:close()
+	if l == line then return end
+	line = l
+	local w, h = l:match("^(%S+)%s+(%d+)")
+	weather, hour = w, tonumber(h)
+end
+local function update()
+	local now = time_global()
+	if not t0 then t0 = now; next_t = now + 1500 end
+	if now < next_t then return end
+	read()
+	if hour then
+		level.change_game_time(0, (hour - level.get_time_hours()) % 24, 0)
+		hour = nil
+	end
+	next_t = now + 2000
+	-- emissions and psi storms are weather effects of their own: a forced weather would cut them off
+	if weather and not level.is_wfx_playing() and level.get_weather() ~= weather then
+		level.set_weather(weather, true)
+		printf("[show_weather] %s", weather)
+	end
+end
+function on_game_start()
+	read()
+	if line then RegisterScriptCallback("actor_on_update", update) end
+end

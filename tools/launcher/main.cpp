@@ -1,8 +1,10 @@
 // X-Ray native launcher: installs and updates the Linux build from GitHub releases, builds the Mod
 // Organizer 2 overlay of the player's GAMMA install and starts the game. SDL3 + SDL_Renderer + Dear ImGui.
 #include "core.h"
+#include "gamma.h"
 #include "mods_page.h"
 #include "probe.h"
+#include "assets.h"
 #include "ui.h"
 #include "xray_icon.h"
 
@@ -13,8 +15,10 @@
 #include "imgui_impl_sdlrenderer3.h"
 
 #include <algorithm>
+#include <array>
 #include <set>
 #include <chrono>
+#include <csignal>
 #include <cstdio>
 #include <cmath>
 #include <fstream>
@@ -34,9 +38,8 @@ using namespace launcher;
 
 namespace
 {
-    // ---- text: English or Russian (Settings; "auto" follows LANG), Russian only with a Cyrillic font ----
+    // ---- text: English or Russian (Settings; "auto" follows LANG) ----
     bool g_ru = false;
-    bool g_cyrillic = false; // a font with Cyrillic was found
     void apply_lang(const std::string &lang)
     {
         bool ru = lang == "ru";
@@ -52,12 +55,12 @@ namespace
             for (const char *p : {"ru", "uk", "be", "kk"})
                 ru = ru || (l && !strncmp(l, p, 2));
         }
-        g_ru = ru && g_cyrillic;
+        g_ru = ru;
     }
     const char *tr(const char *key)
     {
         static const std::map<std::string, std::pair<const char *, const char *>> t = {
-            {"play", {"PLAY", "ИГРАТЬ"}},
+            {"play", {"Play", "Играть"}},
             {"nav_home", {"Dashboard", "Главная"}},
             {"nav_game", {"Game", "Игра"}},
             {"nav_about", {"About", "О программе"}},
@@ -76,6 +79,7 @@ namespace
             {"probing", {"Detecting the system...", "Определение системы..."}},
             {"r_ready", {"Ready: own Vulkan renderer", "Готов: собственный Vulkan-рендерер"}},
             {"r_rebuild", {"Ready, mods are rebuilt at start", "Готов, моды пересоберутся при запуске"}},
+            {"no_engine", {"Engine not installed", "Движок не установлен"}},
             {"r_noengine", {"Engine not installed (Updates)", "Движок не установлен (Обновления)"}},
             {"r_nogamma", {"GAMMA folder not chosen (Game)", "Папка GAMMA не выбрана (Игра)"}},
             {"r_novk", {"No Vulkan device", "Нет устройства Vulkan"}},
@@ -123,8 +127,8 @@ namespace
             {"cancel", {"Cancel", "Отмена"}},
             {"launch", {"Start options", "Параметры запуска"}},
             {"args_saved", {"Game arguments saved", "Аргументы игры сохранены"}},
-            {"updates_sub", {"Releases of the native build on GitHub: install, switch back, read what changed.",
-                             "Выпуски нативной сборки на GitHub: установка, откат, список изменений."}},
+            {"updates_sub", {"The GAMMA modpack and the releases of the native build on GitHub: install, switch back, read what changed.",
+                             "Модпак GAMMA и выпуски нативной сборки на GitHub: установка, откат, список изменений."}},
             {"up_to_date", {"The newest version is installed", "Установлена последняя версия"}},
             {"pre", {"pre-release", "пре-релиз"}},
             {"notes_show", {"Show changes", "Показать изменения"}},
@@ -157,12 +161,51 @@ namespace
             {"settings", {"Settings", "Настройки"}},
             {"home", {"Game", "Игра"}},
             {"version", {"Version", "Версия"}},
+            {"last_save", {"Last save: ", "Последнее сохранение: "}},
+            {"engine_title", {"Engine", "Движок"}},
             {"none", {"not installed", "не установлена"}},
             {"check", {"Check for updates", "Проверить обновления"}},
             {"install", {"Install", "Установить"}},
             {"installed", {"installed", "установлена"}},
             {"current", {"current", "текущая"}},
             {"use", {"Use this version", "Использовать"}},
+            {"gm_title", {"G.A.M.M.A. modpack", "Модпак G.A.M.M.A."}},
+            {"gm_install", {"Install GAMMA...", "Установить GAMMA..."}},
+            {"gm_have", {"I already have it...", "Она у меня есть..."}},
+            {"gm_none", {"GAMMA is not installed yet. The launcher can download and install Anomaly and GAMMA itself, no Windows programs needed.",
+                         "GAMMA ещё не установлена. Лаунчер может сам скачать и установить Anomaly и GAMMA, программы Windows не нужны."}},
+            {"gm_where", {"Anomaly and GAMMA will be installed in:", "Anomaly и GAMMA будут установлены в:"}},
+            {"gm_where2", {"If the folder has other files in it, a STALKER-GAMMA folder is made inside.",
+                           "Если в папке есть другие файлы, внутри будет создана папка STALKER-GAMMA."}},
+            {"gm_space", {"%d GB needed, %.0f GB free", "Нужно %d ГБ, свободно %.0f ГБ"}},
+            {"gm_save", {"Save space: delete the archives after unpacking", "Экономить место: удалять архивы после распаковки"}},
+            {"gm_save_tip", {"100 GB instead of 150, but later updates download more.", "100 ГБ вместо 150, но обновления потом скачивают больше."}},
+            {"gm_go", {"Install", "Установить"}},
+            {"gm_unfinished", {"The installation in %s is not finished. What is already downloaded is kept.",
+                               "Установка в %s не закончена. Всё, что уже скачано, сохранено."}},
+            {"gm_up_unfinished", {"The last update was interrupted. Finish it before you play.",
+                                  "Последнее обновление прервалось. Закончите его, прежде чем играть."}},
+            {"gm_continue", {"Continue", "Продолжить"}},
+            {"gm_check", {"Check GAMMA", "Проверить GAMMA"}},
+            {"gm_update", {"Update GAMMA", "Обновить GAMMA"}},
+            {"gm_latest", {"GAMMA is up to date", "Обновлений GAMMA нет"}},
+            {"gm_changes", {"GAMMA has an update, parts changed: ", "Есть обновление GAMMA, изменённых частей: "}},
+            {"gm_unknown", {"Another program installed this GAMMA, so its version is unknown. The first update goes through every add-on.",
+                            "Эту GAMMA ставила другая программа, её версия неизвестна. Первое обновление проверит все дополнения."}},
+            {"gm_note", {"Changes the GAMMA folder itself. Your mod list, MCM and game settings are kept, a copy of the lists is made first. "
+                         "Saves are not touched. The old version cannot be brought back.",
+                         "Меняет саму папку GAMMA. Ваш список модов, настройки MCM и игры остаются, перед началом делается копия списков. "
+                         "Сохранения не затрагиваются. Вернуть старую версию нельзя."}},
+            {"gm_by", {"Installed and updated with stalker-gamma-cli by FaithBeam (GPL-3.0).",
+                       "Установка и обновление: программа stalker-gamma-cli, автор FaithBeam (GPL-3.0)."}},
+            {"gm_browser", {"ModDB wants to see a browser. Open the page below in Chrome or Firefox and pass the check. Then press F12 and copy "
+                            "two things: in Console, the answer to navigator.userAgent; in Application (Firefox: Storage) > Cookies > "
+                            "moddb.com, the value of cf_clearance.",
+                            "ModDB требует проверку через браузер. Откройте страницу ниже в Chrome или Firefox и пройдите её. Затем нажмите F12 и "
+                            "скопируйте два значения: в Console ответ на navigator.userAgent; в Application (в Firefox Storage) > Cookies > "
+                            "moddb.com значение cf_clearance."}},
+            {"gm_browser_open", {"Open ModDB", "Открыть ModDB"}},
+            {"gm_browser_note", {"Used for this download only, not saved.", "Используется только для этой загрузки и не сохраняется."}},
             {"newer", {"Update available: ", "Доступно обновление: "}},
             {"gamma", {"GAMMA folder", "Папка GAMMA"}},
             {"choose", {"Choose...", "Выбрать..."}},
@@ -194,6 +237,15 @@ namespace
                                 "промежуточный кадр между двумя настоящими (плавнее, чуть больше задержка ввода). То же, что "
                                 "Настройки > Видео в игре. Применяется при следующем запуске."}},
             {"upscaling_saved", {"Upscaling saved", "Масштабирование сохранено"}},
+            {"texstream", {"Texture streaming", "Подгрузка текстур"}},
+            {"texstream_2", {"Auto (cards up to 8 GB)", "Авто (карты до 8 ГБ)"}},
+            {"texstream_1", {"On", "Включена"}},
+            {"texstream_0", {"Off", "Выключена"}},
+            {"texstream_hint", {"Loads sharp textures only for what is close: less stutter when video memory is short. Turn it off if "
+                                "textures stay blurry. Applies at the next start.",
+                                "Чёткие текстуры грузятся только для близкого: меньше рывков, когда не хватает видеопамяти. "
+                                "Выключите, если текстуры остаются мыльными. Применяется при следующем запуске."}},
+            {"texstream_saved", {"Texture streaming saved", "Подгрузка текстур сохранена"}},
             {"vrs", {"Variable rate shading", "Переменная частота шейдинга"}},
             {"vrs_hint", {"Draws soft full-screen effects (ambient occlusion, fog, bloom, reflections, screen-space shadows) "
                           "at a coarser rate: about 10 % less GPU time, edges stay sharp. Only GPUs with fragment shading "
@@ -203,14 +255,16 @@ namespace
                           "fragment shading rate (NVIDIA Turing и новее, AMD RDNA 2 и новее); остальные игнорируют. "
                           "Применяется при следующем запуске."}},
             {"vrs_saved", {"Shading rate saved", "Частота шейдинга сохранена"}},
-            {"shader_set", {"X-Ray Native Realistic graphics (PBR materials, GGX light, GTAO, AgX, fog; on top of the installed SSS / Atmospherics)",
-                               "Графика X-Ray Native Realistic (PBR-материалы, GGX-свет, GTAO, AgX, туман; поверх установленных SSS / Atmospherics)"}},
-            {"shader_set_hint", {"Shaders the set does not have still come from your mods. Applies at the next game start.",
-                                 "Шейдеры, которых нет в наборе, по-прежнему берутся из модов. Включается при следующем запуске игры."}},
+            {"shader_set", {"X-Ray Native Realistic graphics (in development)", "Графика X-Ray Native Realistic (в разработке)"}},
+            {"shader_set_hint", {"The engine's own light, sky, rain, water and shadows instead of those of your shader mods; what it does not "
+                                 "have still comes from the mods. Its settings are in the game: Settings > Video > Realistic. "
+                                 "Applies at the next game start.",
+                                 "Собственные свет, небо, дождь, вода и тени движка вместо шейдерных модов; чего в наборе нет, по-прежнему "
+                                 "берётся из модов. Настройки в игре: Настройки > Видео > Реалистик. Включается при следующем запуске игры."}},
             {"shader_set_saved", {"Saved: takes effect at the next game start", "Сохранено: заработает при следующем запуске игры"}},
             {"scope_real", {"Realistic scope", "Реалистичный прицел"}},
             {"scope_saved", {"Scope setting saved", "Настройка прицела сохранена"}},
-            {"scope_fine", {"Fine-tune the scope", "Тонкая настройка прицела"}},
+            {"scope_fine", {"Details", "Подробнее"}},
             {"scope_reset", {"Reset strengths", "Сбросить силу эффектов"}},
             {"scope_strength_hint", {"1.00 = as tuned, 0 = off. Applies at the next start (or in the console).",
                                      "1.00 = как настроено, 0 = выключено. Применяется при следующем запуске (или в консоли)."}},
@@ -247,13 +301,11 @@ namespace
             {"copy_discord", {"Copy for Discord", "Скопировать для Discord"}},
             {"open_logs", {"Open the logs folder", "Открыть папку логов"}},
             {"close", {"Close", "Закрыть"}},
-            {"alpha", {"Alpha: expect bugs. Your GAMMA install is changed only from the Mods page.",
-                       "Альфа: возможны ошибки. Установка GAMMA меняется только со страницы «Моды»."}},
             {"mods", {"Mods", "Моды"}},
             {"no_releases", {"No releases found yet.", "Релизов пока нет."}},
             {"profile", {"MO2 profile", "Профиль MO2"}},
             {"lang", {"Language / Язык", "Язык / Language"}},
-            {"lang_auto", {"Automatic (system)", "Автоматически (как в системе)"}},
+            {"lang_auto", {"Automatic", "Автоматически"}},
             {"game_args", {"Game arguments", "Аргументы игры"}},
             {"game_args_hint", {"Added after -nointro at every start, e.g. -dbg (debug mode). \"Quotes\" keep spaces.",
                                 "Добавляются после -nointro при каждом запуске, например -dbg (режим отладки). \"Кавычки\" сохраняют пробелы."}},
@@ -262,61 +314,31 @@ namespace
         return it == t.end() ? key : (g_ru ? it->second.second : it->second.first);
     }
 
-    std::string fc_match(const char *pattern)
-    {
-        std::string path;
-        if (FILE *p = popen((std::string("fc-match -f '%{file}' '") + pattern + "' 2>/dev/null").c_str(), "r"))
-        {
-            char buf[1024] = {};
-            if (fgets(buf, sizeof(buf), p))
-                path = buf;
-            pclose(p);
-        }
-        return !path.empty() && fs::exists(path) ? path : std::string();
-    }
-
-    // A font with Cyrillic (Russian UI); `cyrillic` reports whether one was found. The engine's ImGui has
-    // no embedded font, so some system font is always needed.
-    std::string find_font(bool &cyrillic)
-    {
-        cyrillic = true;
-        std::string path = fc_match("sans:lang=ru");
-        if (!path.empty())
-            return path;
-        for (const char *f : {"/usr/share/fonts/google-noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-                              "/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
-                              "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf"})
-            if (fs::exists(f))
-                return f;
-        cyrillic = false;
-        return fc_match("sans");
-    }
-
     // status texts of core.cpp in the UI language
     std::string tr_status(std::string s)
     {
         if (!g_ru)
             return s;
         static const std::pair<const char *, const char *> parts[] = {
-            {"checking for updates", "проверка обновлений"}, {"downloading ", "загрузка "}, {"verifying", "проверка файла"},
-            {"unpacking", "распаковка"}, {"installed ", "установлена "}, {"reading the mod list", "чтение списка модов"},
+            {"checking for updates", "проверка обновлений"},
+            {"downloading the GAMMA installer", "загрузка установщика GAMMA"}, {"GAMMA is already there: ", "GAMMA там уже есть: "},
+            {"reading GAMMA's list of add-ons", "чтение списка дополнений GAMMA"}, {"GAMMA is installed: ", "GAMMA установлена: "},
+            {"making a backup of the mod lists", "копия списков модов"}, {"GAMMA is updated", "GAMMA обновлена"},
+            {", your changes to the mod list kept: ", ", сохранено ваших изменений в списке модов: "}, {"in place: ", "уже есть: "},
+            {"not enough free space: ", "не хватает места: "}, {" GB needed, ", " ГБ нужно, "}, {" GB free", " ГБ свободно"},
+            {" is not empty: choose another folder", " не пуста: выберите другую папку"},
+            {"GAMMA's mod list could not be read", "не удалось прочитать список модов GAMMA"}, {"cancelled", "остановлено"},
+            {"downloading ", "загрузка "}, {"verifying ", "проверка "}, {"verifying", "проверка файла"},
+            {"unpacking failed", "ошибка распаковки"}, {"unpacking", "распаковка"}, {"installed ", "установлена "}, {"reading the mod list", "чтение списка модов"},
             {"scanning ", "сканирование: "}, {" layers", " слоёв"}, {"linking ", "создание ссылок: "}, {"ready: ", "готово: "},
             {" files from ", " файлов из "}, {" files", " файлов"}, {"cannot reach GitHub", "нет связи с GitHub"},
             {"moving the mods folder", "перенос папки модов"}, {"copying ", "копирование: "},
             {"removing the old mods folder", "удаление старой папки модов"},
-            {"download failed", "ошибка загрузки"}, {"checksum mismatch: the download is damaged", "контрольная сумма не совпала: файл повреждён"},
-            {"unpacking failed", "ошибка распаковки"}};
+            {"download failed", "ошибка загрузки"}, {"checksum mismatch: the download is damaged", "контрольная сумма не совпала: файл повреждён"}};
         for (const auto &[en, ru] : parts)
             for (size_t at; (at = s.find(en)) != std::string::npos;)
                 s.replace(at, strlen(en), ru);
         return s;
-    }
-
-    // a bold face of the same family for headings and buttons; empty when the system has none
-    std::string find_bold_font(const std::string &regular)
-    {
-        const std::string bold = fc_match(g_cyrillic ? "sans:bold:lang=ru" : "sans:bold");
-        return bold == regular ? std::string() : bold;
     }
 
     void open_folder(const fs::path &p)
@@ -331,6 +353,14 @@ namespace
         char b[32];
         snprintf(b, sizeof b, "%.1f GB", double(bytes) / double(1ull << 30));
         return b;
+    }
+
+    // a folder as people write it: ~ for the home folder
+    std::string short_path(const std::string &p)
+    {
+        const char *home = getenv("HOME");
+        const size_t n = home ? strlen(home) : 0;
+        return n > 1 && p.compare(0, n, home) == 0 && (p.size() == n || p[n] == '/') ? "~" + p.substr(n) : p;
     }
 
     std::string date_time(int64_t t)
@@ -361,6 +391,17 @@ namespace
         std::string picked_folder; // from the folder dialog (SDL thread)
         std::string picked_store;  // a new mods folder from its dialog (SDL thread); "\n" = the default place
         bool store_moving = false; // move_store runs on the worker
+        // GAMMA's installation and updates (gamma.h)
+        gamma::State gamma;
+        gamma::Options gamma_options;
+        bool gamma_job = false;    // the worker installs or updates GAMMA
+        bool gamma_task = false;   // `task` speaks of GAMMA: its card shows it, not the page
+        std::string picked_gamma;  // where to install, from its dialog (SDL thread)
+        std::string gamma_target;  // the same, waiting for the player's yes
+        Task gamma_check;          // the update check has a thread of its own, as the engine's
+        std::thread gamma_check_worker;
+        gamma::State gamma_found; // of the check
+        bool gamma_check_manual = false;
         std::mutex pick_lock;
         bool want_play_after_overlay = false;
 
@@ -375,9 +416,7 @@ namespace
         std::thread probe_worker;
         std::atomic<bool> probe_done{false};
         probe::System sys;                // written before probe_done
-        std::vector<uint8_t> backdrop_px; // likewise
-        int backdrop_w = 0, backdrop_h = 0;
-        std::string backdrop_name;
+        probe::Picture backdrop_px;                       // likewise
         SDL_Texture *backdrop = nullptr;
         SDL_Texture *logo = nullptr; // the application icon (xray_icon.h); nullptr until the first frame or if it fails
         bool logo_tried = false;
@@ -409,6 +448,7 @@ namespace
             if (worker.joinable())
                 worker.join();
             task.ok = false;
+            gamma_task = gamma_job;
             task.progress = -1.f;
             {
                 std::lock_guard<std::mutex> g(task.lock);
@@ -458,6 +498,65 @@ namespace
             else if (check.ok && check_manual)
                 ui::toast(ui::Tone::Success, tr("up_to_date"));
         }
+        void install_gamma(const std::string &folder)
+        {
+            gamma_start([this, folder] { gamma::install(task, cfg, folder, gamma_options, gamma); });
+        }
+        void update_gamma()
+        {
+            gamma_start([this] { gamma::update(task, cfg, gamma_options, gamma); });
+        }
+        void gamma_start(std::function<void()> job)
+        {
+            gamma.cancel = false;
+            gamma.needs_browser = false;
+            gamma_job = true;
+            gamma_options.save_space = cfg.gamma_save_space;
+            start(std::move(job));
+        }
+        void check_gamma(bool manual)
+        {
+            if (gamma_check.running || busy() || cfg.mo2_dir.empty() || cfg.anomaly_dir.empty())
+                return;
+            if (gamma_check_worker.joinable())
+                gamma_check_worker.join();
+            gamma_check_manual = manual;
+            gamma_check.ok = false;
+            gamma_found.cancel = false;
+            {
+                std::lock_guard<std::mutex> g(gamma_check.lock);
+                gamma_check.error.clear();
+                gamma_check.status.clear();
+            }
+            gamma_check.running = true;
+            gamma_check_worker = std::thread([this, c = cfg] { gamma::check(gamma_check, c, gamma_found); });
+        }
+        void poll_gamma()
+        {
+            if (!gamma_check.running && gamma_check_worker.joinable())
+            {
+                gamma_check_worker.join();
+                std::lock_guard<std::mutex> g(gamma_check.lock);
+                if (!gamma_check.ok && gamma_check_manual)
+                    ui::toast(ui::Tone::Warn, tr_status(gamma_check.error));
+                else if (gamma_check.ok && gamma_check_manual && gamma_found.changes.empty())
+                    ui::toast(ui::Tone::Success, tr("gm_latest"));
+            }
+            if (gamma_job && !task.running)
+            {
+                gamma_job = false;
+                home_read_at = -100;
+                if (task.ok)
+                {
+                    gamma_found.checked = false;
+                    gamma_found.changes.clear();
+                    gamma_options = {}; // the browser's cookie is not kept
+                    gamma_error.clear();
+                    if (!cfg.mo2_dir.empty())
+                        mods.load(cfg, true); // the page held the old lists open
+                }
+            }
+        }
         void install(const Release &r)
         {
             start([this, r] { install_release(task, r, cfg); });
@@ -496,24 +595,23 @@ namespace
         {
             probe_worker = std::thread([this] {
                 sys = probe::system();
-                probe::backdrop(game_dir(), 1280, backdrop_px, backdrop_w, backdrop_h, backdrop_name);
+                probe::backdrop(game_dir(), mo2_copy_dir() / "mods", backdrop_px);
                 probe_done = true;
             });
         }
         // on the UI thread: the backdrop's texture once the probe is done
         void poll_probe()
         {
-            if (!probe_done || backdrop || backdrop_px.empty() || !renderer)
+            if (!probe_done || backdrop || backdrop_px.rgba.empty() || !renderer)
                 return;
-            backdrop = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, backdrop_w, backdrop_h);
+            backdrop = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, backdrop_px.width, backdrop_px.height);
             if (backdrop)
             {
                 SDL_SetTextureScaleMode(backdrop, SDL_SCALEMODE_LINEAR);
-                if (!SDL_UpdateTexture(backdrop, nullptr, backdrop_px.data(), backdrop_w * 4))
+                if (!SDL_UpdateTexture(backdrop, nullptr, backdrop_px.rgba.data(), backdrop_px.width * 4))
                     SDL_DestroyTexture(backdrop), backdrop = nullptr;
             }
-            backdrop_px.clear();
-            backdrop_px.shrink_to_fit();
+            std::vector<uint8_t>().swap(backdrop_px.rgba);
         }
 
         void verify()
@@ -572,7 +670,9 @@ namespace
         void stop()
         {
             verify_cancel = true;
-            for (std::thread *t : {&worker, &check_worker, &probe_worker, &verify_worker})
+            gamma.cancel = true;
+            gamma_found.cancel = true;
+            for (std::thread *t : {&worker, &check_worker, &probe_worker, &verify_worker, &gamma_check_worker})
                 if (t->joinable())
                     t->join();
             for (SDL_Texture *t : {home_banner, backdrop})
@@ -591,6 +691,16 @@ namespace
         }
     }
 
+    void SDLCALL on_gamma_folder(void *userdata, const char *const *files, int)
+    {
+        auto *app = static_cast<App *>(userdata);
+        if (files && files[0])
+        {
+            std::lock_guard<std::mutex> g(app->pick_lock);
+            app->picked_gamma = files[0];
+        }
+    }
+
     void SDLCALL on_folder(void *userdata, const char *const *files, int)
     {
         auto *app = static_cast<App *>(userdata);
@@ -600,6 +710,8 @@ namespace
             app->picked_folder = files[0];
         }
     }
+
+    float sc() { return ui::scale(); }
 
     // a job's progress, or its last error or status line
     void progress_line(Task &task)
@@ -630,6 +742,171 @@ namespace
             ImGui::TextWrapped("%s", status.c_str());
             ImGui::PopStyleColor();
         }
+    }
+
+    void wrapped(const ImVec4 &color, const char *text)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, color);
+        ImGui::TextWrapped("%s", text);
+        ImGui::PopStyleColor();
+    }
+
+    // the two ways to a GAMMA, for a player without one
+    void gamma_choice(App &a, SDL_Window *window, float height = 0.f)
+    {
+        ImGui::BeginDisabled(a.busy());
+        if (ui::button(tr("gm_install"), ui::Kind::Primary, ImVec2(0, height), nullptr, ui::Icon::Updates))
+            SDL_ShowOpenFolderDialog(on_gamma_folder, &a, window, nullptr, false);
+        ui::beside(tr("gm_have"), ui::Icon::Folder);
+        if (ui::button(tr("gm_have"), ui::Kind::Secondary, ImVec2(0, height), nullptr, ui::Icon::Folder))
+            SDL_ShowOpenFolderDialog(on_folder, &a, window, nullptr, false);
+        ImGui::EndDisabled();
+    }
+
+    // GAMMA's card: install, continue, check, update, and what ModDB asks for
+    void card_gamma(App &a, SDL_Window *window, float w)
+    {
+        if (ui::card_begin("##gamma", w, 0, tr("gm_title")))
+        {
+            const bool have = !a.cfg.mo2_dir.empty() && !a.cfg.anomaly_dir.empty(), begun = !a.cfg.gamma_root.empty();
+            // the configuration belongs to the worker while it runs
+            const bool half = !a.gamma_job && !begun && have && gamma::update_unfinished(a.cfg);
+            char line[1200];
+            if (a.gamma_job)
+            {
+                progress_line(a.task);
+                ImGui::BeginDisabled(a.gamma.cancel);
+                if (ui::button(tr("cancel"), ui::Kind::Secondary))
+                    a.gamma.cancel = true;
+                ImGui::EndDisabled();
+            }
+            else if (begun || half)
+            {
+                snprintf(line, sizeof line, tr("gm_unfinished"), short_path(a.cfg.gamma_root).c_str());
+                wrapped(ui::kWarn, begun ? line : tr("gm_up_unfinished"));
+                if (a.gamma_task)
+                    progress_line(a.task);
+                if (!a.gamma.needs_browser)
+                {
+                    ImGui::BeginDisabled(a.busy());
+                    if (ui::button(tr("gm_continue"), ui::Kind::Primary))
+                        begun ? a.install_gamma(a.cfg.gamma_root) : a.update_gamma();
+                    if (begun)
+                    {
+                        ui::beside(tr("gm_have"));
+                        if (ui::button(tr("gm_have"), ui::Kind::Secondary))
+                            SDL_ShowOpenFolderDialog(on_folder, &a, window, nullptr, false);
+                    }
+                    ImGui::EndDisabled();
+                }
+            }
+            else if (!have)
+            {
+                wrapped(ui::kText2, tr("gm_none"));
+                if (a.gamma_task)
+                    progress_line(a.task);
+                gamma_choice(a, window);
+            }
+            else
+            {
+                const bool found = !a.gamma_check.running && a.gamma_found.checked && !a.gamma_found.changes.empty();
+                const bool unknown = found && a.gamma_found.changes.front().name == "G.A.M.M.A.";
+                ImGui::BeginDisabled(a.busy() || a.gamma_check.running);
+                if (found)
+                {
+                    snprintf(line, sizeof line, "%s%zu", tr("gm_changes"), a.gamma_found.changes.size());
+                    wrapped(ui::kAccent, unknown ? tr("gm_unknown") : line);
+                    if (!unknown && ImGui::BeginChild("##changes", ImVec2(0, std::min<size_t>(a.gamma_found.changes.size(), 8) * ImGui::GetTextLineHeightWithSpacing())))
+                        for (const gamma::Change &c : a.gamma_found.changes)
+                            ImGui::TextColored(ui::kText2, "%s  %s", c.status == "Added" ? "+" : c.status == "Removed" ? "-" : "~",
+                                               (c.name.empty() ? c.to : c.name).c_str());
+                    if (!unknown)
+                        ImGui::EndChild();
+                    wrapped(ui::kText3, tr("gm_note"));
+                    if (ui::button(tr("gm_update"), ui::Kind::Primary, ImVec2(0, 0), nullptr, ui::Icon::Updates))
+                        a.update_gamma();
+                    ImGui::SameLine();
+                }
+                if (ui::button(tr("gm_check"), ui::Kind::Secondary, ImVec2(0, 0), nullptr, ui::Icon::Refresh))
+                    a.check_gamma(true);
+                ImGui::EndDisabled();
+                if (a.gamma_check.running)
+                {
+                    ImGui::SameLine(0, 14 * sc());
+                    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 10 * sc());
+                    ui::spinner(8.f);
+                }
+                else if (a.gamma_found.checked && !found)
+                {
+                    ImGui::SameLine(0, 14 * sc());
+                    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (40 * sc() - ImGui::GetTextLineHeight()) / 2);
+                    ImGui::TextColored(ui::kText2, "%s", tr("gm_latest"));
+                }
+                if (a.gamma_task)
+                    progress_line(a.task);
+            }
+            if (!a.gamma_job && a.gamma.needs_browser)
+            {
+                static char cookie[4096], agent[1024];
+                wrapped(ui::kText2, tr("gm_browser"));
+                if (ui::button(tr("gm_browser_open"), ui::Kind::Secondary))
+                    SDL_OpenURL("https://www.moddb.com/downloads/start/277404/all");
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                ImGui::InputTextWithHint("##agent", "navigator.userAgent", agent, sizeof agent);
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                ImGui::InputTextWithHint("##cookie", "cf_clearance", cookie, sizeof cookie, ImGuiInputTextFlags_Password);
+                wrapped(ui::kText3, tr("gm_browser_note"));
+                ImGui::BeginDisabled(a.busy() || !*cookie || !*agent);
+                if (ui::button(tr("gm_continue"), ui::Kind::Primary))
+                {
+                    a.gamma_options.cookie = strncmp(cookie, "cf_clearance=", 13) ? std::string("cf_clearance=") + cookie : cookie;
+                    a.gamma_options.user_agent = agent;
+                    memset(cookie, 0, sizeof cookie);
+                    begun ? a.install_gamma(a.cfg.gamma_root) : a.update_gamma();
+                }
+                ImGui::EndDisabled();
+            }
+            ImGui::TextColored(ui::kText3, "%s", tr("gm_by"));
+        }
+        ui::card_end();
+        ImGui::Dummy(ImVec2(0, 4 * sc()));
+    }
+
+    // asked before the first byte: the place and the room it takes
+    void gamma_dialog(App &a)
+    {
+        if (a.gamma_target.empty())
+            return;
+        ImGui::OpenPopup("gamma");
+        ImGui::SetNextWindowSize(ImVec2(std::min(620 * sc(), ImGui::GetIO().DisplaySize.x * 0.9f), 0));
+        if (!ImGui::BeginPopupModal("gamma", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize))
+            return;
+        wrapped(ui::kText2, tr("gm_where"));
+        wrapped(ui::kText, short_path(a.gamma_target).c_str());
+        wrapped(ui::kText3, tr("gm_where2"));
+        ImGui::Dummy(ImVec2(0, 4 * sc()));
+        std::error_code ec;
+        const fs::space_info space = fs::space(a.gamma_target, ec);
+        const int need = a.cfg.gamma_save_space ? 100 : 150;
+        const double free = ec ? 0. : double(space.available) / 1e9;
+        ImGui::TextColored(free < need ? ui::kError : ui::kText, tr("gm_space"), need, free);
+        if (ImGui::Checkbox(tr("gm_save"), &a.cfg.gamma_save_space))
+            save_config(a.cfg);
+        wrapped(ui::kText3, tr("gm_save_tip"));
+        ImGui::Dummy(ImVec2(0, 4 * sc()));
+        const bool go = ui::button(tr("gm_go"), ui::Kind::Primary);
+        ImGui::SameLine();
+        if (const bool no = ui::button(tr("cancel"), ui::Kind::Secondary); go || no)
+        {
+            if (go)
+            {
+                a.page = App::Updates;
+                a.install_gamma(a.gamma_target);
+            }
+            a.gamma_target.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
     }
 
     // the banner's backdrop when there is no loading screen: the save's 128 px thumbnail scaled up
@@ -752,7 +1029,6 @@ namespace
         return a.cfg.version.empty() ? "—" : "local";
     }
 
-    float sc() { return ui::scale(); }
 
     // the label column of a card: the widest of its labels and a gap
     float label_width(std::initializer_list<const char *> labels)
@@ -779,50 +1055,33 @@ namespace
         ImGui::PopStyleVar();
         ImDrawList *dl = ImGui::GetWindowDrawList();
         const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
-        dl->AddLine(ImVec2(wp.x + ws.x - 1, wp.y), ImVec2(wp.x + ws.x - 1, wp.y + ws.y), ui::u32(ui::rgb(0x24292C)));
 
-        // the mark: the application icon (a bracketed X in amber if it cannot be loaded), then the name and the
-        // version line
-        const float m = 30 * sc();
-        const ImVec2 mk(wp.x + 24 * sc(), wp.y + 26 * sc());
+        // the wordmark, brought to its size on the screen in halves so that it stays sharp
+        const float lw = 176 * sc(), lh = lw / 4, lx = wp.x + 24 * sc(), ly = wp.y + 26 * sc();
         if (!a.logo_tried && a.renderer)
         {
             a.logo_tried = true;
-            if (SDL_Surface *png = SDL_LoadPNG_IO(SDL_IOFromConstMem(kIconPng, sizeof kIconPng), true))
+            SDL_Surface *png = SDL_LoadPNG_IO(SDL_IOFromConstMem(kWordmarkPng, sizeof kWordmarkPng), true);
+            const int want = std::max(1, int(lw * ImGui::GetIO().DisplayFramebufferScale.x));
+            while (png && png->w > want)
+            {
+                const int w2 = std::max(want, png->w / 2);
+                SDL_Surface *less = SDL_ScaleSurface(png, w2, w2 / 4, SDL_SCALEMODE_LINEAR);
+                SDL_DestroySurface(png);
+                png = less;
+            }
+            if (png)
             {
                 a.logo = SDL_CreateTextureFromSurface(a.renderer, png);
                 SDL_DestroySurface(png);
             }
-            if (a.logo)
-                SDL_SetTextureScaleMode(a.logo, SDL_SCALEMODE_LINEAR);
-            else
-                fprintf(stderr, "launcher icon: %s\n", SDL_GetError());
+            if (!a.logo)
+                fprintf(stderr, "launcher wordmark: %s\n", SDL_GetError());
         }
         if (a.logo)
-        {
-            // the icon's tile leaves 8 of its 256 pixels transparent on each side
-            const float pad = m * 8 / 240;
-            dl->AddImage(ImTextureID(intptr_t(a.logo)), ImVec2(mk.x - pad, mk.y - pad), ImVec2(mk.x + m + pad, mk.y + m + pad));
-        }
-        else
-        {
-            dl->AddRect(mk, ImVec2(mk.x + m, mk.y + m), ui::u32(ui::kAmber), 3 * sc(), 0, 1.5f * sc());
-            const float in = 9 * sc();
-            dl->AddLine(ImVec2(mk.x + in, mk.y + in), ImVec2(mk.x + m - in, mk.y + m - in), ui::u32(ui::kAmber), 2.f * sc());
-            dl->AddLine(ImVec2(mk.x + m - in, mk.y + in), ImVec2(mk.x + in, mk.y + m - in), ui::u32(ui::kAmber), 2.f * sc());
-        }
-        ImGui::SetCursorScreenPos(ImVec2(mk.x + m + 12 * sc(), mk.y - 1 * sc()));
-        ImGui::BeginGroup();
-        ImGui::PushFont(ui::font(ui::Font::Strong));
-        ImGui::TextUnformatted("X-RAY NATIVE");
-        ImGui::PopFont();
-        const std::string ver = (a.cfg.version.empty() ? std::string("—") : a.cfg.version) + "  ·  " + channel(a);
-        ImGui::PushFont(ui::font(ui::Font::Small));
-        ImGui::TextColored(ui::kText3, "%s", ver.c_str());
-        ImGui::PopFont();
-        ImGui::EndGroup();
+            dl->AddImage(ImTextureID(intptr_t(a.logo)), ImVec2(lx, ly), ImVec2(lx + lw, ly + lh));
 
-        ImGui::SetCursorScreenPos(ImVec2(wp.x, mk.y + m + 30 * sc()));
+        ImGui::SetCursorScreenPos(ImVec2(wp.x, ly + lh + 30 * sc()));
         struct Item
         {
             App::Page page;
@@ -834,143 +1093,147 @@ namespace
                                {App::About, ui::Icon::About, "nav_about"}})
         {
             const bool dot = (it.page == App::Updates && newer_release(a)) || (it.page == App::Home && a.game_running);
-            if (ui::nav_item(it.key, it.icon, tr(it.key), a.page == it.page, dot))
+            if (ui::nav_item(it.key, it.icon, tr(it.key), a.page == it.page, dot, it.page == App::Home ? ui::kOk : ui::kAccent))
                 a.page = it.page;
         }
 
-        // the bottom: what the game will run on
-        const float bottom = wp.y + ws.y - 22 * sc();
-        ImGui::SetCursorScreenPos(ImVec2(wp.x + 24 * sc(), bottom - 2 * ImGui::GetTextLineHeightWithSpacing()));
+        // the bottom: the version, and what the game will run on
+        ImGui::PushFont(ui::font(ui::Font::Small));
+        ImGui::SetCursorScreenPos(ImVec2(lx, wp.y + ws.y - 20 * sc() - 2 * ImGui::GetTextLineHeightWithSpacing()));
         ImGui::BeginGroup();
-        if (a.game_running)
-            ui::caps(tr("playing"), ui::kAmber);
-        else if (!a.probe_done)
-            ui::caps(tr("probing"));
-        else if (a.sys.vulkan)
-            ui::caps(("Vulkan " + a.sys.instance_api).c_str());
-        else
-            ui::caps(tr("r_novk"), ui::kCopper);
-        if (a.probe_done && !a.sys.gpus.empty())
-        {
-            ImGui::PushFont(ui::font(ui::Font::Small));
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ws.x - 48 * sc());
-            ImGui::TextColored(ui::kText2, "%s", a.sys.gpus.front().name.c_str());
-            ImGui::PopTextWrapPos();
-            ImGui::PopFont();
-        }
+        ImGui::TextColored(ui::kText2, "%s", a.cfg.version.empty() ? tr("no_engine") : (channel(a) == "local" ? a.cfg.version : a.cfg.version + "  " + channel(a)).c_str());
+        if (a.probe_done)
+            ImGui::TextColored(a.sys.vulkan ? ui::kText3 : ui::kError, "%s",
+                               !a.sys.vulkan ? tr("r_novk") : a.sys.gpus.empty() ? "Vulkan" : a.sys.gpus.front().name.c_str());
         ImGui::EndGroup();
+        ImGui::PopFont();
         ImGui::EndChild();
         ImGui::PopStyleColor();
     }
 
     // ---------------------------------------------------------------- dashboard
-    // the hero banner: a loading screen of the game (or the last save) behind the name and Play
-    void hero(App &a, float w, float h)
+    // the logo's sight over the picture; it closes in while the pointer is on Play
+    void sight(ImDrawList *dl, ImVec2 c, float r, float aim)
+    {
+        const ImU32 col = ui::u32(ui::mix(ui::kText, ui::kAccent, aim), 0.28f + 0.5f * aim);
+        const float t = 1.5f * sc(), ring = r * (1.f - 0.16f * aim);
+        for (int i = 0; i < 4; ++i)
+        {
+            const float mid = (float(i) + 0.5f) * 1.5707963f, dx = i == 0 ? 1.f : i == 2 ? -1.f : 0.f, dy = i == 1 ? 1.f : i == 3 ? -1.f : 0.f;
+            dl->PathArcTo(c, ring, mid - 0.62f, mid + 0.62f, 32);
+            dl->PathStroke(col, 0, t);
+            const float in = ring * 0.62f, out = ring * 1.22f;
+            dl->AddLine(ImVec2(c.x + dx * in, c.y + dy * in), ImVec2(c.x + dx * out, c.y + dy * out), col, t);
+        }
+        dl->AddCircleFilled(c, 2.f * sc(), col);
+    }
+
+    // the top of the home page, from edge to edge: a loading screen of the player's own game, what is
+    // installed, and Play
+    void hero(App &a, SDL_Window *window, float h)
     {
         ImDrawList *dl = ImGui::GetWindowDrawList();
-        const ImVec2 p0 = ImGui::GetCursorScreenPos(), p1(p0.x + w, p0.y + h);
-        const float r = 6 * sc();
-        SDL_Texture *bg = a.backdrop ? a.backdrop : a.home_banner;
-        if (bg)
+        const ImVec2 start = ImGui::GetCursorScreenPos();
+        const ImVec2 p0(ImGui::GetWindowPos().x, start.y - 28 * sc()), p1(start.x + ImGui::GetContentRegionAvail().x + 32 * sc(), p0.y + h);
+        const float w = p1.x - p0.x;
+        dl->PushClipRect(p0, p1, false);
+        if (SDL_Texture *bg = a.backdrop ? a.backdrop : a.home_banner)
         {
             // cover: the picture's aspect kept, cropped to the banner
             float tw = 0, th = 0;
             SDL_GetTextureSize(bg, &tw, &th);
-            const float img = tw / std::max(th, 1.f), box = w / h;
+            const float img = a.backdrop ? a.backdrop_px.aspect : tw / std::max(th, 1.f), box = w / h;
             ImVec2 uv0(0, 0), uv1(1, 1);
             if (img > box)
                 uv0.x = 0.5f - box / img / 2, uv1.x = 0.5f + box / img / 2;
             else
                 uv0.y = 0.5f - img / box / 2, uv1.y = 0.5f + img / box / 2;
-            dl->AddImageRounded(ImTextureID(intptr_t(bg)), p0, p1, uv0, uv1, ui::u32(ImVec4(1, 1, 1, 1)), r);
+            dl->AddImage(ImTextureID(intptr_t(bg)), p0, p1, uv0, uv1, ui::u32(ImVec4(1, 1, 1, 1)));
         }
         else
-        {
-            dl->AddRectFilled(p0, p1, ui::u32(ui::kPanel), r);
-            // a faint hatching instead of a picture
-            dl->PushClipRect(p0, p1, true);
-            for (float x = p0.x - h; x < p1.x; x += 14 * sc())
-                dl->AddLine(ImVec2(x, p1.y), ImVec2(x + h, p0.y), ui::u32(ui::kText, 0.025f), 1.f);
-            dl->PopClipRect();
-        }
-        // darkened where the text is: from the left, and towards the bottom
-        const ImU32 dark = ui::u32(ui::kBg, 0.94f), mid = ui::u32(ui::kBg, 0.55f), clear = ui::u32(ui::kBg, 0.25f);
-        dl->AddRectFilledMultiColor(p0, ImVec2(p0.x + w * 0.62f, p1.y), dark, mid, mid, dark);
-        dl->AddRectFilledMultiColor(ImVec2(p0.x + w * 0.62f, p0.y), p1, mid, clear, clear, mid);
-        dl->AddRectFilledMultiColor(ImVec2(p0.x, p1.y - h * 0.35f), p1, ui::u32(ui::kBg, 0.f), ui::u32(ui::kBg, 0.f), ui::u32(ui::kBg, 0.7f), ui::u32(ui::kBg, 0.7f));
-        dl->AddRect(p0, p1, ui::u32(ui::kBorder, 0.7f), r);
-        // a thin amber rule at the top left: the one ornament
-        dl->AddRectFilled(ImVec2(p0.x + 40 * sc(), p0.y), ImVec2(p0.x + 96 * sc(), p0.y + 2 * sc()), ui::u32(ui::kAmber));
+            dl->AddRectFilledMultiColor(p0, p1, ui::u32(ui::kBg), ui::u32(ui::kRaised), ui::u32(ui::kBg), ui::u32(ui::kBg));
+        // it goes over into the page below; darker on the left, where the text is
+        const ImU32 full = ui::u32(ui::kBg), most = ui::u32(ui::kBg, 0.74f), none = ui::u32(ui::kBg, 0.f);
+        dl->AddRectFilledMultiColor(p0, ImVec2(p0.x + w * 0.75f, p1.y), most, none, none, most);
+        dl->AddRectFilledMultiColor(ImVec2(p0.x, p0.y + h * 0.35f), p1, none, none, full, full);
+        static float aim = 0.f;
+        sight(dl, ImVec2(p0.x + w * 0.76f, p0.y + h * 0.42f), h * 0.23f, aim);
+        dl->PopClipRect();
 
-        const float pad = 40 * sc();
-        ImGui::SetCursorScreenPos(ImVec2(p0.x + pad, p0.y + pad - 4 * sc()));
+        // from the bottom up: Play, the lines above it, the title
+        const float bh = 60 * sc(), line = ImGui::GetTextLineHeightWithSpacing(), title = ImGui::GetFontSize() * 60 / 18;
+        const bool have = !a.cfg.mo2_dir.empty() && !a.cfg.anomaly_dir.empty(), ready = have && !a.cfg.version.empty();
+        const float by = p1.y - 34 * sc() - bh;
+        std::string about;
+        if (!have)
+            about = tr("gm_none");
+        else if (a.home_have_save)
+            about = std::string(tr("last_save")) + a.home_save.title + ", " + date_time(a.home_save.time);
+        const float room = ImGui::GetContentRegionAvail().x;
+        const float lines = std::max(line, ImGui::CalcTextSize(about.c_str(), nullptr, false, room).y + ImGui::GetStyle().ItemSpacing.y);
+        ImGui::SetCursorScreenPos(ImVec2(start.x, by - 24 * sc() - lines - title));
         ImGui::BeginGroup();
-        ui::caps("S.T.A.L.K.E.R. Anomaly  ·  G.A.M.M.A.", ui::kSilver);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 4 * sc()));
         ImGui::PushFont(ui::font(ui::Font::Hero));
-        ImGui::TextUnformatted("X-RAY NATIVE");
+        ImGui::TextUnformatted(have ? ("G.A.M.M.A. " + a.game_info.gamma).c_str() : "S.T.A.L.K.E.R.");
         ImGui::PopFont();
-        ImGui::TextColored(ui::kText2, "Native X-Ray Engine");
-        ImGui::Dummy(ImVec2(0, 6 * sc()));
-        ui::badge((std::string(tr("engine")) + "  " + (a.cfg.version.empty() ? tr("none") : a.cfg.version)).c_str(), ui::kSilver);
-        ImGui::SameLine(0, 8 * sc());
-        const std::string ch = channel(a);
-        ui::badge((std::string(tr("channel")) + "  " + ch).c_str(), ch == "stable" ? ui::kSilver : ui::kAmber);
+        ImGui::PopStyleVar();
+        wrapped(ui::kText, about.c_str());
         ImGui::EndGroup();
 
-        // the actions, on the banner's lower edge
-        const float bh = 50 * sc();
-        ImGui::SetCursorScreenPos(ImVec2(p0.x + pad, p1.y - pad - bh));
-        const bool ready = !a.cfg.version.empty() && !a.cfg.mo2_dir.empty() && !a.cfg.anomaly_dir.empty();
-        ImGui::BeginDisabled(a.busy() || !ready);
-        const ImVec2 bp = ImGui::GetCursorScreenPos();
-        const char *label = a.game_running ? tr("playing") : tr("play");
-        if (ui::button((std::string("      ") + label + "##play").c_str(), ui::Kind::Primary, ImVec2(230 * sc(), bh),
-                       ready ? nullptr : tr(a.cfg.version.empty() ? "r_noengine" : "r_nogamma")))
-            a.play();
-        ui::icon(ImGui::GetWindowDrawList(), ui::Icon::Play, ImVec2(bp.x + 34 * sc(), bp.y + bh / 2), 14 * sc(), ui::u32(ui::rgb(0x15171A)));
-        ImGui::EndDisabled();
-        ImGui::SameLine(0, 10 * sc());
-        if (ui::button(tr("configure"), ui::Kind::Secondary, ImVec2(0, bh)))
-            a.page = App::Game;
-        ImGui::SameLine(0, 22 * sc());
-        ImGui::BeginGroup();
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (bh - 2 * ImGui::GetTextLineHeightWithSpacing()) / 2 + 3 * sc());
-        if (a.game_running)
+        ImGui::SetCursorScreenPos(ImVec2(start.x, by));
+        if (!have)
         {
-            ui::spinner(7.f);
-            ImGui::SameLine();
-            ImGui::TextColored(ui::kText2, "%s", tr("playing"));
+            // nothing to play yet: the place of Play is for getting the game (an unfinished install has its card below)
+            if (!a.gamma_job && a.cfg.gamma_root.empty())
+                gamma_choice(a, window, bh);
+            aim = ui::anim(ImGui::GetID("aim"), 0.f, 9.f);
+            ImGui::SetCursorScreenPos(ImVec2(start.x, p1.y));
+            return ImGui::Dummy(ImVec2(0, 0));
         }
-        else if (newer_release(a))
+        ImGui::BeginDisabled(a.busy() || !ready);
+        if (ui::button((std::string(a.game_running ? tr("playing") : tr("play")) + "##play").c_str(), ui::Kind::Primary, ImVec2(220 * sc(), bh),
+                       ready ? nullptr : tr("r_noengine"), a.game_running ? ui::Icon::None : ui::Icon::Play))
+            a.play();
+        aim = ui::anim(ImGui::GetItemID() + 1, (ImGui::IsItemHovered() && ready) || a.game_running ? 1.f : 0.f, 9.f);
+        ImGui::EndDisabled();
+        ImGui::SameLine(0, 12 * sc());
+        if (ui::button(tr("configure"), ui::Kind::Secondary, ImVec2(0, bh), nullptr, ui::Icon::Gear))
+            a.page = App::Game;
+        ImGui::SameLine(0, 26 * sc());
+        ImGui::BeginGroup();
+        const float two = 2 * ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemSpacing.y;
+        ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, by + (bh - two) / 2));
+        if (newer_release(a) && !a.game_running)
         {
-            ImGui::TextColored(ui::kAmber, "%s%s", tr("newer"), a.releases.front().tag.c_str());
+            ImGui::Text("%s%s", tr("newer"), a.releases.front().tag.c_str());
             ImGui::BeginDisabled(a.busy());
-            if (ui::button(tr("install"), ui::Kind::Ghost, ImVec2(0, ImGui::GetTextLineHeight())))
+            if (ui::button(tr("install"), ui::Kind::Ghost, ImVec2(0, ImGui::GetTextLineHeight()), nullptr, ui::Icon::Updates))
                 a.install(a.releases.front());
             ImGui::EndDisabled();
         }
-        else if (!a.cfg.mo2_dir.empty() && overlay_needed(a.cfg))
+        else if (have && overlay_needed(a.cfg))
         {
-            ImGui::TextColored(ui::kCopper, "%s", tr("ov_need_title"));
-            ImGui::TextColored(ui::kText3, "%s", tr("overlay_need_short"));
+            ImGui::TextUnformatted(tr("ov_need_title"));
+            ImGui::TextColored(ui::kText2, "%s", tr("overlay_need_short"));
         }
         ImGui::EndGroup();
-        ImGui::SetCursorScreenPos(ImVec2(p0.x, p1.y));
-        ImGui::Dummy(ImVec2(w, 0));
+        ImGui::SetCursorScreenPos(ImVec2(start.x, p1.y));
+        ImGui::Dummy(ImVec2(0, 0));
     }
 
     void renderer_state(const App &a, std::string &text, ImVec4 &dot)
     {
         if (!a.game_info.engine_installed)
-            text = tr("r_noengine"), dot = ui::kCopper;
+            text = tr("r_noengine"), dot = ui::kWarn;
         else if (a.cfg.mo2_dir.empty() || a.cfg.anomaly_dir.empty())
-            text = tr("r_nogamma"), dot = ui::kCopper;
+            text = tr("r_nogamma"), dot = ui::kWarn;
         else if (a.probe_done && !a.sys.vulkan)
             text = tr("r_novk"), dot = ui::kError;
         else if (overlay_needed(a.cfg))
-            text = tr("r_rebuild"), dot = ui::kCopper;
+            text = tr("r_rebuild"), dot = ui::kWarn;
         else
-            text = tr("r_ready"), dot = ui::kAmber;
+            text = tr("r_ready"), dot = ui::kOk;
     }
 
     void card_system(App &a, float w, float h)
@@ -987,7 +1250,7 @@ namespace
             else
             {
                 const probe::System &s = a.sys;
-                ui::status(tr("api"), s.vulkan ? "Vulkan " + s.instance_api : s.vulkan_error, s.vulkan ? ui::kAmber : ui::kError, lw);
+                ui::status(tr("api"), s.vulkan ? "Vulkan " + s.instance_api : s.vulkan_error, s.vulkan ? ui::kOk : ui::kError, lw);
                 std::string rs;
                 ImVec4 rd;
                 renderer_state(a, rs, rd);
@@ -995,12 +1258,12 @@ namespace
                 std::string all;
                 for (const auto &g : s.gpus)
                     all += g.name + "  (" + g.type + ", " + g.driver + ", Vulkan " + g.api + ")\n";
-                ui::status(tr("gpu"), s.gpus.empty() ? std::string("—") : s.gpus.front().name, ui::kSilver, lw, all.empty() ? nullptr : all.c_str());
-                ui::status(tr("driver"), s.gpus.empty() ? std::string("—") : s.gpus.front().driver, ui::kSilver, lw);
-                ui::status(tr("cpu"), s.cpu.empty() ? "—" : s.cpu + "  ·  " + std::to_string(s.threads) + " " + tr("threads"), ui::kSilver, lw);
-                ui::status(tr("ram"), s.ram ? gb(s.ram) : "—", ui::kSilver, lw);
+                ui::field(tr("gpu"), s.gpus.empty() ? std::string("—") : s.gpus.front().name, lw, ui::kText, all.empty() ? nullptr : all.c_str());
+                ui::field(tr("driver"), s.gpus.empty() ? std::string("—") : s.gpus.front().driver, lw, ui::kText);
+                ui::field(tr("cpu"), s.cpu.empty() ? "—" : s.cpu + "  ·  " + std::to_string(s.threads) + " " + tr("threads"), lw, ui::kText);
+                ui::field(tr("ram"), s.ram ? gb(s.ram) : "—", lw, ui::kText);
                 const std::string kernel = "Linux " + s.kernel;
-                ui::status(tr("os"), s.os.empty() ? kernel : s.os, ui::kSilver, lw, s.kernel.empty() ? nullptr : kernel.c_str());
+                ui::field(tr("os"), s.os.empty() ? kernel : s.os, lw, ui::kText, s.kernel.empty() ? nullptr : kernel.c_str());
             }
         }
         ui::card_end();
@@ -1013,15 +1276,15 @@ namespace
         {
             const probe::Game &g = a.game_info;
             const std::string build = g.engine_installed ? g.engine + "  ·  " + g.engine_built : tr("none");
-            ui::status(tr("engine_build"), build, g.engine_installed ? ui::kAmber : ui::kCopper, lw);
-            ui::status("Anomaly", g.anomaly.empty() ? "—" : g.anomaly, ui::kSilver, lw);
-            ui::status("GAMMA", g.gamma.empty() ? "—" : g.gamma, ui::kSilver, lw, tr("gamma_ver_tip"));
-            ui::status(tr("modpack"), a.home_profile.empty() ? tr("r_nogamma") : a.home_profile, a.home_profile.empty() ? ui::kCopper : ui::kSilver, lw);
+            ui::status(tr("engine_build"), build, g.engine_installed ? ui::kOk : ui::kWarn, lw);
+            ui::field("Anomaly", g.anomaly.empty() ? "—" : g.anomaly, lw, ui::kText);
+            ui::field("GAMMA", g.gamma.empty() ? "—" : g.gamma, lw, ui::kText, tr("gamma_ver_tip"));
+            ui::status(tr("modpack"), a.home_profile.empty() ? tr("r_nogamma") : a.home_profile, a.home_profile.empty() ? ui::kWarn : ui::kOk, lw);
             if (a.home_mods)
             {
                 char line[96];
                 snprintf(line, sizeof line, tr("mods_on"), a.home_on, a.home_mods);
-                ui::status(tr("mods"), line, ui::kSilver, lw);
+                ui::field(tr("mods"), line, lw, ui::kText);
                 ImGui::Dummy(ImVec2(0, 2 * sc()));
                 ui::progress(float(a.home_on) / float(a.home_mods), nullptr, 4 * sc());
             }
@@ -1032,33 +1295,26 @@ namespace
         ui::card_end();
     }
 
-    void page_home(App &a)
+    void page_home(App &a, SDL_Window *window)
     {
         read_home(a);
         const float w = ImGui::GetContentRegionAvail().x;
-        const float h = std::clamp(ImGui::GetContentRegionAvail().y * 0.48f, 280 * sc(), 400 * sc());
-        hero(a, w, h);
-        ImGui::Dummy(ImVec2(0, 6 * sc()));
-        if (a.cfg.mo2_dir.empty() || a.cfg.anomaly_dir.empty())
-        {
-            ImGui::PushStyleColor(ImGuiCol_Text, ui::kCopper);
-            ImGui::TextWrapped("%s", tr("need_gamma"));
-            ImGui::PopStyleColor();
-        }
-        progress_line(a.task);
+        hero(a, window, std::clamp(ImGui::GetWindowHeight() * 0.57f, 340 * sc(), 620 * sc()));
+        if ((a.cfg.mo2_dir.empty() || a.cfg.anomaly_dir.empty()) && (a.gamma_job || !a.cfg.gamma_root.empty() || a.gamma_task))
+            card_gamma(a, window, w);
+        if (!a.gamma_task || !(a.cfg.mo2_dir.empty() || a.cfg.anomaly_dir.empty()))
+            progress_line(a.task);
         ImGui::Dummy(ImVec2(0, 4 * sc()));
 
         const float gap = ui::kGap * sc();
         const int cols = std::min(2, columns(w, 330));
         const float cw = (w - gap * float(cols - 1)) / float(cols);
-        // room for the system card's seven lines and one wrapped (a long processor name)
-        const float ch = ui::kPad * sc() * 2 + ui::caps_size("A").y + 4 * sc() + 8 * ImGui::GetTextLineHeightWithSpacing();
-        card_system(a, cw, ch);
+        card_system(a, cw, 0);
         if (cols > 1)
             ImGui::SameLine(0, gap);
         else
             ImGui::Dummy(ImVec2(0, gap / 2));
-        card_game(a, cw, ch);
+        card_game(a, cw, 0);
     }
 
     // ---------------------------------------------------------------- game management
@@ -1078,7 +1334,7 @@ namespace
         ui::page_header(tr("nav_game"), tr("game_sub"));
         const float w = ImGui::GetContentRegionAvail().x, gap = ui::kGap * sc();
         const float lw = label_width({"GAMMA (MO2)", tr("game_folder"), tr("st_engine"), tr("st_overlay"), tr("links"),
-                                      tr("game_args"), tr("smap"), tr("upscaling")}) + 14 * sc();
+                                      tr("game_args"), tr("smap"), tr("upscaling"), tr("texstream")}) + 14 * sc();
         const bool two = w > 900 * sc();
         const float cw = two ? (w - gap) / 2 : w;
 
@@ -1111,7 +1367,7 @@ namespace
                 if (cur)
                 {
                     ImGui::SetCursorPosY(row_y + (ImGui::GetFrameHeight() - ImGui::GetTextLineHeight()) / 2);
-                    ui::badge(tr("current"), ui::kAmber);
+                    ui::badge(tr("current"), ui::kOk);
                 }
                 else
                 {
@@ -1139,9 +1395,9 @@ namespace
         ImGui::Dummy(ImVec2(0, gap / 2));
         if (ui::card_begin("##folders", cw, 0, tr("folders")))
         {
-            ui::field("Anomaly", a.cfg.anomaly_dir, lw, ui::kSilver);
-            ui::field("GAMMA (MO2)", a.cfg.mo2_dir, lw, ui::kSilver);
-            ui::field(tr("game_folder"), game_dir().string(), lw, ui::kSilver, tr("game_folder_tip"));
+            ui::field("Anomaly", short_path(a.cfg.anomaly_dir), lw, ui::kSilver);
+            ui::field("GAMMA (MO2)", short_path(a.cfg.mo2_dir), lw, ui::kSilver);
+            ui::field(tr("game_folder"), short_path(game_dir().string()), lw, ui::kSilver, tr("game_folder_tip"));
             if (!a.gamma_error.empty())
             {
                 ImGui::PushStyleColor(ImGuiCol_Text, ui::kError);
@@ -1150,20 +1406,20 @@ namespace
             }
             ImGui::Dummy(ImVec2(0, 2 * sc()));
             ImGui::BeginDisabled(a.busy());
-            if (ui::button(tr("choose"), ui::Kind::Secondary))
+            if (ui::button(tr("choose"), ui::Kind::Secondary, ImVec2(0, 0), nullptr, ui::Icon::Folder))
                 SDL_ShowOpenFolderDialog(on_folder, &a, window, nullptr, false);
             ImGui::EndDisabled();
-            ImGui::SameLine();
-            if (ui::button(tr("open_game"), ui::Kind::Secondary))
+            ui::beside(tr("open_game"), ui::Icon::Link);
+            if (ui::button(tr("open_game"), ui::Kind::Secondary, ImVec2(0, 0), nullptr, ui::Icon::Link))
                 open_folder(game_dir());
             ImGui::Dummy(ImVec2(0, 2 * sc()));
-            ui::field(tr("store_folder"), mo2_copy_dir().string(), lw, ui::kSilver, tr("store_tip"));
+            ui::field(tr("store_folder"), short_path(mo2_copy_dir().string()), lw, ui::kSilver, tr("store_tip"));
             ImGui::BeginDisabled(a.busy() || a.mods.job_busy);
             if (ui::button(tr("store_change"), ui::Kind::Secondary))
                 SDL_ShowOpenFolderDialog(on_store_folder, &a, window, nullptr, false);
             if (!a.cfg.store_dir.empty())
             {
-                ImGui::SameLine();
+                ui::beside(tr("store_default"));
                 if (ui::button(tr("store_default"), ui::Kind::Ghost))
                 {
                     std::lock_guard<std::mutex> g(a.pick_lock);
@@ -1173,34 +1429,6 @@ namespace
             ImGui::EndDisabled();
             if (a.store_moving)
                 progress_line(a.task);
-        }
-        ui::card_end();
-        ImGui::EndGroup();
-
-        if (two)
-            ImGui::SameLine(0, gap);
-        else
-            ImGui::Dummy(ImVec2(0, gap / 2));
-
-        ImGui::BeginGroup(); // right column
-        if (ui::card_begin("##state", cw, 0, tr("install_state")))
-        {
-            const probe::Game &g = a.game_info;
-            ui::status(tr("st_engine"), g.engine_installed ? g.engine + "  ·  " + g.engine_built : tr("none"), g.engine_installed ? ui::kAmber : ui::kCopper, lw);
-            std::error_code ec;
-            const bool built = fs::is_directory(game_dir() / "gamedata", ec) || !a.cfg.overlay_stamp.empty();
-            const bool gamma = !a.cfg.mo2_dir.empty() && !a.cfg.anomaly_dir.empty();
-            const bool stale = gamma && overlay_needed(a.cfg);
-            ui::status(tr("st_overlay"), !gamma ? tr("r_nogamma") : !built ? tr("ov_none") : stale ? tr("ov_need") : tr("ov_ok"),
-                       !gamma || !built || stale ? ui::kCopper : ui::kAmber, lw);
-            ui::status("Anomaly", g.anomaly.empty() ? "—" : g.anomaly, ui::kSilver, lw);
-            ui::status("GAMMA", g.gamma.empty() ? "—" : g.gamma, ui::kSilver, lw, tr("gamma_ver_tip"));
-            ImGui::Dummy(ImVec2(0, 2 * sc()));
-            progress_line(a.task);
-            ImGui::BeginDisabled(a.busy() || !gamma);
-            if (ui::button(tr("overlay"), ui::Kind::Secondary, ImVec2(0, 0), tr("overlay_tip")))
-                a.overlay(false);
-            ImGui::EndDisabled();
         }
         ui::card_end();
         ImGui::Dummy(ImVec2(0, gap / 2));
@@ -1234,18 +1462,46 @@ namespace
                             snprintf(line, sizeof line, tr("verify_bad"), r.broken, r.links);
                         else
                             snprintf(line, sizeof line, tr("verify_ok"), r.files, r.links);
-                        ui::status(tr("links"), line, r.broken ? ui::kCopper : ui::kAmber, lw);
+                        ui::status(tr("links"), line, r.broken ? ui::kWarn : ui::kOk, lw);
                         for (const auto &e : r.examples)
                             ImGui::TextColored(ui::kText3, "    %s", e.c_str());
                     }
-                    ui::status(tr("st_engine"), tr(r.engine_ok ? "bin_ok" : "engine_bin_bad"), r.engine_ok ? ui::kAmber : ui::kCopper, lw);
+                    ui::status(tr("st_engine"), tr(r.engine_ok ? "bin_ok" : "engine_bin_bad"), r.engine_ok ? ui::kOk : ui::kWarn, lw);
                 }
                 ImGui::Dummy(ImVec2(0, 2 * sc()));
                 ImGui::BeginDisabled(a.busy());
-                if (ui::button(tr("verify_run"), ui::Kind::Secondary, ImVec2(0, 0), tr("verify_tip")))
+                if (ui::button(tr("verify_run"), ui::Kind::Secondary, ImVec2(0, 0), tr("verify_tip"), ui::Icon::Check))
                     a.verify();
                 ImGui::EndDisabled();
             }
+        }
+        ui::card_end();
+        ImGui::EndGroup();
+
+        if (two)
+            ImGui::SameLine(0, gap);
+        else
+            ImGui::Dummy(ImVec2(0, gap / 2));
+
+        ImGui::BeginGroup(); // right column
+        if (ui::card_begin("##state", cw, 0, tr("install_state")))
+        {
+            const probe::Game &g = a.game_info;
+            ui::status(tr("st_engine"), g.engine_installed ? g.engine + "  ·  " + g.engine_built : tr("none"), g.engine_installed ? ui::kOk : ui::kWarn, lw);
+            std::error_code ec;
+            const bool built = fs::is_directory(game_dir() / "gamedata", ec) || !a.cfg.overlay_stamp.empty();
+            const bool gamma = !a.cfg.mo2_dir.empty() && !a.cfg.anomaly_dir.empty();
+            const bool stale = gamma && overlay_needed(a.cfg);
+            ui::status(tr("st_overlay"), !gamma ? tr("r_nogamma") : !built ? tr("ov_none") : stale ? tr("ov_need") : tr("ov_ok"),
+                       !gamma || !built || stale ? ui::kWarn : ui::kOk, lw);
+            ui::field("Anomaly", g.anomaly.empty() ? "—" : g.anomaly, lw, ui::kText);
+            ui::field("GAMMA", g.gamma.empty() ? "—" : g.gamma, lw, ui::kText, tr("gamma_ver_tip"));
+            ImGui::Dummy(ImVec2(0, 2 * sc()));
+            progress_line(a.task);
+            ImGui::BeginDisabled(a.busy() || !gamma);
+            if (ui::button(tr("overlay"), ui::Kind::Secondary, ImVec2(0, 0), tr("overlay_tip"), ui::Icon::Refresh))
+                a.overlay(false);
+            ImGui::EndDisabled();
         }
         ui::card_end();
         ImGui::Dummy(ImVec2(0, gap / 2));
@@ -1344,6 +1600,38 @@ namespace
                 ImGui::Dummy(ImVec2(0, 2 * sc()));
             }
             {
+                // r__tex_stream 0 off, 1 on, 2 (the engine's default) by the card's memory
+                const fs::path user_ltx = game_dir() / "appdata" / "user.ltx";
+                static const std::pair<const char *, const char *> modes[] = {
+                    {"2", "texstream_2"}, {"1", "texstream_1"}, {"0", "texstream_0"}};
+                const std::string now = read_ltx_string(user_ltx, "r__tex_stream");
+                const char *now_label = "texstream_2";
+                for (const auto &[value, key] : modes)
+                    if (now == value)
+                        now_label = key;
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(ui::kText2, "%s", tr("texstream"));
+                ImGui::SameLine(ImGui::GetCursorStartPos().x + lw);
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::BeginCombo("##texstream", tr(now_label)))
+                {
+                    for (const auto &[value, key] : modes)
+                        if (ImGui::Selectable(tr(key), key == now_label) && key != now_label)
+                        {
+                            std::string error;
+                            if (write_ltx_string(user_ltx, "r__tex_stream", value, error))
+                                ui::toast(ui::Tone::Info, tr("texstream_saved"));
+                            else
+                                ui::toast(ui::Tone::Error, error);
+                        }
+                    ImGui::EndCombo();
+                }
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
+                ImGui::TextWrapped("%s", tr("texstream_hint"));
+                ImGui::PopStyleColor();
+                ImGui::Dummy(ImVec2(0, 2 * sc()));
+            }
+            {
                 const fs::path user_ltx = game_dir() / "appdata" / "user.ltx";
                 bool vrs = read_vrs(user_ltx);
                 if (ImGui::Checkbox(tr("vrs"), &vrs))
@@ -1359,8 +1647,23 @@ namespace
                 ImGui::PopStyleColor();
                 ImGui::Dummy(ImVec2(0, 2 * sc()));
             }
-            // r__shader_set (realistic graphics) has no switch here until the engine's own set is finished: it is still
-            // tuned on SSS 24 + Atmospherics only (docs/release-notes/v0.2.8.md); the console command stays
+            {
+                // the engine's own shader set; its details are in the game's menu (extras/linux_gamma modxml_xrn_options.script)
+                const fs::path user_ltx = game_dir() / "appdata" / "user.ltx";
+                bool on = read_ltx_string(user_ltx, "r__shader_set") == "realistic";
+                if (ImGui::Checkbox(tr("shader_set"), &on))
+                {
+                    std::string error;
+                    if (write_ltx_string(user_ltx, "r__shader_set", on ? "realistic" : "mods", error))
+                        ui::toast(ui::Tone::Info, tr("shader_set_saved"));
+                    else
+                        ui::toast(ui::Tone::Error, error);
+                }
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
+                ImGui::TextWrapped("%s", tr("shader_set_hint"));
+                ImGui::PopStyleColor();
+                ImGui::Dummy(ImVec2(0, 2 * sc()));
+            }
             {
                 // one switch for the whole realistic scope: true PiP and every part of it together
                 const fs::path user_ltx = game_dir() / "appdata" / "user.ltx";
@@ -1487,15 +1790,15 @@ namespace
                 ImGui::Dummy(ImVec2(0, 2 * sc()));
             }
             ImGui::EndDisabled();
-            if (ui::button(tr("saves"), ui::Kind::Secondary))
+            if (ui::button(tr("saves"), ui::Kind::Secondary, ImVec2(0, 0), nullptr, ui::Icon::Folder))
                 open_folder(game_dir() / "appdata" / "savedgames");
-            ImGui::SameLine();
-            if (ui::button(tr("logs"), ui::Kind::Secondary))
+            ui::beside(tr("logs"), ui::Icon::Folder);
+            if (ui::button(tr("logs"), ui::Kind::Secondary, ImVec2(0, 0), nullptr, ui::Icon::Folder))
                 open_folder(game_dir() / "appdata" / "logs");
-            ImGui::SameLine();
+            ui::beside(tr("shader_cache"), ui::Icon::Trash);
             // the running game reads the cache
             ImGui::BeginDisabled(a.busy());
-            if (ui::button(tr("shader_cache"), ui::Kind::Secondary, ImVec2(0, 0), tr("shader_cache_tip")))
+            if (ui::button(tr("shader_cache"), ui::Kind::Secondary, ImVec2(0, 0), tr("shader_cache_tip"), ui::Icon::Trash))
             {
                 std::string error;
                 if (clear_shader_cache(error))
@@ -1528,55 +1831,89 @@ namespace
         return t;
     }
 
-    void draw_notes(const std::string &notes)
+    void draw_notes(const std::string &notes, const std::string &tag)
     {
         if (notes.empty())
             return ImGui::TextDisabled("—");
-        size_t at = 0;
-        while (at <= notes.size())
+        // Markdown: a line that begins nothing of its own goes on with the one before it
+        struct Block
         {
-            size_t nl = notes.find('\n', at);
-            if (nl == std::string::npos)
-                nl = notes.size();
-            std::string line = notes.substr(at, nl - at);
-            at = nl + 1;
-            if (!line.empty() && line.back() == '\r')
-                line.pop_back();
-            size_t indent = line.find_first_not_of(' ');
+            char kind; // '#' heading, '-' bullet, ' ' paragraph
+            size_t indent;
+            std::string text;
+        };
+        std::vector<Block> blocks;
+        bool open = false; // the last block can go on
+        std::istringstream in(notes);
+        for (std::string line; std::getline(in, line);)
+        {
+            line.erase(line.find_last_not_of(" \r\t") + 1);
+            const size_t indent = line.find_first_not_of(' ');
             if (indent == std::string::npos)
             {
-                ImGui::Dummy(ImVec2(0, 2 * sc()));
+                open = false;
                 continue;
             }
             line.erase(0, indent);
             if (line[0] == '#')
             {
-                line.erase(0, line.find_first_not_of('#'));
-                line.erase(0, line.find_first_not_of(' '));
-                ImGui::Dummy(ImVec2(0, 4 * sc()));
-                ui::caps(md_inline(line).c_str(), ui::kAmber);
+                line.erase(0, line.find_first_not_of("# "));
+                blocks.push_back({'#', 0, line});
+                open = false;
             }
             else if (line.size() > 1 && (line[0] == '-' || line[0] == '*') && line[1] == ' ')
+                blocks.push_back({'-', indent, line.substr(2)}), open = true;
+            else if (open)
+                blocks.back().text += " " + line;
+            else
+                blocks.push_back({' ', indent, line}), open = true;
+        }
+        // lines no longer than is comfortable to read
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::min(ImGui::GetContentRegionAvail().x, 780 * sc()));
+        for (const Block &b : blocks)
+        {
+            const std::string text = md_inline(b.text);
+            if (b.kind == '#')
             {
-                // Indent(0) would mean the default width: always a positive one, a level per two spaces
-                const float iw = ImGui::GetStyle().IndentSpacing * float(1 + indent / 2);
+                if (text == tag) // the card has it already
+                    continue;
+                ImGui::Dummy(ImVec2(0, 4 * sc()));
+                ImGui::PushFont(ui::font(ui::Font::Strong));
+                ImGui::TextUnformatted(text.c_str());
+                ImGui::PopFont();
+                continue;
+            }
+            // Indent(0) would mean the default width: always a positive one, a level per two spaces
+            const float iw = b.kind == '-' ? ImGui::GetStyle().IndentSpacing * float(1 + b.indent / 2) : 0.f;
+            if (iw > 0)
+            {
                 ImGui::Indent(iw);
                 const ImVec2 p = ImGui::GetCursorScreenPos();
-                const float mid = p.y + ImGui::GetTextLineHeight() / 2;
-                ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x - 11 * sc(), mid - 1.5f * sc()), ImVec2(p.x - 8 * sc(), mid + 1.5f * sc()), ui::u32(ui::kText3));
-                ImGui::TextWrapped("%s", md_inline(line.substr(2)).c_str());
-                ImGui::Unindent(iw);
+                ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x - 11 * sc(), p.y + ImGui::GetTextLineHeight() / 2), 2 * sc(), ui::u32(ui::kAccent));
             }
-            else
-                ImGui::TextWrapped("%s", md_inline(line).c_str());
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::kSilver);
+            ImGui::TextUnformatted(text.c_str());
+            ImGui::PopStyleColor();
+            if (iw > 0)
+                ImGui::Unindent(iw);
         }
+        ImGui::PopTextWrapPos();
     }
 
-    void page_updates(App &a)
+    void page_updates(App &a, SDL_Window *window)
     {
         ui::page_header(tr("updates"), tr("updates_sub"));
+        card_gamma(a, window, ImGui::GetContentRegionAvail().x);
+        ImGui::Dummy(ImVec2(0, 10 * sc()));
+        const float row = ImGui::GetCursorPosY();
+        ImGui::SetCursorPosY(row + 8 * sc());
+        ImGui::PushFont(ui::font(ui::Font::H2));
+        ImGui::TextUnformatted(tr("engine_title"));
+        ImGui::PopFont();
+        ImGui::SameLine(0, 20 * sc());
+        ImGui::SetCursorPosY(row);
         ImGui::BeginDisabled(a.check.running);
-        if (ui::button(tr("check"), ui::Kind::Secondary))
+        if (ui::button(tr("check"), ui::Kind::Secondary, ImVec2(0, 0), nullptr, ui::Icon::Refresh))
             a.check_updates(true);
         ImGui::EndDisabled();
         if (a.check.running)
@@ -1588,8 +1925,9 @@ namespace
         ImGui::Dummy(ImVec2(0, 4 * sc()));
         if (!a.check.running && !a.check.ok && a.releases_loaded)
             progress_line(a.check);
-        progress_line(a.task);
-        if (a.releases_loaded && a.releases.empty())
+        if (!a.gamma_task)
+            progress_line(a.task);
+        if (a.releases_loaded && a.releases.empty() && a.check.ok)
             ImGui::TextColored(ui::kText2, "%s", tr("no_releases"));
         const auto local = installed_versions();
         const float w = ImGui::GetContentRegionAvail().x;
@@ -1607,11 +1945,11 @@ namespace
                 ImGui::SameLine(0, 14 * sc());
                 ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 3 * sc());
                 if (r.tag == a.cfg.version)
-                    ui::badge(tr("current"), ui::kAmber), ImGui::SameLine(0, 6 * sc());
+                    ui::badge(tr("current"), ui::kOk), ImGui::SameLine(0, 6 * sc());
                 else if (have)
                     ui::badge(tr("installed"), ui::kSilver), ImGui::SameLine(0, 6 * sc());
                 if (r.prerelease)
-                    ui::badge(tr("pre"), ui::kCopper), ImGui::SameLine(0, 6 * sc());
+                    ui::badge(tr("pre"), ui::kText2), ImGui::SameLine(0, 6 * sc());
                 ImGui::NewLine();
                 char meta[200];
                 snprintf(meta, sizeof meta, "%s  ·  %s  ·  %.0f MB", r.published.c_str(), r.asset_name.c_str(), double(r.size) / 1048576.0);
@@ -1622,7 +1960,7 @@ namespace
                 if (!have)
                 {
                     any = true;
-                    if (ui::button(tr("install"), i == 0 ? ui::Kind::Primary : ui::Kind::Secondary))
+                    if (ui::button(tr("install"), i == 0 ? ui::Kind::Primary : ui::Kind::Secondary, ImVec2(0, 0), nullptr, ui::Icon::Updates))
                         a.install(r);
                 }
                 else if (r.tag != a.cfg.version)
@@ -1639,7 +1977,7 @@ namespace
                 ImGui::EndDisabled();
                 if (any)
                     ImGui::SameLine();
-                if (ui::button(tr(open ? "notes_hide" : "notes_show"), ui::Kind::Ghost, ImVec2(0, 36 * sc())))
+                if (ui::button(tr(open ? "notes_hide" : "notes_show"), ui::Kind::Ghost, ImVec2(0, 40 * sc())))
                 {
                     if (open)
                         a.notes_open.erase(r.tag), a.notes_open.insert("-" + r.tag);
@@ -1649,7 +1987,7 @@ namespace
                 if (open)
                 {
                     ui::separator();
-                    draw_notes(r.notes);
+                    draw_notes(r.notes, r.tag);
                 }
             }
             ui::card_end();
@@ -1669,8 +2007,8 @@ namespace
         ImGui::BeginGroup();
         if (ui::card_begin("##project", cw, 0, tr("project")))
         {
-            ImGui::PushFont(ui::font(ui::Font::H2));
-            ImGui::TextUnformatted("X-RAY NATIVE");
+            ImGui::PushFont(ui::font(ui::Font::Strong));
+            ImGui::TextUnformatted("X-Ray Native");
             ImGui::PopFont();
             ImGui::PushStyleColor(ImGuiCol_Text, ui::kText2);
             ImGui::TextWrapped("%s", tr("about_text"));
@@ -1680,10 +2018,10 @@ namespace
             ui::field(tr("channel"), channel(a), lw, ui::kSilver);
             ui::field(tr("repo"), kRepo, lw, ui::kSilver);
             ImGui::Dummy(ImVec2(0, 4 * sc()));
-            if (ui::button(tr("source"), ui::Kind::Secondary))
+            if (ui::button(tr("source"), ui::Kind::Secondary, ImVec2(0, 0), nullptr, ui::Icon::Link))
                 SDL_OpenURL((std::string("https://github.com/") + kRepo).c_str());
-            ImGui::SameLine();
-            if (ui::button(tr("report_bug"), ui::Kind::Secondary))
+            ui::beside(tr("report_bug"), ui::Icon::Bug);
+            if (ui::button(tr("report_bug"), ui::Kind::Secondary, ImVec2(0, 0), nullptr, ui::Icon::Bug))
                 SDL_OpenURL((std::string("https://github.com/") + kRepo + "/issues").c_str());
         }
         ui::card_end();
@@ -1691,8 +2029,8 @@ namespace
         if (ui::card_begin("##licenses", cw, 0, tr("licenses")))
         {
             static const char *const parts[][2] = {{"X-Ray Monolith", "GSC Game World"}, {"Dear ImGui", "MIT"},     {"SDL 3", "zlib"},
-                                                   {"libarchive", "BSD-2-Clause"},     {"pugixml", "MIT"},        {"FidelityFX FSR", "MIT"},
-                                                   {"DirectXShaderCompiler", "LLVM / NCSA"}};
+                                                   {"libarchive", "BSD-2-Clause"},     {"pugixml", "MIT"},        {"FidelityFX FSR", "MIT"}, {"stalker-gamma-cli", "GPL-3.0"},
+                                                   {"DirectXShaderCompiler", "LLVM / NCSA"}, {"Exo 2, Golos Text", "OFL-1.1"}, {"Lucide", "ISC"}};
             for (const auto &p : parts)
                 ui::field(p[0], p[1], lw, ui::kSilver);
             const fs::path lic = versions_dir() / a.cfg.version / "share" / "licenses";
@@ -1715,7 +2053,7 @@ namespace
         {
             // the language names stay in their own language, so the switch is readable in either UI
             static const char *const codes[] = {"auto", "en", "ru"};
-            const char *names[] = {tr("lang_auto"), "English", g_cyrillic ? "Русский" : "Russian (no Cyrillic font)"};
+            const char *names[] = {tr("lang_auto"), "English", "Русский"};
             int cur = 0;
             for (int i = 0; i < 3; ++i)
                 if (a.cfg.lang == codes[i])
@@ -1730,17 +2068,17 @@ namespace
                 save_config(a.cfg);
                 apply_lang(a.cfg.lang);
             }
-            ui::field(tr("data_dir"), data_dir().string(), lw, ui::kSilver);
+            ui::field(tr("data_dir"), short_path(data_dir().string()), lw, ui::kSilver);
             ImGui::Dummy(ImVec2(0, 4 * sc()));
-            if (ui::button(tr("desktop"), ui::Kind::Secondary))
+            if (ui::button(tr("desktop"), ui::Kind::Secondary, ImVec2(0, 0), nullptr, ui::Icon::Add))
             {
                 if (install_desktop_entry())
                     ui::toast(ui::Tone::Success, tr("desktop_done"));
                 else
                     ui::toast(ui::Tone::Error, tr("desktop_fail"));
             }
-            ImGui::SameLine();
-            if (ui::button(tr("open_data"), ui::Kind::Secondary))
+            ui::beside(tr("open_data"), ui::Icon::Link);
+            if (ui::button(tr("open_data"), ui::Kind::Secondary, ImVec2(0, 0), nullptr, ui::Icon::Link))
                 open_folder(data_dir());
         }
         ui::card_end();
@@ -1807,6 +2145,11 @@ static const char kUsage[] =
     "  --overlay           rebuild the GAMMA mod overlay\n"
     "  --args \"<args>\"     game arguments added after -nointro from now on, e.g. --args -dbg;\n"
     "                      --args \"\" clears them\n"
+    "  --install-gamma <folder>  download and install Anomaly and GAMMA there (150 GB), or go on with an\n"
+    "                      interrupted installation; Ctrl+C stops it, the same command continues\n"
+    "  --check-gamma       list what changed in GAMMA since it was installed\n"
+    "  --update-gamma      update GAMMA; your mod list, MCM and game settings are kept\n"
+    "  --save-space        before the two above: delete the archives after unpacking (100 GB)\n"
     "  --play              start the game (rebuilds the overlay first when the mod list changed)\n"
     "Options run in the order given, e.g. --gamma ~/Games/gamma --install --play\n";
 
@@ -1821,9 +2164,46 @@ static int command_line(int argc, char **argv)
         if (!v.empty())
             cfg.version = v.front(), save_config(cfg);
     }
+    static gamma::State gamma_state;
+    gamma::Options gamma_options;
+    gamma_options.save_space = cfg.gamma_save_space;
     for (int i = 1; i < argc; ++i)
     {
         const std::string a = argv[i];
+        if (a == "--save-space")
+        {
+            gamma_options.save_space = true;
+            continue;
+        }
+        if (a == "--check-gamma" || a == "--update-gamma" || (a == "--install-gamma" && i + 1 < argc))
+        {
+            if (a != "--install-gamma" && (cfg.anomaly_dir.empty() || cfg.mo2_dir.empty()))
+                return fprintf(stderr, "GAMMA/Anomaly folders not set: --gamma <folder> first\n"), 1;
+            // the browser's pass for ModDB, as stalker-gamma-cli names it
+            if (const char *c = getenv("STALKER_GAMMA_CF_COOKIE"), *u = getenv("STALKER_GAMMA_USER_AGENT"); c && u)
+                gamma_options.cookie = c, gamma_options.user_agent = u;
+            signal(SIGINT, [](int) { gamma_state.cancel = true; });
+            Task task;
+            const std::string folder = a == "--install-gamma" ? argv[++i] : "";
+            const bool ok = run_task(task, [&] {
+                if (a == "--check-gamma")
+                    gamma::check(task, cfg, gamma_state);
+                else if (a == "--update-gamma")
+                    gamma::update(task, cfg, gamma_options, gamma_state);
+                else
+                    gamma::install(task, cfg, folder, gamma_options, gamma_state);
+            });
+            signal(SIGINT, SIG_DFL);
+            if (!ok)
+                return 1;
+            if (a == "--check-gamma")
+            {
+                for (const gamma::Change &c : gamma_state.changes)
+                    printf("%-8s  %s  %s -> %s\n", c.status.c_str(), c.name.c_str(), c.from.c_str(), c.to.c_str());
+                printf("%zu changes\n", gamma_state.changes.size());
+            }
+            continue;
+        }
         if (a == "--gamma" && i + 1 < argc)
         {
             std::string error;
@@ -1985,20 +2365,8 @@ int main(int argc, char **argv)
     };
     float scale = 1.f, density = 1.f;
     ui_scales(scale, density);
-    bool cyrillic = false;
-    const std::string font = find_font(cyrillic);
-    g_cyrillic = cyrillic;
-    if (font.empty())
-    {
-        fprintf(stderr, "no TrueType font found (install fonts-dejavu or noto-fonts)\n");
-        return 1;
-    }
-    const std::string bold_font = find_bold_font(font);
-    if (!ui::load_fonts(font, bold_font, scale, density))
-    {
-        fprintf(stderr, "cannot load the font %s\n", font.c_str());
-        return 1;
-    }
+    if (!ui::load_fonts(scale, density))
+        return fprintf(stderr, "cannot load the built-in fonts\n"), 1;
     ui::apply_style();
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
@@ -2016,6 +2384,8 @@ int main(int argc, char **argv)
     }
     app.check_updates();
     app.start_probe();
+    if (!app.cfg.mo2_dir.empty() && fs::exists(data_dir() / "gamma-tool" / "settings")) // GAMMA is kept up to date from here
+        app.check_gamma(false);
 
     // XR_LAUNCHER_SCREENSHOT=<file.bmp>: render a few frames, save the window, exit (docs, tests);
     // XR_LAUNCHER_PAGE=mods|updates|settings picks the page.
@@ -2028,7 +2398,7 @@ int main(int argc, char **argv)
                                                  : App::Home;
     // XR_LAUNCHER_INPUT=<file>: scripted input for UI tests, one event per line, "<frame> <event> ...":
     //   move x y | down x y | up x y (left button) | rdown x y | rup x y | wheel dy | key <SDL key name>
-    //   | ctrl 0/1 | shift 0/1 | shot <file.bmp> | drop <archive> | quit      (x, y in window coordinates)
+    //   | ctrl 0/1 | shift 0/1 | shot <file.bmp> | drop <archive> | gamma <folder> | quit      (x, y in window coordinates)
     struct ScriptedInput
     {
         int frame;
@@ -2124,6 +2494,14 @@ int main(int argc, char **argv)
                 app.page = App::Mods;
                 app.mods.offer_archive(si.a);
             }
+            else if (si.what == "report") // shows a crash report from a file
+            {
+                std::lock_guard<std::mutex> g(app.pick_lock);
+                std::ifstream report(si.a);
+                app.crash.assign(std::istreambuf_iterator<char>(report), {});
+            }
+            else if (si.what == "gamma") // the folder dialog's answer
+                on_gamma_folder(&app, std::array<const char *, 2>{si.a.c_str(), nullptr}.data(), 0);
             else if (si.what == "quit")
                 quit = true;
         }
@@ -2146,8 +2524,7 @@ int main(int argc, char **argv)
                 if (s != scale || d != density)
                 {
                     scale = s, density = d;
-                    if (!ui::load_fonts(font, bold_font, scale, density))
-                        fprintf(stderr, "cannot reload the font %s\n", font.c_str());
+                    ui::load_fonts(scale, density);
                     ui::apply_style();
                     ImGui_ImplSDLRenderer3_DestroyFontsTexture(); // rebuilt by the next NewFrame
                 }
@@ -2196,7 +2573,14 @@ int main(int argc, char **argv)
             }
             app.mods.load(app.cfg, true); // the page held the old place open
         }
+        {
+            std::lock_guard<std::mutex> g(app.pick_lock);
+            if (!app.picked_gamma.empty() && !app.busy())
+                app.gamma_target.swap(app.picked_gamma);
+            app.picked_gamma.clear();
+        }
         app.poll_check();
+        app.poll_gamma();
         app.poll_probe();
         app.notify();
         if (!app.task.running && app.want_play_after_overlay && app.task.ok)
@@ -2221,7 +2605,7 @@ int main(int argc, char **argv)
         ImGui::PopStyleVar();
         ui::page_begin(int(app.page));
         if (app.page == App::Home)
-            page_home(app);
+            page_home(app, window);
         else if (app.page == App::Game)
             page_game(app, window);
         else if (app.page == App::Mods)
@@ -2230,13 +2614,14 @@ int main(int argc, char **argv)
             app.mods.draw(app.cfg, app.busy(), scale);
         }
         else if (app.page == App::Updates)
-            page_updates(app);
+            page_updates(app, window);
         else
             page_about(app);
         ui::page_end();
         ImGui::Dummy(ImVec2(0, 8 * scale));
         ImGui::EndChild();
         ImGui::End();
+        gamma_dialog(app);
         ui::draw_toasts();
 
         std::string crash_text;
@@ -2247,23 +2632,23 @@ int main(int argc, char **argv)
         if (!crash_text.empty())
             ImGui::OpenPopup("crash");
         ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x * 0.8f, io.DisplaySize.y * 0.75f));
-        if (ImGui::BeginPopupModal("crash", nullptr, ImGuiWindowFlags_NoResize))
+        if (ImGui::BeginPopupModal("crash", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar))
         {
             ImGui::TextWrapped("%s", tr("crash"));
-            ImGui::BeginChild("##report", ImVec2(0, -50 * scale), ImGuiChildFlags_Borders);
+            ImGui::BeginChild("##report", ImVec2(0, -56 * scale), ImGuiChildFlags_Borders);
             ImGui::TextUnformatted(crash_text.c_str());
             ImGui::EndChild();
             // the short form fits one Discord message; the full report goes as the crash_*.log file
-            if (ImGui::Button(tr("copy_discord")))
+            if (ui::button(tr("copy_discord")))
                 SDL_SetClipboardText(crash_summary(crash_text).c_str());
             ImGui::SameLine();
-            if (ImGui::Button(tr("copy")))
+            if (ui::button(tr("copy")))
                 SDL_SetClipboardText(crash_text.c_str());
             ImGui::SameLine();
-            if (ImGui::Button(tr("open_logs")))
+            if (ui::button(tr("open_logs")))
                 open_folder(game_dir() / "appdata" / "logs");
             ImGui::SameLine();
-            if (ImGui::Button(tr("close")))
+            if (ui::button(tr("close")))
             {
                 std::lock_guard<std::mutex> g(app.pick_lock);
                 app.crash.clear();
@@ -2273,7 +2658,7 @@ int main(int argc, char **argv)
         }
 
         ImGui::Render();
-        SDL_SetRenderDrawColor(renderer, 16, 18, 20, 255);
+        SDL_SetRenderDrawColor(renderer, 17, 17, 18, 255);
         SDL_RenderClear(renderer);
         // ImGui draws in window coordinates; a high-density window has more pixels than that (the backend
         // scales only the clip rectangles, so without this the UI filled a corner and was cut off oddly)

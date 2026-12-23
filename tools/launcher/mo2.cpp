@@ -4,6 +4,7 @@
 #include <linux/fs.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <strings.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -396,6 +397,17 @@ namespace launcher::mo2
         }
         std::reverse(out.entries.begin(), out.entries.end());
         return true;
+    }
+
+    std::string folder_name(const fs::path &mods, const std::string &name)
+    {
+        std::error_code ec;
+        if (fs::exists(mods / name, ec))
+            return name;
+        for (const auto &e : fs::directory_iterator(mods, ec))
+            if (const std::string on_disk = e.path().filename().string(); strcasecmp(on_disk.c_str(), name.c_str()) == 0)
+                return on_disk;
+        return name;
     }
 
     std::string format_modlist(const ModList &list)
@@ -793,8 +805,18 @@ namespace launcher::mo2
         std::error_code ec;
         // without mods/ every mod would look missing and the next save would drop them all from the list
         mods_dir_gone = fs::is_directory(instance.mods_dir(), ec) ? fs::path() : instance.mods_dir();
+        std::set<std::string> listed;
+        for (const Entry &e : list.entries)
+            listed.insert(e.name);
         for (size_t i = 0; i < list.entries.size(); ++i)
-            missing[i] = list.entries[i].state != '*' && !fs::is_directory(instance.mods_dir() / list.entries[i].name, ec);
+        {
+            Entry &e = list.entries[i];
+            if (e.state == '*')
+                continue;
+            if (const std::string on_disk = folder_name(instance.mods_dir(), e.name); listed.insert(on_disk).second)
+                e.name = on_disk;
+            missing[i] = !fs::is_directory(instance.mods_dir() / e.name, ec);
+        }
         return true;
     }
 

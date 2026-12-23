@@ -8,6 +8,8 @@
 local views = {
 	{"clear_noon", 12, "w_clear1"}, {"overcast", 13, "w_cloudy3"}, {"rain", 12, "w_rain3"},
 	{"after_rain", 15, "w_partly1"}, {"dusk", 20, "w_clear1"}, {"night", 1, "w_clear1"},
+	-- the night sky: clear with sky shots in four directions, partly cloudy, shut by rain clouds
+	{"stars", 1, "w_clear1", sky = true}, {"stars_partly", 1, "w_partly1", sky = true}, {"stars_rain", 1, "w_rain3"},
 }
 local dirs = {{"horizon", -0.05}, {"ground", 0.35}}
 local t0, next_t, stage, n, home
@@ -20,6 +22,13 @@ local function set_view(hour, weather)
 	level.change_game_time(0, (hour - level.get_time_hours()) % 24, 0)
 	-- after the time change, so the weather cycle does not replace it
 	level.set_weather(weather, true)
+	-- wetness builds up over minutes of rain: give the wet views their state at once
+	if level.set_rain_wetness then level.set_rain_wetness((string.find(weather, "rain") or weather == "w_partly1") and 1 or 0) end
+end
+-- VIEWS_ONLY="rain,clear_noon": only these views (quick checks)
+local only = os.getenv("VIEWS_ONLY") or "clear_noon,overcast,rain,after_rain,dusk,night" -- the stars only on request
+if only then
+	for i = #views, 1, -1 do if not string.find("," .. only .. ",", "," .. views[i][1] .. ",", 1, true) then table.remove(views, i) end end
 end
 local function update()
 	local now = time_global()
@@ -50,7 +59,7 @@ local function update()
 		if #queue == 0 and not v.done then
 			set_view(v[2], v[3]); v.done = true
 			for _, d in ipairs(dirs) do table.insert(queue, {v[1], d[1], d[2]}) end
-			if around_views and (v[1] == "clear_noon" or v[1] == "dusk") then
+			if v.sky or (around_views and (v[1] == "clear_noon" or v[1] == "dusk")) then
 				for _, d in ipairs(around) do table.insert(queue, {v[1], d[1], d[2], yaw = d[3]}) end
 			end
 			if debug_views and v[1] == "clear_noon" then

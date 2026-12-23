@@ -1,0 +1,78 @@
+-- Light in the air (test fixture only, not part of GAMMA). Active only while appdata\air_shots.txt exists; its text is
+-- "<weather> <hour> [console command]". At the edges of roofs (places as in zz_bounce_shots) it looks around in six
+-- directions a little upwards: beams show against the sun. "[air_shots] <n> <place>_<direction>", then quits.
+local t0, next_t, stage, spots, n = nil, nil, 0, {}, 0
+local LIMIT = 4
+local function log(s) printf("[air_shots] %s", s) end
+local function free_above(p, range)
+	local r = ray_pick()
+	r:set_position(vector():set(p.x, p.y + 1.2, p.z))
+	r:set_direction(vector():set(0, 1, 0))
+	r:set_range(range); r:set_flags(2); r:set_ignore_object(db.actor)
+	return r:query() and r:get_distance() or nil
+end
+local function clear_between(a, b)
+	local d = vector():set(b.x - a.x, b.y - a.y, b.z - a.z); local len = d:magnitude(); d:normalize()
+	local r = ray_pick(); r:set_position(vector():set(a.x, a.y + 1.4, a.z)); r:set_direction(d); r:set_range(len); r:set_flags(2); r:set_ignore_object(db.actor)
+	return not r:query()
+end
+local function find()
+	local c = db.actor:position()
+	local seen = {}
+	for a = 0, 23 do for d = 6, 90, 3 do
+		local yaw = a * math.pi / 12
+		local id = level.vertex_id(vector():set(c.x + math.sin(yaw) * d, c.y, c.z + math.cos(yaw) * d))
+		if id < 4294967295 and not seen[id] then
+			seen[id] = true
+			local p = level.vertex_position(id)
+			local h = free_above(p, 60)
+			if h and h > 1.3 and h < 7 then
+				for k = 0, 7 do
+					local y2 = k * math.pi / 4
+					local o = level.vertex_position(level.vertex_id(vector():set(p.x + math.sin(y2) * 6, p.y, p.z + math.cos(y2) * 6)))
+					local far = o:distance_to(p)
+					if far > 4 and far < 8 and math.abs(o.y - p.y) < 0.6 and not free_above(o, 60) and clear_between(o, p) then
+						local near = false
+						for _, s in ipairs(spots) do if s.p:distance_to(p) < 14 then near = true end end
+						if not near then table.insert(spots, {p = p, o = o}) end
+						break
+					end
+				end
+			end
+		end
+		if #spots >= LIMIT then return end
+	end end
+end
+local weather, hour, command = "w_clear1", 9, nil
+local place, dir, cur = 0, 0, nil
+local function con(c) get_console():execute(c) end
+local function update()
+	local now = time_global()
+	db.actor.health = 1
+	if not t0 then t0 = now; next_t = now + 8000; return end
+	if now < next_t then return end
+	if stage == 0 then
+		level.change_game_time(0, (hour - level.get_time_hours()) % 24, 0); level.set_weather(weather, true)
+		if command then con(command) end
+		find(); log("spots " .. #spots); con("r__gpu_pass_stats 1"); stage = 1; next_t = now + 3000
+	elseif stage == 1 then
+		if dir == 0 then
+			cur = table.remove(spots, 1); place = place + 1
+			if not cur or place > 3 then log("done"); con("quit"); return end
+			db.actor:set_actor_position(cur.p)
+		end
+		db.actor:set_actor_direction(dir * math.pi / 3, -0.12)
+		stage = 2; next_t = now + (dir == 0 and 3500 or 1500)
+	else
+		n = n + 1; con("screenshot 0"); log(string.format("%d p%d_d%d", n, place, dir * 60))
+		dir = (dir + 1) % 6; stage = 1; next_t = now + 900
+	end
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "air_shots.txt", "r")
+	if not f then return end
+	local a, b, c = (f:read("*l") or ""):match("^(w_%S+)%s*(%d*)%s*(.*)$"); f:close()
+	weather = a or weather; hour = tonumber(b) or hour
+	if c and c ~= "" then command = c end
+	RegisterScriptCallback("actor_on_update", update)
+end

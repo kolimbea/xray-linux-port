@@ -1,0 +1,37 @@
+-- Lightning (test fixture only, not part of GAMMA). Active only while appdata\storm_shots.txt exists; its text is
+-- "<weather> <hour> <shots>". Looks at the horizon outdoors and takes a screenshot every 120 ms, then quits.
+local t0, next_t, n, stage = nil, nil, 0, 0
+local weather, hour, shots = "w_heavy_storm", 1, 250
+local function update()
+	local now = time_global()
+	db.actor.health = 1
+	if not t0 then
+		t0 = now; next_t = now + 6000
+		local best
+		for _, sm in pairs(SIMBOARD.smarts_by_names) do
+			if alife():level_name(game_graph():vertex(sm.m_game_vertex_id):level_id()) == level.name() and (not best or sm.position.z > best.position.z) then best = sm end
+		end
+		if best then db.actor:set_actor_position(best.position) end
+		return
+	end
+	if now < next_t then return end
+	if stage == 0 then
+		level.change_game_time(0, (hour - level.get_time_hours()) % 24, 0); level.set_weather(weather, true)
+		db.actor:set_actor_direction(0, 0.05)
+		stage = 1; next_t = now + 9000
+		return
+	end
+	get_console():execute("screenshot 1")
+	n = n + 1; next_t = now + 120
+	if n >= shots then
+		printf("[storm_shots] done"); UnregisterScriptCallback("actor_on_update", update); get_console():execute("quit")
+	end
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "storm_shots.txt", "r")
+	if not f then return end
+	local s = f:read("*a") or ""; f:close()
+	local w, h, c = s:match("(%S+)%s+(%d+)%s+(%d+)")
+	if w then weather, hour, shots = w, tonumber(h), tonumber(c) end
+	RegisterScriptCallback("actor_on_update", update)
+end

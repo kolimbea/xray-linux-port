@@ -1,0 +1,65 @@
+-- Gear shots (test fixture only, not part of GAMMA). Active only while appdata\gear_shots.txt exists.
+-- Outdoors: a rifle in hand at clear noon, in rain, aimed down its sights; then at night the torch on a wall and the
+-- night vision tubes (set through the console as Beef's NVG does). "[gear_shots] <n> <name>" per screenshot, then quits.
+local step, next_t, n = 0, nil, 0
+local wpn = "wpn_ak74"
+local function con(s) get_console():execute(s) end
+local function log(s) printf("[gear_shots] %s", s) end
+local function weather(hour, w, wet)
+	level.change_game_time(0, (hour - level.get_time_hours()) % 24, 0)
+	level.set_weather(w, true)
+	if level.set_rain_wetness then level.set_rain_wetness(wet) end
+end
+local function key(k, down)
+	if down then level.press_action(bind_to_dik(k)) else level.release_action(bind_to_dik(k)) end
+end
+local function shot(name)
+	n = n + 1; con("screenshot 0"); log(n .. " " .. name)
+end
+local steps = {
+	{3000, function()
+		alife_create_item(wpn, db.actor)
+		alife_create_item("device_torch_dummy", db.actor)
+		local best
+		for _, sm in pairs(SIMBOARD.smarts_by_names) do
+			if alife():level_name(game_graph():vertex(sm.m_game_vertex_id):level_id()) == level.name() and (not best or sm.position.z > best.position.z) then best = sm end
+		end
+		if best then db.actor:set_actor_position(best.position) end
+		db.actor:set_actor_direction(0, 0.05)
+	end},
+	{9000, function()
+		local w = db.actor:object(wpn)
+		local lamp = db.actor:object("device_torch_dummy")
+		if lamp then db.actor:move_to_slot(lamp, 10) end
+		if w then db.actor:move_to_slot(w, 2); db.actor:activate_slot(2); w:set_ammo_elapsed(30) end
+		weather(12, "w_clear1", 0)
+	end},
+	{1200, function() shot("noon_hip") end},
+	{1800, function() key(key_bindings.kWPN_ZOOM, true) end},
+	{1200, function() shot("noon_aim") end},
+	{9000, function() key(key_bindings.kWPN_ZOOM, false); weather(12, "w_rain3", 1) end},
+	{1200, function() shot("rain_hip") end},
+	{7000, function() weather(1, "w_clear1", 0); db.actor:set_actor_direction(0.5, 0.05) end},
+	{1200, function() shot("night_dark") end},
+	{5000, function() key(key_bindings.kTORCH, true); key(key_bindings.kTORCH, false) end},
+	{1200, function() shot("night_torch") end},
+	{5000, function() key(key_bindings.kTORCH, true); key(key_bindings.kTORCH, false); con("r__nightvision 2"); con("shader_param_8 (2.20,10.4,30.0,10.0)"); con("shader_param_7 (100.0,0.5,0.0,0.0)") end},
+	{1200, function() shot("night_nvg") end},
+	{500, function() con("r__nightvision 0"); con("shader_param_8 (0,0,0,0)"); log("done"); con("quit") end},
+}
+local function update()
+	local now = time_global()
+	if not next_t then next_t = now + 8000; return end
+	if now < next_t then return end
+	step = step + 1
+	local s = steps[step]
+	if not s then return end
+	s[2]()
+	next_t = time_global() + s[1]
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "gear_shots.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end

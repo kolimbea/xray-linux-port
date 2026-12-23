@@ -1,0 +1,72 @@
+-- Roof shots (test fixture only, not part of GAMMA). Active only while appdata\roof_shots.txt exists.
+-- Looks for places with a roof 2.5 to 8 m overhead and open sky a few metres away, stands in the open in full rain and
+-- looks at the edge: the ground under the roof has to stay dry, walls get streaks. "[roof_shots] <n> <name>", then quits.
+local t0, next_t, stage, spots, n = nil, nil, 0, {}, 0
+local LIMIT = 4
+local function log(s) printf("[roof_shots] %s", s) end
+local function free_above(p, range)
+	local r = ray_pick()
+	r:set_position(vector():set(p.x, p.y + 1.2, p.z))
+	r:set_direction(vector():set(0, 1, 0))
+	r:set_range(range); r:set_flags(2); r:set_ignore_object(db.actor)
+	return r:query() and r:get_distance() or nil
+end
+local function clear_between(a, b)
+	local d = vector():set(b.x - a.x, b.y - a.y, b.z - a.z); local len = d:magnitude(); d:normalize()
+	local r = ray_pick(); r:set_position(vector():set(a.x, a.y + 1.4, a.z)); r:set_direction(d); r:set_range(len); r:set_flags(2); r:set_ignore_object(db.actor)
+	return not r:query()
+end
+local function find()
+	local c = db.actor:position()
+	local seen = {}
+	for a = 0, 23 do for d = 6, 90, 3 do
+		local yaw = a * math.pi / 12
+		local id = level.vertex_id(vector():set(c.x + math.sin(yaw) * d, c.y, c.z + math.cos(yaw) * d))
+		if id < 4294967295 and not seen[id] then
+			seen[id] = true
+			local p = level.vertex_position(id)
+			local h = free_above(p, 60)
+			if h and h > 1.3 and h < 7 then
+				for k = 0, 7 do
+					local y2 = k * math.pi / 4
+					local o = level.vertex_position(level.vertex_id(vector():set(p.x + math.sin(y2) * 6, p.y, p.z + math.cos(y2) * 6)))
+					local far = o:distance_to(p)
+					if far > 4 and far < 8 and math.abs(o.y - p.y) < 0.6 and not free_above(o, 60) and clear_between(o, p) then
+						local near = false
+						for _, s in ipairs(spots) do if s.p:distance_to(p) < 14 then near = true end end
+						if not near then table.insert(spots, {p = p, o = o}) end
+						break
+					end
+				end
+			end
+		end
+		if #spots >= LIMIT then return end
+	end end
+end
+local function update()
+	local now = time_global()
+	db.actor.health = 1
+	if not t0 then t0 = now; next_t = now + 8000; return end
+	if now < next_t then return end
+	if stage == 0 then
+		level.change_game_time(0, (12 - level.get_time_hours()) % 24, 0); level.set_weather("w_rain3", true)
+		if level.set_rain_wetness then level.set_rain_wetness(1) end
+		find(); log("spots " .. #spots); stage = 1; next_t = now + 1000
+	elseif stage == 1 then
+		local s = table.remove(spots, 1)
+		if not s then log("done"); get_console():execute("quit"); return end
+		db.actor:set_actor_position(s.o)
+		db.actor:set_actor_direction(math.atan2(s.p.x - s.o.x, s.p.z - s.o.z), 0.18)
+		log(string.format("at %.1f %.1f %.1f", s.o.x, s.o.y, s.o.z))
+		stage = 2; next_t = now + 5000
+	else
+		n = n + 1; get_console():execute("screenshot 0"); log(n .. " roof")
+		stage = 1; next_t = now + 1200
+	end
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "roof_shots.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end

@@ -26,6 +26,7 @@ namespace launcher
                                     "Списки лаунчера заменяются списками MO2 (старые уходят в корзину лаунчера). Ваш MO2 не меняется."}},
                 {"keep_lists", {"Keep the launcher's", "Оставить свои"}},
                 {"profile", {"Profile", "Профиль"}},
+                {"profile_menu", {"Profile: new, copy, rename, remove, restore", "Профиль: новый, копия, имя, удаление, восстановление"}},
                 {"new", {"New", "Новый"}},
                 {"copy", {"Copy", "Копия"}},
                 {"rename", {"Rename", "Переименовать"}},
@@ -174,7 +175,7 @@ namespace launcher
         }
 
         // the launcher's tokens (ui.h): separators in the accent, missing mods as failures, native-only layers neutral
-        const ImVec4 kSepColor = ui::kAmber, kMissing = ui::kError, kNative = ui::kSilver;
+        const ImVec4 kNotice = ui::kAccent, kMissing = ui::kError, kNative = ui::kSilver;
 
         std::string lower(std::string s)
         {
@@ -182,7 +183,7 @@ namespace launcher
             return s;
         }
 
-        const ImVec4 kWins(0.45f, 0.80f, 0.40f, 1.f), kLoses(0.92f, 0.42f, 0.36f, 1.f);
+        const ImVec4 kWins = ui::kOk, kLoses = ui::kError;
 
         // MO2's conflict flag of a row: wins = up (green), loses = down (red), every file lost = a cross
         void draw_conflict_flag(uint32_t files, uint32_t won, uint32_t lost)
@@ -193,28 +194,19 @@ namespace launcher
             if (won == 0 && lost == 0)
                 return;
             ImDrawList *dl = ImGui::GetWindowDrawList();
-            const float s = h * 0.32f, cy = p.y + h * 0.5f;
-            const ImU32 g = ImGui::GetColorU32(kWins), r = ImGui::GetColorU32(kLoses);
+            const float s = h * 0.8f, cy = p.y + h * 0.5f;
             const char *tip = nullptr;
             if (lost == files)
             {
-                const float cx = p.x + h * 0.8f;
-                dl->AddLine(ImVec2(cx - s, cy - s), ImVec2(cx + s, cy + s), r, 2.f);
-                dl->AddLine(ImVec2(cx - s, cy + s), ImVec2(cx + s, cy - s), r, 2.f);
+                ui::icon(dl, ui::Icon::Cross, ImVec2(p.x + h * 0.8f, cy), s, ui::u32(kLoses));
                 tip = t("flag_redundant");
             }
             else
             {
                 if (won)
-                {
-                    const float cx = p.x + h * 0.4f;
-                    dl->AddTriangleFilled(ImVec2(cx, cy - s), ImVec2(cx + s, cy + s), ImVec2(cx - s, cy + s), g);
-                }
+                    ui::icon(dl, ui::Icon::Up, ImVec2(p.x + h * 0.4f, cy), s, ui::u32(kWins));
                 if (lost)
-                {
-                    const float cx = p.x + h * 1.2f;
-                    dl->AddTriangleFilled(ImVec2(cx - s, cy - s), ImVec2(cx + s, cy - s), ImVec2(cx, cy + s), r);
-                }
+                    ui::icon(dl, ui::Icon::Down, ImVec2(p.x + h * 1.2f, cy), s, ui::u32(kLoses));
                 tip = won && lost ? t("flag_both") : won ? t("flag_wins") : t("flag_loses");
             }
             if (ImGui::IsItemHovered())
@@ -546,8 +538,9 @@ namespace launcher
         }
         auto &entries = profile.list.entries;
         // denser than the other pages: a list of ~800 rows, as in MO2
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8 * scale, 3 * scale));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6 * scale, 5 * scale));
+        const float bar = 38 * scale; // the height of the toolbar's controls
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8 * scale, 4 * scale));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8 * scale, 6 * scale));
         struct PopStyle
         {
             ~PopStyle() { ImGui::PopStyleVar(2); }
@@ -556,10 +549,9 @@ namespace launcher
         // ---- profile bar ----
         const auto names = instance.profiles();
         ImGui::BeginDisabled(busy);
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(t("profile"));
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(220 * scale);
+        const auto tall = [bar] { ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x * 1.5f, (bar - ImGui::GetFontSize()) / 2)); };
+        ImGui::SetNextItemWidth(260 * scale);
+        tall();
         if (ImGui::BeginCombo("##profile", cfg.profile.c_str()))
         {
             for (const auto &n : names)
@@ -570,41 +562,46 @@ namespace launcher
                 }
             ImGui::EndCombo();
         }
+        ImGui::PopStyleVar();
+        ImGui::SetItemTooltip("%s", t("profile"));
         ImGui::SameLine();
+        const char *next = nullptr; // opened from here: a popup belongs to the window that opens it
         auto ask_name = [&](int action, const std::string &initial) {
             name_action = action;
             snprintf(name_buf, sizeof name_buf, "%s", initial.c_str());
-            ImGui::OpenPopup("##profile_name");
+            next = "##profile_name";
         };
-        if (ImGui::Button(t("new")))
-            ask_name(1, "");
-        ImGui::SameLine();
-        if (ImGui::Button(t("copy")))
-            ask_name(2, cfg.profile + " 2");
-        ImGui::SameLine();
-        if (ImGui::Button(t("rename")))
-            ask_name(3, cfg.profile);
-        ImGui::SameLine();
-        ImGui::BeginDisabled(names.size() <= 1);
-        if (ImGui::Button(t("remove")))
-            ImGui::OpenPopup("##remove_profile");
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        if (ImGui::Button(t("restore")))
-            ImGui::OpenPopup("##restore");
+        if (ui::button("##profile_menu", ui::Kind::Secondary, ImVec2(bar, bar), t("profile_menu"), ui::Icon::More))
+            ImGui::OpenPopup("##profile_actions");
+        if (ImGui::BeginPopup("##profile_actions"))
+        {
+            if (ImGui::MenuItem(t("new")))
+                ask_name(1, "");
+            if (ImGui::MenuItem(t("copy")))
+                ask_name(2, cfg.profile + " 2");
+            if (ImGui::MenuItem(t("rename")))
+                ask_name(3, cfg.profile);
+            if (ImGui::MenuItem(t("restore")))
+                next = "##restore";
+            ImGui::Separator();
+            if (ImGui::MenuItem(t("remove"), nullptr, false, names.size() > 1))
+                next = "##remove_profile";
+            ImGui::EndPopup();
+        }
+        if (next)
+            ImGui::OpenPopup(next);
         ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::BeginDisabled(worker_busy); // the worker uses the scan cache
-        if (ImGui::Button(t("refresh")))
+        if (ui::button("##refresh", ui::Kind::Secondary, ImVec2(bar, bar), t("refresh_tip"), ui::Icon::Refresh))
         {
             scan_cache.clear();
             load(cfg, true);
         }
-        ImGui::SetItemTooltip("%s", t("refresh_tip"));
         ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::BeginDisabled(busy);
-        if (ImGui::Button(t("install_archive")))
+        if (ui::button(t("install_archive"), ui::Kind::Secondary, ImVec2(0, bar), t("drop_hint"), ui::Icon::Add))
         {
             static const SDL_DialogFileFilter filters[] = {{"Archives", "zip;7z;rar;tar;tgz;gz;xz;zst;bz2"}};
             const std::string where = instance.downloads_dir().string();
@@ -615,7 +612,6 @@ namespace launcher
                 },
                 this, nullptr, filters, 1, where.c_str(), false);
         }
-        ImGui::SetItemTooltip("%s", t("drop_hint"));
         ImGui::EndDisabled();
         if (job_busy)
         {
@@ -708,7 +704,7 @@ namespace launcher
         {
             // a GAMMA update or a change in MO2 itself: the copy's lists are the launcher's until asked
             ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(kSepColor, "%s", t("lists_changed"));
+            ImGui::TextColored(kNotice, "%s", t("lists_changed"));
             ImGui::SameLine();
             ImGui::BeginDisabled(busy);
             std::string err;
@@ -737,27 +733,27 @@ namespace launcher
             return;
 
         // ---- search and filter ----
-        ImGui::SetNextItemWidth(300 * scale);
+        ImGui::SetNextItemWidth(260 * scale);
+        tall();
         ImGui::InputTextWithHint("##search", t("search"), search, sizeof search);
+        ImGui::PopStyleVar();
         ImGui::SameLine();
-        ImGui::RadioButton(t("all"), &filter, 0);
+        ui::segmented("##filter", filter, {t("all"), t("enabled"), t("disabled")}, bar);
         ImGui::SameLine();
-        ImGui::RadioButton(t("enabled"), &filter, 1);
-        ImGui::SameLine();
-        ImGui::RadioButton(t("disabled"), &filter, 2);
-        ImGui::SameLine();
-        if (ImGui::SmallButton(t("collapse_all")))
+        if (ui::button("##fold_all", ui::Kind::Secondary, ImVec2(bar, bar), t("collapse_all"), ui::Icon::Fold))
             for (const auto &e : entries)
                 if (e.separator())
                     collapsed.insert(e.name);
         ImGui::SameLine();
-        if (ImGui::SmallButton(t("expand_all")))
+        if (ui::button("##unfold_all", ui::Kind::Secondary, ImVec2(bar, bar), t("expand_all"), ui::Icon::Unfold))
             collapsed.clear();
         size_t n_mods = 0, n_on = 0;
         for (const auto &e : entries)
             if (!e.separator())
                 ++n_mods, n_on += e.enabled();
-        ImGui::TextDisabled(t("summary"), n_mods, n_on);
+        ImGui::SameLine(0, 16 * scale);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (bar - ImGui::GetTextLineHeight()) / 2);
+        ImGui::TextColored(ui::kText2, t("summary"), n_mods, n_on);
         ImGui::SetItemTooltip("%s", t("drag_hint"));
         if (!notice.empty())
             ImGui::TextColored(kNative, "%s", notice.c_str());
@@ -831,17 +827,18 @@ namespace launcher
                 }
         }
 
-        const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY |
+        const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
                                    ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit;
-        ImGui::BeginChild("##left", ImVec2(ImGui::GetContentRegionAvail().x * 0.55f, -native_h));
+        ImGui::BeginChild("##left", ImVec2(ImGui::GetContentRegionAvail().x * 0.57f, -native_h));
         if (ImGui::BeginTable("##mods", 5, tf))
         {
             ImGui::TableSetupScrollFreeze(0, 1);
             ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 28 * scale);
             ImGui::TableSetupColumn(t("mod"), ImGuiTableColumnFlags_WidthStretch);
             ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::GetTextLineHeight() * 1.6f);
-            ImGui::TableSetupColumn(t("version"), ImGuiTableColumnFlags_WidthFixed, 110 * scale);
-            ImGui::TableSetupColumn(t("priority"), ImGuiTableColumnFlags_WidthFixed, 56 * scale);
+            // the names need the room more in a small window
+            ImGui::TableSetupColumn(t("version"), ImGuiTableColumnFlags_WidthFixed | (ImGui::GetWindowWidth() < 500 * scale ? ImGuiTableColumnFlags_Disabled : 0), 96 * scale);
+            ImGui::TableSetupColumn(t("priority"), ImGuiTableColumnFlags_WidthFixed, 84 * scale);
             ImGui::TableHeadersRow();
             bool in_collapsed = false;
             for (size_t i = 0; i < entries.size(); ++i)
@@ -879,7 +876,7 @@ namespace launcher
                 {
                     bool on = e.enabled();
                     ImGui::BeginDisabled(busy || e.state == '*');
-                    ImGui::PushStyleColor(ImGuiCol_FrameBg, ui::rgb(0x343B3E)); // an empty box stays visible
+                    ImGui::PushStyleColor(ImGuiCol_FrameBg, ui::kHover); // an empty box stays visible
                     const bool clicked = ImGui::Checkbox("##on", &on);
                     ImGui::PopStyleColor();
                     if (clicked)
@@ -896,12 +893,12 @@ namespace launcher
                 }
                 ImGui::TableSetColumnIndex(1);
                 if (e.separator())
-                    ImGui::PushStyleColor(ImGuiCol_Text, kSepColor);
+                    ImGui::PushStyleColor(ImGuiCol_Text, ui::kText), ImGui::PushFont(ui::font(ui::Font::Strong));
                 else if (profile.missing[i])
                     ImGui::PushStyleColor(ImGuiCol_Text, kMissing);
                 else if (!e.enabled())
                     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-                const std::string label = e.separator()           ? "— " + e.display() + " —"
+                const std::string label = e.separator()           ? e.display()
                                           : profile.missing[i] ? e.name + "  (" + t("missing") + ")"
                                                                : e.name;
                 if (ImGui::Selectable(label.c_str(), selected[i] != 0, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap))
@@ -923,6 +920,8 @@ namespace launcher
                         anchor = long(i);
                     }
                 }
+                if (e.separator())
+                    ImGui::PopFont();
                 ImGui::PopStyleColor(e.separator() || profile.missing[i] || !e.enabled() ? 1 : 0);
                 if (!e.separator() && !profile.missing[i] && e.state != '*' && ImGui::IsItemHovered() &&
                     ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
@@ -1056,7 +1055,10 @@ namespace launcher
                 ImGui::TableSetColumnIndex(2);
                 if (index && !e.separator())
                     if (const auto l = index->layer_of.find(e.name); l != index->layer_of.end())
+                    {
+                        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ImGui::GetStyle().FramePadding.y); // level with the names
                         draw_conflict_flag(index->files[l->second], index->won[l->second], index->lost[l->second]);
+                    }
                 ImGui::TableSetColumnIndex(3);
                 if (!e.separator() && i < versions.size())
                     ImGui::TextDisabled("%s", versions[i].c_str());
@@ -1069,7 +1071,7 @@ namespace launcher
             {
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(1);
-                ImGui::PushStyleColor(ImGuiCol_Text, overwrite_files ? kSepColor : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::PushStyleColor(ImGuiCol_Text, overwrite_files ? kNotice : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
                 ImGui::Selectable(t("overwrite_row"), false, ImGuiSelectableFlags_SpanAllColumns);
                 ImGui::PopStyleColor();
                 ImGui::SetItemTooltip(t("overwrite_files"), overwrite_files);
@@ -1206,7 +1208,7 @@ namespace launcher
         if (ImGui::BeginPopupModal(remove_title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         {
             ImGui::TextUnformatted(t("confirm_remove_mod"));
-            ImGui::TextColored(kSepColor, "%s", remove_mod.c_str());
+            ImGui::TextColored(kNotice, "%s", remove_mod.c_str());
             if (ImGui::Button(t("remove")))
             {
                 std::string err;
@@ -1267,7 +1269,7 @@ namespace launcher
         if (!have_local)
             ImGui::SetNextItemOpen(true); // a mistake in mods.txt stops the game: shown, not folded away
         ImGui::PushStyleColor(ImGuiCol_Header, ui::kRaised);
-        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ui::rgb(0x343B3E));
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ui::kHover);
         native_open = ImGui::CollapsingHeader(native_label.c_str());
         ImGui::PopStyleColor(2);
         if (!native_open)
@@ -1348,7 +1350,7 @@ namespace launcher
             return ImGui::TextWrapped("%s", t("not_used"));
         ImGui::TextUnformatted(v.mod.c_str());
         ImGui::TextDisabled(t("conflict_summary"), index->files[li->second], v.wins.size(), v.loses.size(), v.clean);
-        const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY |
+        const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
                                    ImGuiTableFlags_ScrollX | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit;
         if (!ImGui::BeginTable("##conflicts", 3, tf))
             return;
@@ -1408,7 +1410,7 @@ namespace launcher
                         data_view.rows.push_back(&f);
         }
         ImGui::TextDisabled(t("data_summary"), data_view.rows.size(), plan.appdata.size() + plan.winners.size());
-        const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY |
+        const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
                                    ImGuiTableFlags_ScrollX | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit;
         if (!ImGui::BeginTable("##data", 2, tf))
             return;
@@ -1463,7 +1465,7 @@ namespace launcher
             return;
         }
         const std::string needle = lower(downloads_search);
-        const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY |
+        const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
                                    ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit;
         if (!ImGui::BeginTable("##downloads", 3, tf))
             return;
@@ -1726,7 +1728,7 @@ namespace launcher
             return;
         }
         const float thumb = 128 * scale;
-        const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY |
+        const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
                                    ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit;
         if (ImGui::BeginTable("##saves", 3, tf, ImVec2(0, -(thumb + ImGui::GetStyle().ItemSpacing.y * 2))))
         {
@@ -1833,7 +1835,7 @@ namespace launcher
         {
             const fomod::Group &group = step.groups[g];
             static const char *const kinds[] = {"g_one", "g_one_or_none", "g_at_least_one", "g_all", "g_any"};
-            ImGui::TextColored(kSepColor, "%s", group.name.c_str());
+            ImGui::TextColored(kNotice, "%s", group.name.c_str());
             ImGui::SameLine();
             ImGui::TextDisabled("(%s)", t(kinds[group.kind]));
             const bool radio = group.kind == fomod::Group::ExactlyOne || group.kind == fomod::Group::AtMostOne;
@@ -1949,7 +1951,7 @@ namespace launcher
         if (exists)
         {
             ImGui::Spacing();
-            ImGui::TextColored(kSepColor, "%s %s", t("exists"), name.c_str());
+            ImGui::TextColored(kNotice, "%s %s", t("exists"), name.c_str());
             ImGui::RadioButton(t("replace"), &d.if_exists, int(mo2::IfExists::Replace));
             ImGui::RadioButton(t("merge"), &d.if_exists, int(mo2::IfExists::Merge));
         }

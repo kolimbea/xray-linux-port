@@ -47,6 +47,14 @@ int main(int argc, char **argv)
     check(read_upscaling(ltx) == Upscaling::Off, "reads Off");
     check(get(ltx).find("r_upscaler_automipmap 1\r\n") != std::string::npos, "other upscaler line untouched");
 
+    // the switch of the engine's own shader set
+    check(read_ltx_string(ltx, "r__shader_set").empty(), "no shader set chosen yet");
+    check(write_ltx_string(ltx, "r__shader_set", "realistic", error), "write the shader set: " + error);
+    check(read_ltx_string(ltx, "r__shader_set") == "realistic", "reads realistic");
+    check(write_ltx_string(ltx, "r__shader_set", "mods", error), "write the shader set: " + error);
+    check(read_ltx_string(ltx, "r__shader_set") == "mods", "reads mods");
+    check(get(ltx).find("r__shader_set") == get(ltx).rfind("r__shader_set"), "one line for the shader set");
+
     // DLSS: r_dlss_quality off would keep it from starting, so the launcher sets Quality; a chosen level is kept
     std::ofstream(ltx, std::ios::app | std::ios::binary) << "r_dlss_quality off\r\n";
     check(write_upscaling(ltx, Upscaling::DlssFrameGeneration, error), "write DLSS + FG: " + error);

@@ -2,19 +2,53 @@
 -- its first line is a level name, an optional second line "spots N pitch P [slot S]" (default 1 spot,
 -- pitch -0.15, positive looks down; slot: inventory slot to take in hands, e.g. 2/3 for weapons; hour H: game
 -- time of day for the shots, default noon; weather W: weather section, default w_clear1, set after the time change so the
--- cycle does not replace it; audit: runs r_shader_audit before quitting).
+-- cycle does not replace it; smart NAME: with spots 2 the second place is this smart terrain; at X,Y,Z (several allowed): then the walkable points nearest to these places; days N: season and moon of so many days later; torch: the head torch on; wet: the ground as after some minutes of rain; audit: runs r_shader_audit before quitting; hold N: seconds to stand still at the end, for speed; views A,B: stand so in the directions of these shots, 1..8, each with one more shot, or burst N of them; turn N: in these views the eye turns that many degrees a second).
 -- Moves the actor to the northernmost smart terrain of that level, then takes eight screenshots turning
 -- 45 degrees each, one second apart; with N spots also at the next N-1 smart terrains of the level (by name),
 -- then quits ("[level_shots] ..." lines).
 local target, t0, shots, moved, next_t
 local spots, pitch, spot, spot_list, slot, hour = 1, -0.15, 1, nil, nil, nil
-local weather, audit = "w_clear1", false
+local weather, audit, torch = "w_clear1", false, false
+local days, torch_step, only = 0, 0, nil
+local hold = 0
+local views = {}
+local burst = 1
+local turn = 0
+local places, low, wet = {}, false, false
+-- put the torch on in steps, each needs time for its animation; returns the wait in ms, nil when done
+local function torch_on()
+	torch_step = torch_step + 1
+	if torch_step == 1 then alife_create_item("device_torch_dummy", db.actor); return 1500
+	elseif torch_step == 2 then
+		local it = db.actor:object("device_torch_dummy")
+		if it then db.actor:move_to_slot(it, 10) end
+		return 1500
+	elseif torch_step == 3 then
+		local k = bind_to_dik(key_bindings.kTORCH)
+		level.press_action(k); level.release_action(k)
+		return 5000
+	end
+end
 local function log(s) printf("[level_shots] %s", s) end
+-- option "alone": everything alive near the actor dies, GAMMA's own damage scripts ignore invulnerability
+local alone, next_kill = false, 0
+local function kill_all()
+	for id, st in pairs(db.storage) do
+		local o = id ~= 0 and st.object
+		if o and (IsStalker(o) or IsMonster(o)) and o:alive() then o:kill(o) end
+	end
+end
 local function update()
+	if alone and time_global() > next_kill then next_kill = time_global() + 300; kill_all() end
+	db.actor.health = 1
 	local now = time_global()
 	if not t0 then t0 = now; next_t = now + 5000; return end
 	-- spots can be in a fight (Agroprom): keep the actor alive, a dead actor stops actor_on_update
 	if shots then db.actor.health = 1 end
+	local held = views[1]
+	if turn ~= 0 and held and held.till and now < held.till then
+		db.actor:set_actor_direction((held.n - 1) * math.pi / 4 + math.rad(turn) * (now - held.since) / 1000, pitch)
+	end
 	if now < next_t then return end
 	if level.name() ~= target then
 		if moved then return end
@@ -31,9 +65,11 @@ local function update()
 	if not shots then
 		shots = 0
 		local h = level.get_time_hours()
+		if days > 0 then get_console():execute("r__realistic_days " .. days) end
 		if hour then level.change_game_time(0, (hour - h) % 24, 0)
 		elseif h < 10 or h > 15 then level.change_game_time(0, (12 - h) % 24, 0) end
 		level.set_weather(weather, true)
+		if wet then level.set_rain_wetness(1) end
 		log("weather " .. weather .. " hour " .. level.get_time_hours())
 		db.actor.health = 1
 		if slot then db.actor:activate_slot(slot) end
@@ -42,6 +78,28 @@ local function update()
 		return
 	end
 	if shots >= 8 and spot < spots then
+		-- the walkable point nearest to a given place, searched in growing circles
+		if #places > 0 then
+			spot = spot + 1
+			local c, best = places[spot - 1]
+			-- "low": the lowest one within 60 m, to stand in shallow water
+			for r = 0, low and 60 or 80, 4 do
+				for k = 0, 15 do
+					local p = vector():set(c.x + r * math.cos(k * math.pi / 8), c.y, c.z + r * math.sin(k * math.pi / 8))
+					local id = level.vertex_id(p)
+					if id < 4294967295 then
+						local v = level.vertex_position(id)
+						if v:distance_to(p) < 6 and (not best or (low and v.y < best.y)) then best = v end
+					end
+				end
+				if best and not low then break end
+			end
+			log("place " .. (spot - 1) .. " " .. (best and string.format("%.1f %.1f %.1f", best.x, best.y, best.z) or "not found"))
+			if best then db.actor:set_actor_position(best) end
+			shots = 0; next_t = now + 6000
+			return
+		end
+		if not spot_list and only then spot_list = {only, only} end
 		if not spot_list then
 			spot_list = {}
 			for n, sm in pairs(SIMBOARD.smarts_by_names) do
@@ -60,6 +118,29 @@ local function update()
 		next_t = now + 6000
 		return
 	end
+	if shots >= 8 and hold > 0 and #views > 0 then
+		local v = views[1]
+		if not v.aimed then
+			db.actor:set_actor_direction((v.n - 1) * math.pi / 4, pitch)
+			log((turn == 0 and "standing still, view " or "turning, view ") .. v.n)
+			v.aimed = true; next_t = now + hold * 1000
+			v.since = now; v.till = next_t
+		else
+			get_console():execute("screenshot 1")
+			v.shot = (v.shot or 0) + 1; v.till = nil
+			if v.shot < burst then next_t = now + 350; return end
+			log("view " .. v.n .. " end")
+			table.remove(views, 1); next_t = now + 1000
+			if #views == 0 then hold = 0 end
+		end
+		return
+	end
+	if shots >= 8 and hold > 0 then
+		db.actor:set_actor_direction(0, pitch)
+		log("standing still")
+		next_t = now + hold * 1000; hold = 0
+		return
+	end
 	if shots >= 8 then
 		log("done")
 		UnregisterScriptCallback("actor_on_update", update)
@@ -67,6 +148,8 @@ local function update()
 		get_console():execute("quit")
 		return
 	end
+	local wait = torch and torch_on()
+	if wait then next_t = now + wait; return end
 	db.actor:set_actor_direction(shots * math.pi / 4, pitch)
 	get_console():execute("screenshot 1")
 	shots = shots + 1
@@ -85,6 +168,18 @@ function on_game_start()
 		hour = tonumber(opt:match("hour%s+(%d+)"))
 		weather = opt:match("weather%s+([%w_]+)") or weather
 		audit = opt:match("audit") ~= nil
+		torch = opt:match("torch") ~= nil
+		for x, y, z in opt:gmatch("at%s+(%-?[%d%.]+),(%-?[%d%.]+),(%-?[%d%.]+)") do places[#places + 1] = vector():set(tonumber(x), tonumber(y), tonumber(z)) end
+		if #places > 0 then spots = #places + 1 end
+		low = opt:match("low") ~= nil
+		wet = opt:match("wet") ~= nil
+		alone = opt:match("alone") ~= nil
+		only = opt:match("smart%s+(%S+)")
+		days = tonumber(opt:match("days%s+(%d+)")) or days
+		hold = tonumber(opt:match("hold%s+(%d+)")) or 0
+		burst = tonumber(opt:match("burst%s+(%d+)")) or 1
+		turn = tonumber(opt:match("turn%s+(%-?[%d%.]+)")) or 0
+		for n in (opt:match("views%s+([%d,]+)") or ""):gmatch("%d+") do views[#views + 1] = {n = tonumber(n)} end
 	end
 	RegisterScriptCallback("actor_on_update", update)
 end

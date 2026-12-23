@@ -202,40 +202,85 @@ namespace launcher::probe
         return g;
     }
 
-    bool backdrop(const fs::path &game, int max_width, std::vector<uint8_t> &rgba, int &width, int &height, std::string &name)
+    namespace
     {
-        std::vector<fs::path> screens;
-        std::error_code ec;
-        for (const auto &e : fs::directory_iterator(game / "gamedata" / "textures" / "intro", ec))
-            if (e.path().extension() == ".dds" && e.is_regular_file(ec)) // follows the overlay's links
-                screens.push_back(e.path());
-        std::shuffle(screens.begin(), screens.end(), std::mt19937(std::random_device{}()));
-        for (size_t i = 0; i < screens.size() && i < 6; ++i) // a few tries: some may be in a format the decoder has not
+        // One of the pictures without its frame. Passed over: plain ones (Project INVERNO replaces every loading screen
+        // with white), nearly black ones, and formats the decoder has not.
+        bool picture_of(std::vector<fs::path> files, Picture &out)
         {
-            std::vector<uint8_t> px;
-            int w = 0, h = 0;
-            std::string err;
-            if (!saves::decode_dds(read_file(screens[i]), w, h, px, err) || w < h)
-                continue;
-            int f = 1;
-            while (w / f > max_width)
-                ++f;
-            width = w / f, height = h / f;
-            rgba.assign(size_t(width) * size_t(height) * 4, 255);
-            for (int y = 0; y < height; ++y) // box filter
-                for (int x = 0; x < width; ++x)
-                    for (int c = 0; c < 3; ++c)
+            std::shuffle(files.begin(), files.end(), std::mt19937(std::random_device{}()));
+            for (size_t i = 0; i < files.size() && i < 12; ++i)
+            {
+                std::vector<uint8_t> px;
+                int w = 0, h = 0;
+                std::string err;
+                if (!saves::decode_dds(read_file(files[i]), w, h, px, err) || w < 256 || h < 128)
+                    continue;
+                // GAMMA's screens leave the lower part black for the game's hints and have dark, rounded edges
+                std::vector<double> rows(size_t(h), 0.), columns(size_t(w), 0.);
+                for (int y = 0; y < h; y += 2)
+                    for (int x = 0; x < w; x += 2)
                     {
-                        unsigned sum = 0;
-                        for (int yy = 0; yy < f; ++yy)
-                            for (int xx = 0; xx < f; ++xx)
-                                sum += px[(size_t(y * f + yy) * size_t(w) + size_t(x * f + xx)) * 4 + size_t(c)];
-                        rgba[(size_t(y) * size_t(width) + size_t(x)) * 4 + size_t(c)] = uint8_t(sum / unsigned(f * f));
+                        const uint8_t *p = &px[(size_t(y) * size_t(w) + size_t(x)) * 4];
+                        const double v = (p[0] + 2 * p[1] + p[2]) / 4.;
+                        rows[size_t(y)] += v * 2 / w, columns[size_t(x)] += v * 2 / h;
                     }
-            name = screens[i].filename().string();
-            return true;
+                const auto span = [](const std::vector<double> &v, int &from, int &to) {
+                    from = 0, to = int(v.size());
+                    while (from + 2 < to && v[size_t(from)] < 3.)
+                        from += 2;
+                    while (to - 2 > from && v[size_t((to - 1) / 2 * 2)] < 3.)
+                        to -= 2;
+                    const int edge = to - from < int(v.size()) - 4 ? (to - from) / 20 : 0;
+                    from += edge, to -= edge;
+                };
+                int x0, x1, y0, y1;
+                span(columns, x0, x1), span(rows, y0, y1);
+                const int cw = x1 - x0, ch = y1 - y0;
+                if (cw < w / 3 || ch < h / 3)
+                    continue;
+                double sum = 0, squares = 0, n = 0;
+                for (int y = y0; y < y1; y += 5)
+                    for (int x = x0; x < x1; x += 5, ++n)
+                    {
+                        const uint8_t *p = &px[(size_t(y) * size_t(w) + size_t(x)) * 4];
+                        const double v = (p[0] + 2 * p[1] + p[2]) / 4.;
+                        sum += v, squares += v * v;
+                    }
+                const double mean = sum / n;
+                if (mean < 28. || squares / n - mean * mean < 100.)
+                    continue;
+                out.width = cw, out.height = ch;
+                // the game stretches the whole texture over a wide screen
+                out.aspect = float(16. / 9. * (double(cw) / w) / (double(ch) / h));
+                out.rgba.resize(size_t(cw) * size_t(ch) * 4);
+                for (int y = 0; y < ch; ++y)
+                    memcpy(&out.rgba[size_t(y) * size_t(cw) * 4], &px[(size_t(y0 + y) * size_t(w) + size_t(x0)) * 4], size_t(cw) * 4);
+                for (size_t a = 3; a < out.rgba.size(); a += 4)
+                    out.rgba[a] = 255;
+                return true;
+            }
+            return false;
         }
-        return false;
+    } // namespace
+
+    bool backdrop(const fs::path &game, const fs::path &mods, Picture &out)
+    {
+        const auto screens = [](const fs::path &root, std::vector<fs::path> &out) {
+            std::error_code ec;
+            for (const auto &e : fs::directory_iterator(root / "gamedata" / "textures" / "intro", ec))
+                if (e.path().extension() == ".dds" && e.is_regular_file(ec)) // follows the overlay's links
+                    out.push_back(e.path());
+        };
+        std::vector<fs::path> files;
+        screens(game, files);
+        if (picture_of(files, out))
+            return true;
+        files.clear();
+        std::error_code ec;
+        for (const auto &mod : fs::directory_iterator(mods, ec)) // the ones another mod hides from the game
+            screens(mod.path(), files);
+        return picture_of(files, out);
     }
 
     Check verify(const Config &cfg, const std::atomic<bool> &cancel, std::atomic<float> &progress)

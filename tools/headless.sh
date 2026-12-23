@@ -9,6 +9,8 @@
 #   XR_BIN=tools/headless.sh tools/run_level.sh 4 400
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 command -v gamescope > /dev/null || { echo "headless.sh: gamescope not found" >&2; exit 1; }
+# silent: OpenAL Soft mixes as usual but opens no audio device, whatever volume the config or a mod sets
+export ALSOFT_DRIVERS=null
 nice -n 10 setsid bwrap --dev-bind / / --tmpfs /tmp/.X11-unix --die-with-parent \
     gamescope --backend headless -W "${HL_W:-1920}" -H "${HL_H:-1080}" -- \
     "${XR_REAL_BIN:-$ROOT/build/monolith/xray_vk}" "$@" &

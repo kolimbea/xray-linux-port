@@ -1,0 +1,57 @@
+-- An emission from start to end (test fixture only, not part of GAMMA). Active only while appdata\emission_shots.txt
+-- exists; its text is "<smart terrain> <hour> <seconds between shots> <shots>". Stands there, starts an emission the way
+-- the game does, takes screenshots and writes what the weather does ("[emission] ..." lines), then quits.
+local place, hour, every, count
+local next_t, stage, n, began, playing = nil, 0, 0, 0, nil
+local shelter, inside -- where the save stands (under a roof): the last wave kills everybody outdoors
+local function log(...) printf("[emission] " .. string.format(...)) end
+local function update()
+	local now = time_global()
+	db.actor.health = 1
+	if stage == 3 and level.is_wfx_playing() ~= playing then
+		playing = level.is_wfx_playing()
+		log("%d s: weather effect %s, weather %s", (now - began) / 1000, playing and "on" or "off", level.get_weather())
+	end
+	if not next_t then next_t = now + 6000 end
+	if now < next_t then return end
+	if stage == 0 then
+		shelter = vector():set(db.actor:position())
+		level.change_game_time(0, (hour - level.get_time_hours()) % 24, 0)
+		level.set_weather("w_partly1", true)
+		db.actor:set_actor_position(SIMBOARD.smarts_by_names[place].position)
+		stage, next_t = 1, now + 9000
+	elseif stage == 1 then
+		-- moving the clock may have started one already
+		if surge_manager.is_started() then surge_manager.get_surge_manager():end_surge() end
+		stage, next_t = 2, now + 4000
+	elseif stage == 2 then
+		surge_manager.start_surge()
+		stage, began, next_t = 3, now, now + 3000
+		log("started %s", tostring(surge_manager.is_started()))
+	elseif not inside and now - began > 172000 then
+		inside, next_t = true, began + 240000
+		db.actor:set_actor_position(shelter)
+	elseif inside and now - began < 245000 then
+		db.actor:set_actor_position(SIMBOARD.smarts_by_names[place].position)
+		next_t = began + 250000
+	elseif n < count then
+		db.actor:set_actor_direction(n % 2 * 2.4, 0.12)
+		get_console():execute("screenshot 1")
+		n, next_t = n + 1, now + every * 1000
+		log("shot %d at %d s, emission %s", n, (now - began) / 1000, tostring(surge_manager.is_started()))
+	else
+		log("done")
+		UnregisterScriptCallback("actor_on_update", update)
+		get_console():execute("quit")
+	end
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "emission_shots.txt", "r")
+	if not f then return end
+	local s = f:read("*a") or ""
+	f:close()
+	place, hour, every, count = s:match("(%S+)%s+(%d+)%s+(%d+)%s+(%d+)")
+	if not place then return end
+	hour, every, count = tonumber(hour), tonumber(every), tonumber(count)
+	RegisterScriptCallback("actor_on_update", update)
+end

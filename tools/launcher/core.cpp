@@ -148,6 +148,10 @@ namespace launcher
                 c.game_args = v;
             else if (k == "store")
                 c.store_dir = v;
+            else if (k == "gamma_root")
+                c.gamma_root = v;
+            else if (k == "gamma_save_space")
+                c.gamma_save_space = v == "1";
             else if (k == "smap")
             {
                 const int n = atoi(v.c_str());
@@ -165,7 +169,8 @@ namespace launcher
         fs::create_directories(data_dir());
         std::ofstream f(data_dir() / "launcher.ini");
         f << "anomaly=" << c.anomaly_dir << "\nmo2=" << c.mo2_dir << "\nprofile=" << c.profile << "\nversion=" << c.version
-          << "\noverlay=" << c.overlay_stamp << "\nlang=" << c.lang << "\nargs=" << c.game_args << "\nsmap=" << c.smap << "\nstore=" << c.store_dir << "\n";
+          << "\noverlay=" << c.overlay_stamp << "\nlang=" << c.lang << "\nargs=" << c.game_args << "\nsmap=" << c.smap << "\nstore=" << c.store_dir
+          << "\ngamma_root=" << c.gamma_root << "\ngamma_save_space=" << c.gamma_save_space << "\n";
     }
 
     namespace
@@ -366,7 +371,7 @@ namespace launcher
         fs::remove(err, ec);
         if (!ok)
         {
-            task.fail("cannot reach GitHub: " + err_text.substr(0, 200));
+            task.fail("cannot reach GitHub" + (err_text.empty() ? "" : ": " + err_text.substr(0, 200)));
             task.running = false;
             return;
         }
@@ -569,7 +574,7 @@ namespace launcher
         for (const auto &m : mods)
         {
             const auto r = local.replace.find(m);
-            layers.push_back({r == local.replace.end() ? m : "mods.txt:" + m, r == local.replace.end() ? mo2 / "mods" / m : r->second});
+            layers.push_back({r == local.replace.end() ? m : "mods.txt:" + m, r == local.replace.end() ? mo2 / "mods" / mo2::folder_name(mo2 / "mods", m) : r->second});
         }
         layers.push_back({"overwrite", mo2 / "overwrite"});
         for (const auto &t : local.top)

@@ -1,0 +1,53 @@
+-- Walking screenshots (test fixture only, not part of GAMMA). Active only while appdata\walk_shots.txt exists.
+-- 12 s after the level starts, moves the camera forward at a steady 4 m/s (back to the start every 6 m) and takes
+-- a screenshot at 2, 3.5 and 5 m of each lap, then one standing still, and quits ("[walk_shots] ..." lines).
+-- Shows noise and smearing of screen-space effects whose history depends on the view depth.
+local SPEED, LAP, LAPS = 4, 6, 2
+local MARKS = {2, 3.5, 5}
+local t0, p0, dir, d, lap, mark, still_t
+local function log(s) printf("[walk_shots] %s", s) end
+local function shot(name)
+	get_console():execute("screenshot 1")
+	log("screenshot " .. name)
+end
+local function update()
+	local now = time_global()
+	t0 = t0 or now
+	db.actor.health = 1
+	if now - t0 < 12000 then return end
+	if not p0 then
+		p0 = vector():set(db.actor:position())
+		local c = device().cam_dir
+		dir = vector():set(c.x, 0, c.z):normalize()
+		d, lap, mark = 0, 1, 1
+		db.actor:set_actor_direction(-math.atan2(dir.x, dir.z), -0.15)
+		log("walking")
+	end
+	if lap <= LAPS then
+		d = d + SPEED * math.min(device().time_delta, 50) / 1000
+		db.actor:set_actor_position(vector():set(p0.x + dir.x * d, p0.y, p0.z + dir.z * d))
+		if mark <= #MARKS and d >= MARKS[mark] then
+			shot("lap " .. lap .. " mark " .. mark)
+			mark = mark + 1
+		end
+		if d >= LAP then d, lap, mark = 0, lap + 1, 1 end
+		return
+	end
+	if not still_t then
+		db.actor:set_actor_position(vector():set(p0.x + dir.x * 2, p0.y, p0.z + dir.z * 2))
+		still_t = now
+	elseif still_t > 0 and now - still_t > 3000 then
+		shot("still")
+		still_t = -now
+	elseif still_t < 0 and now + still_t > 1500 then
+		log("done")
+		UnregisterScriptCallback("actor_on_update", update)
+		get_console():execute("quit")
+	end
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "walk_shots.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+end

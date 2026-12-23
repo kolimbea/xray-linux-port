@@ -39,9 +39,15 @@ namespace launcher::probe
     };
     Game game(const Config &cfg);
 
-    // One of the game's loading screens (gamedata/textures/intro/*.dds of the linked game folder), picked at
-    // random and scaled down to at most `max_width` pixels wide; RGBA8.
-    bool backdrop(const fs::path &game, int max_width, std::vector<uint8_t> &rgba, int &width, int &height, std::string &name);
+    struct Picture
+    {
+        std::vector<uint8_t> rgba;
+        int width = 0, height = 0;
+        float aspect = 1.f; // as it is meant to be shown: the pixels are not square
+    };
+    // One of the game's loading screens (gamedata/textures/intro/*.dds of the linked game folder, or of a mod in
+    // `mods` when the game's are blank), picked at random.
+    bool backdrop(const fs::path &game, const fs::path &mods, Picture &out);
 
     struct Check
     {

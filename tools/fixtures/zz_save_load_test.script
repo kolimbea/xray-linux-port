@@ -1,0 +1,30 @@
+-- Save and load test (test fixture only, not part of GAMMA). Active only while appdata\save_load_test.txt exists.
+-- After 8 s in the level saves the game under "save_load_test" and loads that save; the second level start finds the
+-- mark in the flag file, plays 10 s, logs "[save_load] done" with health, money and item count, and quits.
+local path = getFS():update_path("$app_data_root$", "save_load_test.txt")
+local t0, step
+local function mark() local f = io.open(path, "r"); local s = f and f:read("*a") or ""; if f then f:close() end; return s end
+local function info()
+	local n = 0
+	db.actor:iterate_inventory(function() n = n + 1 end, db.actor)
+	return string.format("health %.2f money %d items %d level %s", db.actor.health, db.actor:money(), n, level.name())
+end
+local function update()
+	local now = time_global()
+	if not t0 then t0 = now; step = string.find(mark(), "saved") and 2 or 0 end
+	if step == 0 and now - t0 > 8000 then
+		printf("[save_load] before: %s", info())
+		get_console():execute("save save_load_test"); step = 1
+	elseif step == 1 and now - t0 > 14000 then
+		local f = io.open(path, "w"); f:write("saved"); f:close()
+		printf("[save_load] loading"); step = 9
+		get_console():execute("load save_load_test")
+	elseif step == 2 and now - t0 > 10000 then
+		printf("[save_load] done: %s", info()); step = 9
+		get_console():execute("quit")
+	end
+end
+function on_game_start()
+	local f = io.open(path, "r")
+	if f then f:close(); RegisterScriptCallback("actor_on_update", update) end
+end

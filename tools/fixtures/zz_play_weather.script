@@ -1,0 +1,71 @@
+-- Weather in the player's hands and rifles with scopes (test fixture only, not part of GAMMA). Active only while
+-- appdata\play_weather.txt exists. PageUp / PageDown or Num+ / Num-: weather; Insert / Delete or Num* / Num/: hour.
+local list = {
+	{"w_partly1", "Переменная облачность"}, {"w_clear1", "Ясно"}, {"w_cloudy1", "Облачно"}, {"w_cloudy2_dark", "Пасмурно, темно"},
+	{"w_foggy1", "Туман"}, {"w_rain1", "Дождь"}, {"w_rain3", "Сильный дождь"}, {"w_storm1", "Ливень, гроза"},
+	{"w_heavy_storm", "Сильная буря"}, {nil, "Погода игры"},
+}
+local rifles = {"wpn_sr25_marchf", "wpn_ak74m_n_pka", "wpn_vintorez_m1_pka", "wpn_aug_a1_bas"}
+local at, given, armed, t0, next_t = 1, false, false, nil, 0
+local function log(s) printf("[play_weather] %s", s) end
+local function show()
+	local w = list[at]
+	if w[1] then level.set_weather(w[1], true) end
+	actor_menu.set_msg(1, string.format("%s, %02d:%02d", w[2], level.get_time_hours(), level.get_time_minutes()), 3)
+	log((w[1] or "game") .. " hour " .. level.get_time_hours())
+end
+local function weather(step) at = (at - 1 + step) % #list + 1; show() end
+local function hours(step)
+	local m = level.get_time_minutes() -- the call takes no negative numbers
+	level.change_game_time(0, (m > 0 and step - 1 or step) % 24, (60 - m) % 60)
+	show()
+end
+local function on_key(key)
+	local K = DIK_keys
+	if key == K.DIK_PRIOR or key == K.DIK_ADD then weather(1)
+	elseif key == K.DIK_NEXT or key == K.DIK_SUBTRACT then weather(-1)
+	elseif key == K.DIK_INSERT or key == K.DIK_MULTIPLY then hours(1)
+	elseif key == K.DIK_DELETE or key == K.DIK_DIVIDE then hours(-1) end
+end
+local function give()
+	for _, sec in ipairs(rifles) do
+		if ini_sys:section_exist(sec) then
+			alife_create_item(sec, db.actor)
+			local ammo = str_explode(ini_sys:r_string_ex(sec, "ammo_class") or "", ",")[1]
+			if ammo and ini_sys:section_exist(ammo) then for _ = 1, 5 do alife_create_item(ammo, db.actor) end end
+			log("gave " .. sec)
+		else log("no " .. sec) end
+	end
+end
+local function update()
+	local now = time_global()
+	t0 = t0 or now
+	if now < next_t then return end
+	next_t = now + 500
+	db.actor:set_actor_max_weight(500); db.actor:set_actor_max_walk_weight(500)
+	db.actor:set_health_ex(1); db.actor.bleeding = 1; db.actor.radiation = -1
+	if not given and now - t0 > 3000 then
+		given = true
+		local sm = SIMBOARD.smarts_by_names["bar_zastava_dogs_lair"]
+		if sm and level.name() == "l05_bar" then db.actor:set_actor_position(sm.position) end
+		give()
+		hours((14 - level.get_time_hours()) % 24)
+	elseif given and not armed and now - t0 > 6000 then
+		armed = true
+		local a, b = db.actor:object(rifles[1]), db.actor:object(rifles[2])
+		if a then db.actor:move_to_slot(a, 3) end
+		if b then db.actor:move_to_slot(b, 2) end
+		db.actor:activate_slot(3)
+		log("in hands")
+	end
+	local w = list[at][1]
+	if given and w and level.get_weather() ~= w then level.set_weather(w, true) end
+end
+function on_game_start()
+	local f = io.open(getFS():update_path("$app_data_root$", "") .. "play_weather.txt", "r")
+	if not f then return end
+	f:close()
+	RegisterScriptCallback("actor_on_update", update)
+	RegisterScriptCallback("on_key_press", on_key)
+	RegisterScriptCallback("actor_on_before_hit", function(hit, bone, flags) flags.ret_value = false end)
+end

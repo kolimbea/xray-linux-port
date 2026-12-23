@@ -63,7 +63,8 @@ int main(int argc, char **argv)
     put(an / "fsgame.ltx", "fs\n");
     put(an / "gamedata" / "shaders" / "r3" / "base.ps", "anomaly\n");
     put(an / "gamedata" / "configs" / "system.ltx", "anomaly\n");
-    put(mo2 / "profiles" / "P" / "modlist.txt", "+B\n-Old\n+A\n+Sep_separator\n");
+    put(mo2 / "profiles" / "P" / "modlist.txt", "+B\n-Old\n+A\n+Sep_separator\n+CASE\n");
+    put(mods / "Case" / "gamedata" / "scripts" / "case.script", "Case\n"); // spelt otherwise in the list, as on Windows
     put(mods / "A" / "gamedata" / "shaders" / "r3" / "a.ps", "A\n");
     put(mods / "A" / "gamedata" / "scripts" / "a.script", "A\n");
     put(mods / "Old" / "gamedata" / "shaders" / "r3" / "old.ps", "Old\n");
@@ -88,6 +89,7 @@ int main(int argc, char **argv)
         Task t;
         build_overlay(t, c);
         check(t.ok, "plain overlay builds: " + t.error);
+    check(from("gamedata/scripts/case.script", mods / "Case"), "a folder that differs from the list in case is found");
         check(from("gamedata/shaders/r3/a.ps", mods / "B"), "B wins over A");
         check(from("gamedata/scripts/a.script", mods / "A"), "A's own file");
         check(!fs::exists(game_dir() / "gamedata/shaders/r3/old.ps"), "unticked Old left out");

@@ -43,7 +43,7 @@ if(NOT EXISTS "${PUGIXML_DIR}/src/pugixml.cpp")
     message(FATAL_ERROR "pugixml missing in ${PUGIXML_DIR} (run tools/fetch_deps.sh)")
 endif()
 
-add_executable(xray-launcher main.cpp core.cpp mo2.cpp mods_index.cpp mods_page.cpp mod_archive.cpp install.cpp fomod.cpp saves.cpp ui.cpp probe.cpp ${PUGIXML_DIR}/src/pugixml.cpp
+add_executable(xray-launcher main.cpp core.cpp mo2.cpp mods_index.cpp mods_page.cpp mod_archive.cpp install.cpp gamma.cpp fomod.cpp saves.cpp ui.cpp probe.cpp ${PUGIXML_DIR}/src/pugixml.cpp
     ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_custom.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp ${IMGUI_DIR}/imgui_widgets.cpp
     ${IMGUI_SDL3_DIR}/imgui_impl_sdl3.cpp ${IMGUI_SDL3_DIR}/imgui_impl_sdlrenderer3.cpp)
 # the application icon, built in: the window's icon and the one the menu entry installs (core.cpp)
@@ -54,6 +54,20 @@ string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," ICON_BYTES "${ICON_HEX}")
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gen/xray_icon.h.tmp
     "#pragma once\n// generated from tools/packaging/xray-native-256.png\ninline constexpr unsigned char kIconPng[] = {${ICON_BYTES}};\n")
 file(COPY_FILE ${CMAKE_CURRENT_BINARY_DIR}/gen/xray_icon.h.tmp ${CMAKE_CURRENT_BINARY_DIR}/gen/xray_icon.h ONLY_IF_DIFFERENT)
+# fonts, icons and the wordmark, built in as well (tools/packaging/make_launcher_assets.py makes them)
+set(ASSETS "#pragma once\n// generated from tools/launcher/assets\n")
+foreach(asset kFontTitle:title.ttf kFontText:text.ttf kFontTextBold:text-bold.ttf kFontIcons:icons.ttf kWordmarkPng:wordmark.png)
+    string(REPLACE ":" ";" asset ${asset})
+    list(GET asset 0 name)
+    list(GET asset 1 file)
+    set(file ${CMAKE_CURRENT_SOURCE_DIR}/assets/${file})
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${file})
+    file(READ ${file} hex HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
+    string(APPEND ASSETS "inline constexpr unsigned char ${name}[] = {${bytes}};\n")
+endforeach()
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gen/assets.h.tmp "${ASSETS}")
+file(COPY_FILE ${CMAKE_CURRENT_BINARY_DIR}/gen/assets.h.tmp ${CMAKE_CURRENT_BINARY_DIR}/gen/assets.h ONLY_IF_DIFFERENT)
 target_include_directories(xray-launcher PRIVATE ${IMGUI_DIR} ${IMGUI_SDL3_DIR} ${CMAKE_CURRENT_BINARY_DIR}/gen)
 target_include_directories(xray-launcher SYSTEM PRIVATE ${LIBARCHIVE_DIR}/libarchive ${PUGIXML_DIR}/src)
 target_link_libraries(xray-launcher PRIVATE SDL3::SDL3 archive_static ${CMAKE_DL_LIBS}) # probe.cpp dlopens the Vulkan loader

@@ -61,7 +61,7 @@ build/monolith/vk_draw         # backend tests; XR_VK_VALIDATION=1 enables the v
 
 ## Running with GAMMA
 
-You need your own installed copy of Anomaly + GAMMA; no game data is in these repositories.
+The launcher installs Anomaly + GAMMA or uses your copy; no game data is in these repositories.
 
 ```sh
 tools/make_fixture_gamma.py ~/Games/gamma build/fixture-gamma   # overlay of the MO2 profile
