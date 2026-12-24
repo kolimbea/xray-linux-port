@@ -78,7 +78,7 @@ namespace launcher
             if (fs::exists(l, ec))
                 local = ":" + std::to_string(fs::file_size(l, ec)) + ":" +
                         std::to_string(fs::last_write_time(l, ec).time_since_epoch().count());
-            return c.profile + ":" + std::to_string(size) + ":" + std::to_string(t) + ":" + c.version + local;
+            return c.profile + ":" + std::to_string(size) + ":" + std::to_string(t) + ":" + c.version + local + (debug_on(c) ? ":debug" : "");
         }
 
         fs::path exe_dir()
@@ -148,6 +148,8 @@ namespace launcher
                 c.game_args = v;
             else if (k == "store")
                 c.store_dir = v;
+            else if (k == "debug")
+                c.debug = v == "1";
             else if (k == "gamma_root")
                 c.gamma_root = v;
             else if (k == "gamma_save_space")
@@ -170,7 +172,14 @@ namespace launcher
         std::ofstream f(data_dir() / "launcher.ini");
         f << "anomaly=" << c.anomaly_dir << "\nmo2=" << c.mo2_dir << "\nprofile=" << c.profile << "\nversion=" << c.version
           << "\noverlay=" << c.overlay_stamp << "\nlang=" << c.lang << "\nargs=" << c.game_args << "\nsmap=" << c.smap << "\nstore=" << c.store_dir
-          << "\ngamma_root=" << c.gamma_root << "\ngamma_save_space=" << c.gamma_save_space << "\n";
+          << "\ngamma_root=" << c.gamma_root << "\ngamma_save_space=" << c.gamma_save_space << "\ndebug=" << c.debug << "\n";
+    }
+
+    fs::path developer_dir() { return data_dir() / "developer"; }
+    bool debug_on(const Config &c)
+    {
+        std::error_code ec;
+        return c.debug && fs::is_directory(developer_dir() / "gamedata", ec);
     }
 
     namespace
@@ -591,6 +600,8 @@ namespace launcher
         // SSS 23 shaders). Its overrides.sha256 names the file each replacement was made from; see build_overlay.
         for (const auto &l : engine_layers)
             layers.push_back({"engine:" + l.filename().string(), l});
+        if (debug_on(config))
+            layers.push_back({"developer", developer_dir()});
         return true;
     }
 
@@ -1316,6 +1327,8 @@ namespace launcher
             extra.push_back("-smap" + std::to_string(config.smap));
         for (std::string &arg : split_args(config.game_args))
             extra.push_back(std::move(arg));
+        if (debug_on(config) && std::find(extra.begin(), extra.end(), "-dbg") == extra.end())
+            extra.push_back("-dbg");
         const fs::path ver = versions_dir() / config.version;
         // the player's copy of the writable gamedata files is saved after each session
         const pid_t pid = fork();

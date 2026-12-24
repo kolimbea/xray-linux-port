@@ -39,8 +39,14 @@ namespace launcher
         int smap = 0;              // sun shadow map size, passed as -smap<N>; 0 = the engine's default (2048)
         std::string gamma_root;    // GAMMA is being installed there (gamma.h) and is not finished yet
         bool gamma_save_space = false; // GAMMA's archives are deleted after unpacking
+        bool debug = false;        // -dbg and the mod of developer_dir(); only where that folder exists
         std::string store_dir;     // where the launcher's copy of the MO2 instance lives; empty: data_dir()/mo2
     };
+
+    // data_dir()/developer, made by hand: a mod (gamedata/) for testing, above all others while Config::debug is on.
+    // The launcher shows the switch only where the folder exists.
+    fs::path developer_dir();
+    bool debug_on(const Config &c);
 
     // Shadow map sizes the engine accepts as -smap<N> (xrCore/xrParams.h), as the Windows Anomaly launcher offers.
     inline constexpr int kShadowMapSizes[] = {1536, 2048, 2560, 3072, 4096};

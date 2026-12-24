@@ -237,6 +237,13 @@ namespace
                                 "промежуточный кадр между двумя настоящими (плавнее, чуть больше задержка ввода). То же, что "
                                 "Настройки > Видео в игре. Применяется при следующем запуске."}},
             {"upscaling_saved", {"Upscaling saved", "Масштабирование сохранено"}},
+            {"debug", {"Debug mode", "Режим отладки"}},
+            {"debug_hint", {"Only on this computer. Starts the game with -dbg and lets you change the weather in it: PageUp / PageDown "
+                            "(or Num+ / Num-) the weather, Insert / Delete (or Num* / Num/) the hour. A changed hour stays in your saves. "
+                            "The mods are rebuilt at the next start.",
+                            "Только на этом компьютере. Запускает игру с -dbg и даёт менять в ней погоду: PageUp / PageDown "
+                            "(или Num+ / Num-) погода, Insert / Delete (или Num* / Num/) час. Изменённый час останется в сохранениях. "
+                            "Моды пересоберутся при следующем запуске."}},
             {"texstream", {"Texture streaming", "Подгрузка текстур"}},
             {"texstream_2", {"Auto (cards up to 8 GB)", "Авто (карты до 8 ГБ)"}},
             {"texstream_1", {"On", "Включена"}},
@@ -639,6 +646,8 @@ namespace
                     ui::toast(ui::Tone::Success, tr_status(task.status));
                 else if (!task.ok && !task.error.empty())
                     ui::toast(ui::Tone::Error, tr_status(task.error));
+                if (!verify_running && verify_seen)
+                    verify_have = false; // the task may have rebuilt what was checked
             }
             task_was_running = task.running;
             if (!verify_running && !verify_seen && verify_worker.joinable())
@@ -654,6 +663,12 @@ namespace
                     ui::toast(ui::Tone::Error, r.error);
                 else if (r.broken)
                 {
+                    // the mod list is the same, but the files behind the links are gone: rebuild before the start
+                    if (!task.running && !cfg.overlay_stamp.empty())
+                    {
+                        cfg.overlay_stamp.clear();
+                        save_config(cfg);
+                    }
                     snprintf(line, sizeof line, tr("verify_bad"), r.broken, r.links);
                     ui::toast(ui::Tone::Warn, line);
                 }
@@ -1661,6 +1676,15 @@ namespace
                 }
                 ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
                 ImGui::TextWrapped("%s", tr("shader_set_hint"));
+                ImGui::PopStyleColor();
+                ImGui::Dummy(ImVec2(0, 2 * sc()));
+            }
+            if (std::error_code dec; fs::is_directory(developer_dir() / "gamedata", dec))
+            {
+                if (ImGui::Checkbox(tr("debug"), &a.cfg.debug))
+                    save_config(a.cfg);
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::kText3);
+                ImGui::TextWrapped("%s", tr("debug_hint"));
                 ImGui::PopStyleColor();
                 ImGui::Dummy(ImVec2(0, 2 * sc()));
             }
